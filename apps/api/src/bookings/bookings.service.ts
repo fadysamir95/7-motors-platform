@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, NotFoundException, ConflictException }
 import { pageParams } from '../common/paging';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { UpdateBusinessHourDto } from './dto/business-hour.dto';
 
 const SLOTS = [
   '08:00', '09:00', '10:00', '11:00', '12:00',
@@ -22,9 +23,9 @@ export class BookingsService {
     const date = new Date(dateStr);
     if (Number.isNaN(date.getTime())) throw new BadRequestException('Invalid date');
     // business hours: check BusinessHour for dayOfWeek
-    const dayOfWeek = date.getUTCDay();
-    const bh = await this.prisma.businessHour.findUnique({ where: { dayOfWeek } });
-    if (bh?.isClosed) return [];
+    const hours = await this.hoursFor(date.getUTCDay());
+    const starts = this.openSlotStarts(hours);
+    if (starts.length === 0) return [];
 
     // blocked slots for date
     const blocked = await this.prisma.blockedSlot.findMany({ where: { date } });
@@ -37,11 +38,42 @@ export class BookingsService {
     });
     const bookedSet = new Set(bookings.map((b) => b.startTime));
 
-    return SLOTS.map((s) => ({
+    return starts.map((s) => ({
       startTime: s,
       endTime: this.endTime(s),
       available: !blockedSet.has(s) && !bookedSet.has(s),
     }));
+  }
+
+  /** A day with no saved hours is open 08:00 to 18:00, as before hours could be edited. */
+  private async hoursFor(dayOfWeek: number) {
+    const bh = await this.prisma.businessHour.findUnique({ where: { dayOfWeek } });
+    return { isClosed: bh?.isClosed ?? false, openTime: bh?.openTime ?? '08:00', closeTime: bh?.closeTime ?? '18:00' };
+  }
+
+  /** The hourly slots that fall fully inside the opening hours (none on a closed day). "HH:MM" strings compare correctly as text. */
+  private openSlotStarts(h: { isClosed: boolean; openTime: string; closeTime: string }) {
+    return h.isClosed ? [] : SLOTS.filter((s) => s >= h.openTime && this.endTime(s) <= h.closeTime);
+  }
+
+  /** The week as the workshop has set it, one entry per day (0 = Sunday). */
+  async listBusinessHours() {
+    const rows = await this.prisma.businessHour.findMany();
+    return Array.from({ length: 7 }, (_, dayOfWeek) => {
+      const row = rows.find((r) => r.dayOfWeek === dayOfWeek);
+      return { dayOfWeek, isClosed: row?.isClosed ?? false, openTime: row?.openTime ?? '08:00', closeTime: row?.closeTime ?? '18:00' };
+    });
+  }
+
+  async setBusinessHour(dayOfWeek: number, dto: UpdateBusinessHourDto) {
+    if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) throw new BadRequestException('Day must be 0 (Sunday) to 6 (Saturday)');
+    if (dto.openTime >= dto.closeTime) throw new BadRequestException('Opening time must be before closing time');
+    await this.prisma.businessHour.upsert({
+      where: { dayOfWeek },
+      update: { isClosed: dto.isClosed, openTime: dto.openTime, closeTime: dto.closeTime },
+      create: { dayOfWeek, isClosed: dto.isClosed, openTime: dto.openTime, closeTime: dto.closeTime },
+    });
+    return (await this.listBusinessHours())[dayOfWeek];
   }
 
   private endTime(start: string) {
@@ -52,6 +84,9 @@ export class BookingsService {
   async createBooking(userId: string | undefined, dto: any) {
     const date = new Date(dto.date);
     if (!SLOTS.includes(dto.startTime)) throw new BadRequestException('Invalid slot');
+    if (!this.openSlotStarts(await this.hoursFor(date.getUTCDay())).includes(dto.startTime)) {
+      throw new BadRequestException('The workshop is closed at that time');
+    }
     const endTime = this.endTime(dto.startTime);
 
     try {

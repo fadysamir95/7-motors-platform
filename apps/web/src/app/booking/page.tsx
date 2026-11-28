@@ -41,7 +41,7 @@ function BookingContent() {
 
   const [models, setModels] = useState<Model[]>([]);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
-  const [slots, setSlots] = useState<{ date: string; items: Slot[] } | null>(null);
+  const [slots, setSlots] = useState<{ date: string; items: Slot[]; failed?: boolean } | null>(null);
   const [form, setForm] = useState({
     fullName: '',
     phone: '',
@@ -112,7 +112,7 @@ function BookingContent() {
     let alive = true;
     apiGet(`/bookings/slots?date=${form.date}`)
       .then((d) => alive && setSlots({ date: form.date, items: Array.isArray(d) ? d : [] }))
-      .catch(() => alive && setSlots({ date: form.date, items: [] }));
+      .catch(() => alive && setSlots({ date: form.date, items: [], failed: true }));
     return () => {
       alive = false;
     };
@@ -120,6 +120,7 @@ function BookingContent() {
 
   const slotsLoading = Boolean(form.date) && slots?.date !== form.date;
   const slotItems = slots?.date === form.date ? slots.items : [];
+  const slotsFailed = slots?.date === form.date && Boolean(slots.failed);
 
   const serviceName = (s: ServiceType) => s.translations?.find((x) => x.locale === locale)?.name || s.translations?.[0]?.name || s.slug;
   const periodic = serviceTypes.find((s) => s.slug === PERIODIC_SLUG);
@@ -145,6 +146,7 @@ function BookingContent() {
   const dateLabel = form.date
     ? new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${form.date}T12:00:00`))
     : '';
+  const weekdayName = form.date ? new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'long' }).format(new Date(`${form.date}T12:00:00`)) : '';
 
   const validate = () => {
     const next: Record<string, string> = {};
@@ -316,7 +318,11 @@ function BookingContent() {
                 <p className="text-sm font-bold text-brand-ink">{t('bkSlotsFor')}{dateLabel ? ` · ${dateLabel}` : ''}</p>
                 {!form.date ? <p className="mt-2 text-sm text-muted">{t('bkPickDate')}</p> : null}
                 {slotsLoading ? <div className="mt-3"><CarLoader size="xs" tone="ink" /></div> : null}
-                {form.date && !slotsLoading && !slotItems.some((s) => s.available) ? <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-brand-ink">{t('bkClosed')}</p> : null}
+                {form.date && !slotsLoading && !slotItems.some((s) => s.available) ? (
+                  <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-brand-ink">
+                    {slotsFailed ? t('bkClosed') : slotItems.length === 0 ? t('bkDayClosed').replace('{day}', weekdayName) : t('bkDayFull')}
+                  </p>
+                ) : null}
                 {form.date && !slotsLoading && slotItems.some((s) => s.available) ? (
                   <div id="bk-startTime" tabIndex={-1} role="radiogroup" aria-label={t('selectSlot')} className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
                     {slotItems.map((s) => {

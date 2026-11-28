@@ -1,8 +1,9 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Body, Param, ParseIntPipe, Query, UseGuards, Req } from '@nestjs/common';
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { Throttle } from '@nestjs/throttler';
 import { SlotsQueryDto } from './dto/slots-query.dto';
+import { UpdateBusinessHourDto } from './dto/business-hour.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -16,6 +17,19 @@ export class BookingsController {
   @Get('service-types')
   serviceTypes() {
     return this.service.listServiceTypes();
+  }
+
+  /** The weekly opening hours, public so the booking page can say why a day has no appointments. */
+  @Get('business-hours')
+  businessHours() {
+    return this.service.listBusinessHours();
+  }
+
+  @Put('business-hours/:day')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  setBusinessHours(@Param('day', ParseIntPipe) day: number, @Body() dto: UpdateBusinessHourDto) {
+    return this.service.setBusinessHour(day, dto);
   }
 
   @Get('slots')

@@ -9,6 +9,8 @@ import { useAdminList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import { Column, DataTable, FilterBar, ListState, PageHeader, Pager, StatusSelect, filterControl } from '@/components/admin/kit';
 import { CloseIcon } from '@/components/ui/Icons';
+import { Button } from '@/components/ui/Button';
+import BusinessHoursDialog from '@/components/admin/BusinessHoursDialog';
 
 type Booking = {
   id: string;
@@ -40,6 +42,7 @@ function BookingsContent() {
   const [date, setDate] = useState('');
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
+  const [hoursOpen, setHoursOpen] = useState(false);
   const list = useAdminList<Booking>('/bookings', { page, limit: 20, status, date });
 
   const move = async (b: Booking, next: string) => {
@@ -86,7 +89,7 @@ function BookingsContent() {
 
   return (
     <div className="container-xl py-6 md:py-8">
-      <PageHeader title={t('admBookingsTitle')} subtitle={t('admBookingsSub')} />
+      <PageHeader title={t('admBookingsTitle')} subtitle={t('admBookingsSub')} actions={<Button variant="secondary" onClick={() => setHoursOpen(true)}>{t('admHoursBtn')}</Button>} />
       <FilterBar>
         <select suppressHydrationWarning aria-label={t('admFilterStatus')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={filterControl}>
           <option value="">{t('admFilterAllStatuses')}</option>
@@ -107,6 +110,7 @@ function BookingsContent() {
         <DataTable rows={list.items} columns={columns} />
         <Pager page={page} totalPages={list.totalPages} onPage={setPage} />
       </ListState>
+      {hoursOpen ? <BusinessHoursDialog onClose={() => setHoursOpen(false)} /> : null}
     </div>
   );
 }
