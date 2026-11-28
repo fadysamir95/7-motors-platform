@@ -120,6 +120,9 @@ export default function OrderSuccessPage() {
             </div>
           ) : null}
           <p className="mt-3 text-sm text-muted">{t('okKeep')}</p>
+          <p className="mt-1 text-sm">
+            <Link href={`/track?n=${encodeURIComponent(reference)}`} className="font-bold text-brand-ink underline underline-offset-4">{t('trkLink')}</Link>
+          </p>
 
           <div className="mt-8 rounded-2xl bg-brand-ink p-6 text-start text-brand-bone">
             <div className="flex items-start gap-4">

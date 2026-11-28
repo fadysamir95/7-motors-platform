@@ -5,6 +5,7 @@ import { canTransition, StockEffect, stockEffect } from './order-state';
 import { confirmationToken, confirmationTokenMatches } from './order-token';
 import { isStaff } from '../auth/staff-roles';
 import { NotificationsService } from '../notifications/notifications.service';
+import { phoneKey } from './phone';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
 import { CustomersService } from '../customers/customers.service';
@@ -203,6 +204,39 @@ export class OrdersService {
         unitPrice: i.unitPrice,
         subtotal: i.subtotal,
       })),
+    };
+  }
+
+  /**
+   * Order tracking for people without an account: the order number plus the phone used when ordering. Order numbers
+   * are built from the time, so they can be guessed; the phone is the second factor, and the route is rate limited.
+   * A wrong number, a wrong phone and a missing order all answer the same 404, so nothing can be probed.
+   * Only a summary and the status dates go back: no notes, payment records, staff names or contact details.
+   */
+  async track(orderNumber: string, phone: string) {
+    const wanted = phoneKey(phone);
+    const order = wanted
+      ? await this.prisma.order.findUnique({
+          where: { orderNumber: orderNumber.trim().toUpperCase() },
+          include: {
+            customer: { select: { phone: true } },
+            items: { include: { product: { select: { sku: true, translations: { select: { locale: true, name: true } } } } } },
+            statusHistory: { select: { status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+          },
+        })
+      : null;
+    const matches = order && (phoneKey(order.guestPhone) === wanted || phoneKey(order.customer?.phone) === wanted);
+    if (!order || !matches) throw new NotFoundException('No order found with these details');
+    return {
+      orderNumber: order.orderNumber,
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+      paymentMethod: order.paymentMethod,
+      fulfillmentMethod: order.fulfillmentMethod,
+      total: order.total,
+      createdAt: order.createdAt,
+      items: order.items.map((i) => ({ sku: i.product.sku, translations: i.product.translations, quantity: i.quantity })),
+      history: order.statusHistory,
     };
   }
 

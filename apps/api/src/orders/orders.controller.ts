@@ -3,6 +3,7 @@ import { OrdersService } from './orders.service';
 import { Throttle } from '@nestjs/throttler';
 import { CheckoutDto } from './dto/checkout.dto';
 import { MarkPaymentDto, UpdateOrderStatusDto } from './dto/update-order.dto';
+import { TrackOrderDto } from './dto/track-order.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -19,6 +20,13 @@ export class OrdersController {
   checkout(@Req() req: any, @Body() dto: CheckoutDto, @Headers('x-session-id') sessionId?: string) {
     const userId = req.user?.id;
     return this.service.checkout(userId, dto, sessionId);
+  }
+
+  /** Public order tracking: order number plus phone (a POST so the phone never appears in a URL or a log). */
+  @Post('track')
+  @Throttle({ default: { limit: 10, ttl: 600_000 } })
+  track(@Body() dto: TrackOrderDto) {
+    return this.service.track(dto.orderNumber, dto.phone);
   }
 
   @Get('me/list')

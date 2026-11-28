@@ -12,6 +12,7 @@ const LINKS: { href: string; label: TranslationKey }[] = [
   { href: '/booking', label: 'bookService' },
   { href: '/marketplace', label: 'navMarketplace' },
   { href: '/wholesale', label: 'wholesale' },
+  { href: '/track', label: 'trkLink' },
 ];
 
 export default function Footer() {
