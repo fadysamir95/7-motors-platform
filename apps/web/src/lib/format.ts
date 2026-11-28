@@ -22,3 +22,14 @@ export function formatNumber(value: string | number, locale: Locale): string {
   if (!Number.isFinite(n)) return '';
   return new Intl.NumberFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-EG').format(n);
 }
+
+export function formatDateTime(value: string | number | Date, locale: Locale, withTime = true): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
+  }).format(date);
+}

@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { pageParams } from '../common/paging';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
@@ -138,18 +139,18 @@ export class OrdersService {
       const profile = await this.prisma.customerProfile.findUnique({ where: { userId: customerId } });
       where.customerId = profile?.id ?? '__no_match__';
     }
-    const skip = (Number(page) - 1) * Number(limit);
+    const { skip, take, page: pageNo, limit: pageSize } = pageParams(page, limit, 20);
     const [items, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
         include: { items: { include: { product: { include: { translations: true } } } }, customer: true },
         orderBy: { createdAt: 'desc' },
         skip,
-        take: Number(limit),
+        take,
       }),
       this.prisma.order.count({ where }),
     ]);
-    return { items, total, page: Number(page), limit: Number(limit) };
+    return { items, total, page: pageNo, limit: pageSize };
   }
 
   async getOrder(id: string) {

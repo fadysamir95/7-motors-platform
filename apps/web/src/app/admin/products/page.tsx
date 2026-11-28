@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { apiDelete, apiGet } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
 import { showToast } from '@/lib/toast';
@@ -32,13 +33,14 @@ const SEARCH_DELAY_MS = 350;
 
 const control = 'h-11 rounded-xl border border-border bg-card px-3.5 text-base text-brand-ink focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40';
 
-export default function AdminProductsPage() {
+function ProductsContent() {
   const { t, locale } = useLocale();
+  const params = useSearchParams();
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState<Status>('');
-  const [lowStock, setLowStock] = useState(false);
+  const [lowStock, setLowStock] = useState(params.get('lowStock') === '1'); // the dashboard links here
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
@@ -307,5 +309,13 @@ export default function AdminProductsPage() {
 
       {importing ? <ImportDialog onDone={refresh} onClose={() => setImporting(false)} /> : null}
     </div>
+  );
+}
+
+export default function AdminProductsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ProductsContent />
+    </Suspense>
   );
 }

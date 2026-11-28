@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateVehicleModelDto, UpdateVehicleModelDto } from './dto/vehicle-model.dto';
 
@@ -23,13 +24,27 @@ export class VehiclesService {
     return m;
   }
 
-  create(dto: CreateVehicleModelDto) {
-    return this.prisma.vehicleModel.create({ data: dto });
+  /** A short name that is already taken answers 409 instead of a server error. */
+  private rethrowTaken(e: unknown): never {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('A model with this short name already exists');
+    throw e;
+  }
+
+  async create(dto: CreateVehicleModelDto) {
+    try {
+      return await this.prisma.vehicleModel.create({ data: dto });
+    } catch (e) {
+      this.rethrowTaken(e);
+    }
   }
 
   async update(id: string, dto: UpdateVehicleModelDto) {
     await this.get(id);
-    return this.prisma.vehicleModel.update({ where: { id }, data: dto });
+    try {
+      return await this.prisma.vehicleModel.update({ where: { id }, data: dto });
+    } catch (e) {
+      this.rethrowTaken(e);
+    }
   }
 
   async remove(id: string) {

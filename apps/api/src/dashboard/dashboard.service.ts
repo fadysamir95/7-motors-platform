@@ -19,6 +19,7 @@ export class DashboardService {
       wholesaleRequests,
       pendingListings,
       publishedListings,
+      ordersByStatusRows,
     ] = await Promise.all([
       this.prisma.order.aggregate({ _sum: { total: true }, where: { paymentStatus: 'PAID' } }),
       this.prisma.order.count(),
@@ -32,6 +33,7 @@ export class DashboardService {
       this.prisma.wholesaleRequest.count(),
       this.prisma.carListing.count({ where: { status: 'PENDING_REVIEW' } }),
       this.prisma.carListing.count({ where: { status: 'PUBLISHED' } }),
+      this.prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
     ]);
     return {
       totalRevenue: totalRevenueAgg._sum.total || 0,
@@ -46,6 +48,7 @@ export class DashboardService {
       wholesaleRequests,
       pendingListings,
       publishedListings,
+      ordersByStatus: Object.fromEntries(ordersByStatusRows.map((r) => [r.status, r._count._all])),
     };
   }
 }

@@ -1,27 +1,31 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { notFound, usePathname } from 'next/navigation';
 import { apiGet } from '@/lib/api';
 import { useLocale } from '@/components/LocaleProvider';
-import { ButtonLink } from '@/components/ui/Button';
 import CarLoader from '@/components/ui/CarLoader';
 import type { TranslationKey } from '@/lib/i18n';
+import { AdminContext, canUse, STAFF_ROLES } from '@/components/admin/AdminContext';
 
 type Access = 'checking' | 'signed-out' | 'forbidden' | 'ok';
 
-const NAV: { href: string; label: TranslationKey }[] = [
-  { href: '/admin', label: 'apNavDashboard' },
-  { href: '/admin/products', label: 'apNavProducts' },
-  { href: '/admin/orders', label: 'apNavOrders' },
-  { href: '/admin/bookings', label: 'apNavBookings' },
-  { href: '/admin/listings', label: 'apNavListings' },
-  { href: '/admin/wholesale', label: 'apNavWholesale' },
-  { href: '/admin/vehicles', label: 'apNavVehicles' },
-  { href: '/admin/notifications', label: 'apNavNotifications' },
+/** Which roles each section is for. Mirrors the API's own checks; it only decides what to show. */
+export const NAV: { href: string; label: TranslationKey; roles: readonly string[] }[] = [
+  { href: '/admin', label: 'apNavDashboard', roles: STAFF_ROLES },
+  { href: '/admin/products', label: 'apNavProducts', roles: ['SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER'] },
+  { href: '/admin/orders', label: 'apNavOrders', roles: ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'] },
+  { href: '/admin/bookings', label: 'apNavBookings', roles: ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'] },
+  { href: '/admin/listings', label: 'apNavListings', roles: ['SUPER_ADMIN', 'ADMIN', 'MARKETPLACE_MODERATOR'] },
+  { href: '/admin/wholesale', label: 'apNavWholesale', roles: ['SUPER_ADMIN', 'ADMIN', 'WHOLESALE_MANAGER'] },
+  { href: '/admin/vehicles', label: 'apNavVehicles', roles: ['SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER'] },
+  { href: '/admin/notifications', label: 'apNavNotifications', roles: STAFF_ROLES },
 ];
 
-const STAFF_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER', 'INVENTORY_MANAGER', 'ORDER_MANAGER', 'MARKETPLACE_MODERATOR', 'WHOLESALE_MANAGER'];
+
+function HiddenNotFound(): never {
+  notFound();
+}
 
 /**
  * Client shell for the staff area (mounted by app/admin/layout.tsx). It only decides what to show: every admin API call is authorised again on the server,
@@ -31,6 +35,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const { t } = useLocale();
   const pathname = usePathname();
   const [access, setAccess] = useState<Access>('checking');
+  const [roles, setRoles] = useState<string[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -45,7 +50,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       Promise.resolve().then(() => decide('signed-out'));
     } else {
       apiGet('/auth/me')
-        .then((me: { roles?: { role: { name: string } }[] }) => decide(me?.roles?.some((r) => STAFF_ROLES.includes(r.role.name)) ? 'ok' : 'forbidden'))
+        .then((me: { roles?: { role: { name: string } }[] }) => {
+          const names = (me?.roles ?? []).map((r) => r.role.name);
+          if (alive) setRoles(names);
+          decide(names.some((n) => STAFF_ROLES.includes(n)) ? 'ok' : 'forbidden');
+        })
         .catch(() => {
           // The server did not accept the token (expired, account disabled, or tampered with): forget it.
           try {
@@ -65,12 +74,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     access === 'checking' ? (
       <div className="grid min-h-[50vh] place-items-center"><CarLoader label={t('loadingLabel')} /></div>
     ) : access !== 'ok' ? (
-      <div className="container-xl py-16">
-        <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
-          <p className="text-lg font-bold text-brand-ink">{access === 'forbidden' ? t('apForbidden') : t('apLoginRequired')}</p>
-          <ButtonLink href="/login" size="lg" className="mt-6">{t('apLogin')}</ButtonLink>
-        </div>
-      </div>
+      // Visitors without a staff account get an ordinary 404, so the page does not reveal that a staff area exists.
+      <HiddenNotFound />
     ) : null;
 
   return (
@@ -82,7 +87,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         {access === 'ok' ? (
           <nav aria-label="Admin" className="border-b border-border bg-card">
             <ul className="container-xl flex gap-1 overflow-x-auto py-2">
-              {NAV.map((n) => {
+              {NAV.filter((n) => canUse(roles, n.roles)).map((n) => {
                 const active = n.href === '/admin' ? pathname === '/admin' : pathname.startsWith(n.href);
                 return (
                   <li key={n.href} className="shrink-0">
@@ -99,7 +104,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             </ul>
           </nav>
         ) : null}
-        {children}
+        <AdminContext.Provider value={{ roles }}>{children}</AdminContext.Provider>
       </div>
     </>
   );

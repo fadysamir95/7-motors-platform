@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
+import { pageParams } from '../common/paging';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -129,18 +130,18 @@ export class BookingsService {
     const where: any = {};
     if (status) where.status = status;
     if (date) where.date = new Date(date);
-    const skip = (Number(page) - 1) * Number(limit);
+    const { skip, take, page: pageNo, limit: pageSize } = pageParams(page, limit, 50);
     const [items, total] = await Promise.all([
       this.prisma.serviceBooking.findMany({
         where,
         include: { services: { include: { serviceType: { include: { translations: true } } } }, model: true, slot: true },
         orderBy: [{ date: 'desc' }, { startTime: 'asc' }],
         skip,
-        take: Number(limit),
+        take,
       }),
       this.prisma.serviceBooking.count({ where }),
     ]);
-    return { items, total, page: Number(page), limit: Number(limit) };
+    return { items, total, page: pageNo, limit: pageSize };
   }
 
   async getBooking(id: string) {

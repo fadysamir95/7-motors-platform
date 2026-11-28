@@ -1,10 +1,12 @@
 'use client';
 import Image from 'next/image';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/components/LocaleProvider';
 import { useCartCount } from '@/lib/cart';
+import { apiGet } from '@/lib/api';
+import { STAFF_ROLES } from '@/components/admin/AdminContext';
 import { CartIcon, CloseIcon, MenuIcon } from '@/components/ui/Icons';
 import type { TranslationKey } from '@/lib/i18n';
 
@@ -30,6 +32,54 @@ export default function Header() {
   const open = openAt === pathname;
   const setOpen = (v: boolean) => setOpenAt(v ? pathname : null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
+  const [isStaff, setIsStaff] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+
+  const signOut = () => {
+    try {
+      localStorage.removeItem('token');
+    } catch {
+      // Storage can be blocked; the state below still clears the UI.
+    }
+    setSignedIn(false);
+    setIsStaff(false);
+    setOpenAt(null);
+    router.push('/');
+  };
+
+  // Show the admin badge only when the server confirms a staff account. Re-checked on navigation, so signing in or out is picked up.
+  useEffect(() => {
+    let alive = true;
+    let token: string | null = null;
+    try {
+      token = localStorage.getItem('token');
+    } catch {
+      token = null;
+    }
+    if (!token) {
+      Promise.resolve().then(() => {
+        if (!alive) return;
+        setIsStaff(false);
+        setSignedIn(false);
+      });
+    } else {
+      apiGet('/auth/me')
+        .then((me: { roles?: { role: { name: string } }[] }) => {
+          if (!alive) return;
+          setSignedIn(true);
+          setIsStaff((me?.roles ?? []).some((r) => STAFF_ROLES.includes(r.role.name)));
+        })
+        .catch(() => {
+          if (!alive) return;
+          setIsStaff(false);
+          setSignedIn(false);
+        });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [pathname]);
 
   // Close on Escape and return focus to the toggle.
   useEffect(() => {
@@ -81,6 +131,22 @@ export default function Header() {
         </nav>
 
         <div className="flex items-center gap-2">
+          {isStaff ? (
+            <Link
+              href="/admin"
+              aria-label={t('hdAdminBadgeLabel')}
+              title={t('hdAdminBadgeLabel')}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-lime px-3 text-sm font-extrabold text-brand-ink transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime ${
+                pathname.startsWith('/admin') ? 'ring-2 ring-white/60' : ''
+              }`}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+              <span className="hidden sm:inline">{t('hdAdminBadge')}</span>
+            </Link>
+          ) : null}
           <Link
             href="/cart"
             aria-label={cartCount > 0 ? `${t('cart')} (${cartCount})` : t('cart')}
@@ -102,6 +168,21 @@ export default function Header() {
           >
             {locale === 'ar' ? 'EN' : 'عربي'}
           </button>
+          {signedIn ? (
+            <button
+              type="button"
+              onClick={signOut}
+              aria-label={t('hdSignOut')}
+              title={t('hdSignOut')}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-white/25 px-3 text-sm font-bold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-lime"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <path d="M16 17l5-5-5-5M21 12H9" />
+              </svg>
+              <span className="hidden md:inline">{t('hdSignOut')}</span>
+            </button>
+          ) : null}
           <button
             ref={menuButton}
             type="button"

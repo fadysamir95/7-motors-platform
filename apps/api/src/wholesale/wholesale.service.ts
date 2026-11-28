@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { pageParams } from '../common/paging';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePartsRequestDto } from './dto/create-parts-request.dto';
 import { CreateWholesaleRequestDto, UpdateWholesaleStatusDto } from './dto/create-wholesale-request.dto';
@@ -58,21 +59,24 @@ export class WholesaleService {
   }
 
   async listRequests(query: any) {
-    const { status, page = 1, limit = 50 } = query;
+    const { status, type, page = 1, limit = 50 } = query;
     const where: any = {};
     if (status) where.status = status;
-    const skip = (Number(page) - 1) * Number(limit);
+    // "parts" = shoppers asking for a part that is not in the catalog; "wholesale" = everything else.
+    if (type === 'parts') where.businessType = PARTS_REQUEST_TYPE;
+    if (type === 'wholesale') where.OR = [{ businessType: null }, { businessType: { not: PARTS_REQUEST_TYPE } }];
+    const { skip, take, page: pageNo, limit: pageSize } = pageParams(page, limit, 50);
     const [items, total] = await Promise.all([
       this.prisma.wholesaleRequest.findMany({
         where,
         include: { items: true },
         orderBy: { createdAt: 'desc' },
         skip,
-        take: Number(limit),
+        take,
       }),
       this.prisma.wholesaleRequest.count({ where }),
     ]);
-    return { items, total, page: Number(page), limit: Number(limit) };
+    return { items, total, page: pageNo, limit: pageSize };
   }
 
   async getRequest(id: string) {

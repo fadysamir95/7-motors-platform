@@ -1,36 +1,125 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { apiGet, apiPatch } from '@/lib/api';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { apiPatch } from '@/lib/api';
+import { formatDateTime } from '@/lib/format';
+import { STATUS } from '@/lib/admin-status';
+import { showToast } from '@/lib/toast';
+import { useAdminList } from '@/lib/use-admin-list';
+import { useLocale } from '@/components/LocaleProvider';
+import { Column, DataTable, FilterBar, ListState, PageHeader, Pager, StatusSelect, filterControl } from '@/components/admin/kit';
+import { CloseIcon } from '@/components/ui/Icons';
 
-export default function AdminWholesalePage() {
-  const [requests, setRequests] = useState<any[]>([]);
-  const load = () => apiGet('/wholesale/requests?limit=100').then((d) => setRequests(d.items || [])).catch(() => {});
-  useEffect(() => { load(); }, []);
+type Request = {
+  id: string;
+  businessName: string;
+  contactPerson: string;
+  phone: string;
+  businessType?: string | null;
+  status: string;
+  createdAt: string;
+  notes?: string | null;
+  items: { id: string; productName?: string | null; partCode?: string | null; quantity: number }[];
+};
+
+const NEXT: Record<string, string[]> = {
+  NEW: ['CONTACTED', 'REJECTED'],
+  CONTACTED: ['QUOTATION_SENT', 'REJECTED', 'CLOSED'],
+  QUOTATION_SENT: ['NEGOTIATION', 'APPROVED', 'REJECTED', 'CLOSED'],
+  NEGOTIATION: ['APPROVED', 'REJECTED', 'CLOSED'],
+  APPROVED: ['CLOSED'],
+};
+
+function WholesaleContent() {
+  const { t, locale } = useLocale();
+  const params = useSearchParams();
+  const [status, setStatus] = useState(params.get('status') ?? '');
+  const [type, setType] = useState('');
+  const [page, setPage] = useState(1);
+  const [busy, setBusy] = useState<string | null>(null);
+  const list = useAdminList<Request>('/wholesale/requests', { page, limit: 20, status, type });
+
+  const move = async (r: Request, next: string) => {
+    if (busy) return;
+    const previous = r.status;
+    setBusy(r.id);
+    list.update(r.id, { status: next });
+    try {
+      await apiPatch(`/wholesale/requests/${r.id}/status`, { status: next });
+      showToast({ message: t('admStatusChanged') });
+    } catch {
+      list.update(r.id, { status: previous });
+      showToast({ message: t('admStatusFailed'), tone: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const columns: Column<Request>[] = [
+    {
+      key: 'who', header: t('admBusiness'), primary: true,
+      cell: (r) => (
+        <span className="block">
+          <span className="block font-extrabold text-brand-ink">{r.businessName}</span>
+          <span className="block text-xs text-muted">{r.contactPerson}</span>
+        </span>
+      ),
+    },
+    { key: 'phone', header: t('admPhone'), cell: (r) => <span dir="ltr" style={{ textAlign: 'start' }} className="block">{r.phone}</span> },
+    { key: 'type', header: t('admType'), cell: (r) => <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${r.businessType === 'PARTS_REQUEST' ? 'bg-brand-lime/40 text-brand-ink' : 'bg-slate-200 text-brand-ink/70'}`}>{r.businessType === 'PARTS_REQUEST' ? t('admTypeParts') : t('admTypeWholesale')}</span> },
+    {
+      key: 'items', header: t('admRequested'),
+      cell: (r) => (
+        <ul className="max-w-xs space-y-0.5">
+          {r.items.slice(0, 3).map((i) => (
+            <li key={i.id} className="line-clamp-1 text-sm">
+              <span className="font-semibold text-brand-ink">{i.productName || i.partCode || '—'}</span>
+              <span className="text-muted" dir="ltr"> ×{i.quantity}</span>
+            </li>
+          ))}
+          {r.items.length > 3 ? <li className="text-xs text-muted">{t('admMoreItems').replace('{n}', String(r.items.length - 3))}</li> : null}
+          {r.notes ? <li className="line-clamp-2 text-xs text-muted" title={r.notes}>{r.notes}</li> : null}
+        </ul>
+      ),
+    },
+    { key: 'received', header: t('admReceived'), cell: (r) => <span className="whitespace-nowrap text-xs">{formatDateTime(r.createdAt, locale)}</span> },
+    { key: 'status', header: t('admFilterStatus'), actions: true, cell: (r) => <StatusSelect kind="wholesale" value={r.status} options={NEXT[r.status] ?? []} disabled={busy === r.id} label={`${t('admFilterStatus')}: ${r.businessName}`} onChange={(next) => void move(r, next)} /> },
+  ];
+
+  const filtered = Boolean(status || type);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold mb-4">Wholesale Requests</h1>
-      <table className="w-full text-sm border">
-        <thead><tr className="bg-slate-50"><th className="p-2">Business</th><th className="p-2">Contact</th><th className="p-2">Phone</th><th className="p-2">Type</th><th className="p-2">Requested parts</th><th className="p-2">Received</th><th className="p-2">Status</th><th className="p-2">Actions</th></tr></thead>
-        <tbody>
-          {requests.map((r) => (
-            <tr key={r.id} className="border-t">
-              <td className="p-2">{r.businessName}</td>
-              <td className="p-2">{r.contactPerson}</td>
-              <td className="p-2" dir="ltr">{r.phone}</td>
-              <td className="p-2">{r.businessType === 'PARTS_REQUEST' ? 'Parts request' : 'Wholesale'}</td>
-              <td className="p-2">{(r.items || []).map((i: { productName?: string | null; partCode?: string | null; quantity: number }) => `${i.productName || i.partCode || '-'} ×${i.quantity}`).join(', ')}</td>
-              <td className="p-2 whitespace-nowrap">{new Date(r.createdAt).toLocaleString()}</td>
-              <td className="p-2">{r.status}</td>
-              <td className="p-2">
-                <select value={r.status} onChange={async (e) => { await apiPatch(`/wholesale/requests/${r.id}/status`, { status: e.target.value }); load(); }} className="border rounded px-1">
-                  {['NEW','CONTACTED','QUOTATION_SENT','NEGOTIATION','APPROVED','REJECTED','CLOSED'].map((s) => <option key={s}>{s}</option>)}
-                </select>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="container-xl py-6 md:py-8">
+      <PageHeader title={t('admWholesaleTitle')} subtitle={t('admWholesaleSub')} />
+      <FilterBar>
+        <select suppressHydrationWarning aria-label={t('admFilterStatus')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={filterControl}>
+          <option value="">{t('admFilterAllStatuses')}</option>
+          {Object.keys(STATUS.wholesale).map((s) => <option key={s} value={s}>{t(STATUS.wholesale[s].label)}</option>)}
+        </select>
+        <select suppressHydrationWarning aria-label={t('admType')} value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} className={filterControl}>
+          <option value="">{t('admType')}: {t('admAll')}</option>
+          <option value="parts">{t('admTypeParts')}</option>
+          <option value="wholesale">{t('admTypeWholesale')}</option>
+        </select>
+        {filtered ? (
+          <button type="button" onClick={() => { setStatus(''); setType(''); setPage(1); }} className="inline-flex items-center gap-1 text-sm font-bold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">
+            <CloseIcon width={14} height={14} />{t('admClearFilters')}
+          </button>
+        ) : null}
+      </FilterBar>
+      {!list.loading && !list.failed ? <p className="mt-4 text-sm text-muted" aria-live="polite">{t('admCount').replace('{n}', String(list.total))}</p> : null}
+      <ListState loading={list.loading} failed={list.failed} empty={list.items.length === 0} onRetry={list.reload}>
+        <DataTable rows={list.items} columns={columns} />
+        <Pager page={page} totalPages={list.totalPages} onPage={setPage} />
+      </ListState>
     </div>
+  );
+}
+
+export default function AdminWholesalePage() {
+  return (
+    <Suspense fallback={null}>
+      <WholesaleContent />
+    </Suspense>
   );
 }
