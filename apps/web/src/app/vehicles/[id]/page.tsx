@@ -16,7 +16,7 @@ import { CartIcon, CheckIcon, CloseIcon, PartsIcon, SearchIcon } from '@/compone
 import CarLoader from '@/components/ui/CarLoader';
 
 type Product = PartProduct;
-type VehicleModel = { id: string; slug: string; name: string };
+type VehicleModel = { id: string; slug: string; name: string; imageUrl?: string | null };
 type Result = { filterKey: string; page: number; items: Product[]; total: number; failed: boolean };
 
 const PAGE_SIZE = 24;
@@ -130,7 +130,7 @@ export default function VehiclePartsPage() {
           <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-4">
               {model ? (
-                <VehicleImage slug={model.slug} name={model.name} sizes="128px" className="h-16 w-24 shrink-0 rounded-xl md:h-20 md:w-32" />
+                <VehicleImage slug={model.slug} imageUrl={model.imageUrl} name={model.name} sizes="128px" className="h-16 w-24 shrink-0 rounded-xl md:h-20 md:w-32" />
               ) : (
                 <Skeleton className="h-16 w-24 shrink-0 rounded-xl md:h-20 md:w-32" />
               )}

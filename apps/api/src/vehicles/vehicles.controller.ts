@@ -1,5 +1,8 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Patch, Delete, Body, Param, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { VehiclesService } from './vehicles.service';
+import { MAX_IMAGE_BYTES } from './vehicle-images';
 import { CreateVehicleModelDto, UpdateVehicleModelDto } from './dto/vehicle-model.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -31,6 +34,24 @@ export class VehiclesController {
   @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
   update(@Param('id') id: string, @Body() dto: UpdateVehicleModelDto) {
     return this.service.update(id, dto);
+  }
+
+  /** Multipart upload, field name "file". The type is decided from the file's bytes, not from what the client claims. */
+  @Post(':id/image')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 0 } }))
+  uploadImage(@Param('id') id: string, @UploadedFile() file?: { buffer: Buffer }) {
+    if (!file) throw new BadRequestException('Send the photo in a "file" field');
+    return this.service.setImage(id, file);
+  }
+
+  @Delete(':id/image')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
+  clearImage(@Param('id') id: string) {
+    return this.service.clearImage(id);
   }
 
   @Delete(':id')

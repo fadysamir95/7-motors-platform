@@ -6,3 +6,4 @@ dist/
 *.log
 infra/pgdata/
 infra/redisdata/
+apps/api/uploads/

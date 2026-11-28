@@ -151,6 +151,7 @@ describe('Staff area security (e2e)', () => {
         'public GET /marketplace/listings/:id',
         'public GET /products',
         'public GET /products/:id',
+        'public GET /uploads/vehicles/:file',
         'public GET /vehicles',
         'public GET /vehicles/:id',
       ]);

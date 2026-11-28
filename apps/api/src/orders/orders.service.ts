@@ -1,6 +1,7 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { pageParams } from '../common/paging';
-import { Prisma } from '@prisma/client';
+import { OrderStatus, PaymentStatus, Prisma } from '@prisma/client';
+import { canTransition, StockEffect, stockEffect } from './order-state';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
 import { CustomersService } from '../customers/customers.service';
@@ -162,36 +163,106 @@ export class OrdersService {
     return order;
   }
 
-  async updateStatus(id: string, status: any, note?: string, userId?: string) {
-    const order = await this.getOrder(id);
-    // handle stock consumption on PAID/processing? Consume reserved stock when shipped/delivered? 
-    // For simplicity consume on PAID
-    if (status === 'PAID' && order.paymentStatus !== 'PAID') {
-      for (const item of order.items) {
-        await this.prisma.inventory.update({
-          where: { productId: item.productId },
-          data: { reserved: { decrement: item.quantity } },
-        });
-        // decrement stock
-        await this.prisma.inventory.update({
-          where: { productId: item.productId },
-          data: { stock: { decrement: item.quantity } },
-        });
-      }
-    }
-    const updated = await this.prisma.order.update({ where: { id }, data: { status } });
-    await this.prisma.orderStatusHistory.create({ data: { orderId: id, status, note, changedBy: userId } });
-    return updated;
+  async updateStatus(id: string, status: OrderStatus, note?: string, userId?: string) {
+    await this.transition(id, status, { note, userId });
+    return this.getOrder(id);
   }
 
-  async markPayment(orderId: string, status: any, providerRef?: string) {
-    const order = await this.getOrder(orderId);
-    await this.prisma.payment.updateMany({ where: { orderId }, data: { status, providerRef } });
-    const paymentStatus = status;
-    await this.prisma.order.update({ where: { id: orderId }, data: { paymentStatus } });
-    if (status === 'PAID') {
-      await this.updateStatus(orderId, 'PAID', 'Payment confirmed');
+  /** Records a payment result. PAID/REFUNDED/CANCELLED go through the same state machine as a status change. */
+  async markPayment(orderId: string, status: PaymentStatus, providerRef?: string, userId?: string) {
+    switch (status) {
+      case 'PAID':
+        await this.transition(orderId, 'PAID', { note: 'Payment confirmed', userId, providerRef });
+        break;
+      case 'REFUNDED':
+        await this.transition(orderId, 'REFUNDED', { note: 'Payment refunded', userId, providerRef });
+        break;
+      case 'CANCELLED':
+        await this.transition(orderId, 'CANCELLED', { note: 'Payment cancelled', userId, providerRef });
+        break;
+      case 'FAILED':
+        await this.prisma.$transaction(async (tx) => {
+          const order = await tx.order.findUnique({ where: { id: orderId } });
+          if (!order) throw new NotFoundException('Order not found');
+          if (order.status !== 'PENDING_PAYMENT') throw new ConflictException('Only an unpaid order can have a failed payment');
+          await tx.payment.updateMany({ where: { orderId }, data: { status: 'FAILED', providerRef } });
+          await tx.order.update({ where: { id: orderId }, data: { paymentStatus: 'FAILED' } });
+        });
+        break;
+      default:
+        throw new BadRequestException('Unsupported payment status');
     }
     return this.getOrder(orderId);
+  }
+
+  /**
+   * The only place an order's status changes. One transaction: the order is claimed with a conditional update
+   * (a concurrent or repeated request finds the status already moved and gets 409), then stock is adjusted
+   * with atomic statements and the change is written to the history.
+   */
+  private async transition(id: string, to: OrderStatus, opts: { note?: string; userId?: string; providerRef?: string }) {
+    await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id }, include: { items: true } });
+      if (!order) throw new NotFoundException('Order not found');
+      if (!canTransition(order.status, to)) {
+        throw new ConflictException(`An order that is ${order.status} cannot become ${to}`);
+      }
+
+      let paymentStatus: PaymentStatus | undefined;
+      if (to === 'PAID') paymentStatus = 'PAID';
+      else if (to === 'CANCELLED' || to === 'REFUNDED') paymentStatus = order.paymentStatus === 'PAID' ? 'REFUNDED' : 'CANCELLED';
+
+      const claimed = await tx.order.updateMany({
+        where: { id, status: order.status },
+        data: { status: to, ...(paymentStatus ? { paymentStatus } : {}) },
+      });
+      if (claimed.count !== 1) throw new ConflictException('The order was changed by someone else; reload and try again');
+
+      const effect = stockEffect(order.status, to);
+      if (effect !== 'none') {
+        const lines = [...order.items].sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
+        for (const line of lines) await this.moveStock(tx, effect, line.productId, line.quantity, order.orderNumber, opts.userId);
+      }
+      if (paymentStatus) {
+        await tx.payment.updateMany({
+          where: { orderId: id },
+          data: { status: paymentStatus, ...(opts.providerRef ? { providerRef: opts.providerRef } : {}) },
+        });
+      }
+      await tx.orderStatusHistory.create({ data: { orderId: id, status: to, note: opts.note, changedBy: opts.userId } });
+    });
+  }
+
+  /** Atomic stock change for one order line plus its movement record. A mismatch rolls the whole order change back. */
+  private async moveStock(
+    tx: Prisma.TransactionClient,
+    effect: Exclude<StockEffect, 'none'>,
+    productId: string,
+    quantity: number,
+    reference: string,
+    userId?: string,
+  ) {
+    const inv = await tx.inventory.findUnique({ where: { productId } });
+    if (!inv) throw new ConflictException('A product in this order has no stock record');
+    let updated: number;
+    if (effect === 'consume') {
+      updated = await tx.$executeRaw`
+        UPDATE "Inventory"
+        SET "reserved" = "reserved" - ${quantity}, "stock" = "stock" - ${quantity}, "updatedAt" = NOW() AT TIME ZONE 'UTC'
+        WHERE "productId" = ${productId} AND "reserved" >= ${quantity} AND "stock" >= ${quantity}`;
+    } else if (effect === 'release') {
+      updated = await tx.$executeRaw`
+        UPDATE "Inventory"
+        SET "reserved" = "reserved" - ${quantity}, "updatedAt" = NOW() AT TIME ZONE 'UTC'
+        WHERE "productId" = ${productId} AND "reserved" >= ${quantity}`;
+    } else {
+      updated = await tx.$executeRaw`
+        UPDATE "Inventory"
+        SET "stock" = "stock" + ${quantity}, "updatedAt" = NOW() AT TIME ZONE 'UTC'
+        WHERE "productId" = ${productId}`;
+    }
+    if (updated !== 1) throw new ConflictException('Stock for this order is out of sync; adjust it manually first');
+    const type = effect === 'consume' ? 'OUT' : effect === 'release' ? 'RELEASE' : 'IN';
+    await tx.inventoryMovement.create({ data: { inventoryId: inv.id, type, quantity, reference, note: effect, createdBy: userId } });
   }
 }

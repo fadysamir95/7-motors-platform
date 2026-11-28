@@ -1,6 +1,8 @@
 'use client';
+import { useState } from 'react';
 import Image from 'next/image';
 import { vehicleImage } from '@/lib/vehicle-images';
+import { assetUrl } from '@/lib/api';
 import { CarIcon } from '@/components/ui/Icons';
 
 /**
@@ -9,6 +11,7 @@ import { CarIcon } from '@/components/ui/Icons';
  */
 export default function VehicleImage({
   slug,
+  imageUrl,
   name,
   className = '',
   sizes,
@@ -16,6 +19,8 @@ export default function VehicleImage({
   tone = 'light',
 }: {
   slug?: string | null;
+  /** A photo chosen in the admin area. It takes priority over the bundled photo for the slug. */
+  imageUrl?: string | null;
   name: string;
   className?: string;
   sizes: string;
@@ -24,9 +29,15 @@ export default function VehicleImage({
   tone?: 'light' | 'dark';
 }) {
   const img = vehicleImage(slug);
+  const [broken, setBroken] = useState<string | null>(null);
+  const custom = imageUrl && broken !== imageUrl ? assetUrl(imageUrl) : null;
   return (
     <div className={`relative overflow-hidden bg-brand-ink ${className}`}>
-      {img ? (
+      {custom ? (
+        // Staff-provided photos come from arbitrary hosts, so next/image's remotePatterns cannot know them.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={custom} alt={name} referrerPolicy="no-referrer" onError={() => setBroken(imageUrl ?? null)} className={`absolute inset-0 h-full w-full object-cover ${imgClassName}`} />
+      ) : img ? (
         <Image
           src={img.src}
           alt={name}

@@ -8,7 +8,7 @@ import { ArrowIcon, CheckIcon, CloseIcon, SearchIcon } from '@/components/ui/Ico
 import VehicleImage from '@/components/VehicleImage';
 
 type Generation = { startYear: number; endYear?: number | null };
-type VehicleModel = { id: string; slug: string; name: string; sortOrder?: number; generations?: Generation[] };
+type VehicleModel = { id: string; slug: string; name: string; imageUrl?: string | null; sortOrder?: number; generations?: Generation[] };
 
 const RECENT_KEY = 'recentVehicle';
 const SIZES = '(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw';
@@ -193,6 +193,7 @@ export default function VehiclesPage() {
           >
             <VehicleImage
               slug={recent.slug}
+              imageUrl={recent.imageUrl}
               name={recent.name}
               sizes="160px"
               tone="dark"
@@ -264,6 +265,7 @@ export default function VehiclesPage() {
                     <div className="absolute inset-0">
                       <VehicleImage
                         slug={m.slug}
+                        imageUrl={m.imageUrl}
                         name={m.name}
                         sizes={SIZES}
                         tone="dark"

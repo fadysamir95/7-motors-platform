@@ -2,6 +2,7 @@ import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, Req } from
 import { OrdersService } from './orders.service';
 import { Throttle } from '@nestjs/throttler';
 import { CheckoutDto } from './dto/checkout.dto';
+import { MarkPaymentDto, UpdateOrderStatusDto } from './dto/update-order.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -43,14 +44,14 @@ export class OrdersController {
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
-  updateStatus(@Param('id') id: string, @Body() body: { status: string; note?: string }, @CurrentUser() user: any) {
+  updateStatus(@Param('id') id: string, @Body() body: UpdateOrderStatusDto, @CurrentUser() user: any) {
     return this.service.updateStatus(id, body.status, body.note, user?.id);
   }
 
   @Post(':id/payment')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
-  markPayment(@Param('id') id: string, @Body() body: { status: string; providerRef?: string }) {
-    return this.service.markPayment(id, body.status, body.providerRef);
+  markPayment(@Param('id') id: string, @Body() body: MarkPaymentDto, @CurrentUser() user: any) {
+    return this.service.markPayment(id, body.status, body.providerRef, user?.id);
   }
 }

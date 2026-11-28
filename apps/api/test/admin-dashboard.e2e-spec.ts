@@ -139,5 +139,33 @@ describe('Admin dashboard API (e2e)', () => {
       expect((await http().delete(`/vehicles/${id}`).set(authed(inventoryToken))).status).toBe(403);
       expect((await http().delete(`/vehicles/${id}`).set(authed(adminToken))).status).toBe(200);
     });
+
+    it('accepts a one-field update (the visibility switch) and still validates what is sent', async () => {
+      const slug = `dash-${run}-part`;
+      const id = (await create(adminToken, { name: 'Partial', slug })).body.id as string;
+      modelIds.push(id);
+      const patch = (body: Record<string, unknown>) => http().patch(`/vehicles/${id}`).set(authed(inventoryToken)).send(body);
+      const off = await patch({ isActive: false });
+      expect(off.status).toBe(200);
+      expect(off.body).toMatchObject({ isActive: false, name: 'Partial', slug });
+      expect((await patch({ name: 'Renamed' })).body).toMatchObject({ name: 'Renamed', slug, isActive: false });
+      expect((await patch({ name: '' })).status).toBe(400);
+      expect((await patch({ slug: 'Bad Slug' })).status).toBe(400);
+      expect((await patch({ id: 'x' })).status).toBe(400);
+    });
+
+    it('answers 409 instead of a server error when a model that is still in use is deleted', async () => {
+      const id = (await create(adminToken, { name: 'In use', slug: `dash-${run}-used` })).body.id as string;
+      modelIds.push(id);
+      const listing = await prisma.carListing.create({
+        data: { modelId: id, year: 2020, price: 1, mileage: 1, transmission: 'Manual', fuelType: 'Petrol', condition: 'Used' },
+      });
+      try {
+        expect((await http().delete(`/vehicles/${id}`).set(authed(adminToken))).status).toBe(409);
+        expect(await prisma.vehicleModel.count({ where: { id } })).toBe(1);
+      } finally {
+        await prisma.carListing.delete({ where: { id: listing.id } });
+      }
+    });
   });
 });
