@@ -3,6 +3,7 @@ import { pageParams } from '../common/paging';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { UpdateBusinessHourDto } from './dto/business-hour.dto';
+import { confirmationTokenMatches } from '../orders/order-token';
 
 const SLOTS = [
   '08:00', '09:00', '10:00', '11:00', '12:00',
@@ -81,13 +82,26 @@ export class BookingsService {
     return `${String(h + 1).padStart(2, '0')}:00`;
   }
 
-  async createBooking(userId: string | undefined, dto: any) {
+  /**
+   * The order a booking may be linked to: the caller must own it (signed in) or hold its confirmation token (guest).
+   * Anything else is left unlinked without an error, so the answer never reveals whether an order id exists.
+   */
+  private async linkableOrderId(orderId: string | undefined, userId: string | undefined, orderToken: string | undefined) {
+    if (!orderId) return undefined;
+    const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: { id: true, customer: { select: { userId: true } } } });
+    if (!order) return undefined;
+    const owner = Boolean(userId && order.customer?.userId === userId);
+    return owner || confirmationTokenMatches(order.id, orderToken) ? order.id : undefined;
+  }
+
+  async createBooking(userId: string | undefined, dto: any, orderToken?: string) {
     const date = new Date(dto.date);
     if (!SLOTS.includes(dto.startTime)) throw new BadRequestException('Invalid slot');
     if (!this.openSlotStarts(await this.hoursFor(date.getUTCDay())).includes(dto.startTime)) {
       throw new BadRequestException('The workshop is closed at that time');
     }
     const endTime = this.endTime(dto.startTime);
+    const orderId = await this.linkableOrderId(dto.orderId, userId, orderToken);
 
     try {
       const booking = await this.prisma.$transaction(async (tx) => {
@@ -137,7 +151,7 @@ export class BookingsService {
           endTime,
           status: 'PENDING_CONFIRMATION',
           notes: dto.notes,
-          orderId: dto.orderId,
+          orderId,
           services: {
             create: dto.serviceTypeIds.map((sid: string) => ({ serviceTypeId: sid })),
           },
@@ -156,6 +170,7 @@ export class BookingsService {
       return booking;
     } catch (err: any) {
       if (err?.code === 'P2002') throw new ConflictException('Slot already booked');
+      if (err?.code === 'P2003') throw new BadRequestException('Unknown vehicle model, variant or service');
       throw err;
     }
   }

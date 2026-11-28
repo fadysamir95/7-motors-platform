@@ -45,7 +45,7 @@ export default function OrderSuccessPage() {
     let alive = true;
     const stored = readSummary(id);
     const token = new URLSearchParams(window.location.hash.slice(1)).get('t') ?? stored?.token;
-    Promise.resolve().then(() => alive && setOrder(stored));
+    Promise.resolve().then(() => alive && setOrder(stored ?? (token ? { id, token } : null)));
     api<Summary>(`/orders/${id}/confirmation`, { headers: token ? { 'x-order-token': token } : {} })
       .then((full) => alive && setOrder((current) => ({ ...current, ...full })))
       .catch(() => undefined);
@@ -129,7 +129,7 @@ export default function OrderSuccessPage() {
                 <p className="mt-1 text-sm text-brand-bone/75">{t('okInstallDesc')}</p>
               </div>
             </div>
-            <ButtonLink href={`/booking?orderId=${id}`} size="lg" className="mt-5 w-full">
+            <ButtonLink href={`/booking?orderId=${id}${order?.token ? `#t=${order.token}` : ''}`} size="lg" className="mt-5 w-full">
               {t('okBookCta')}
               <ArrowIcon width={16} height={16} />
             </ButtonLink>

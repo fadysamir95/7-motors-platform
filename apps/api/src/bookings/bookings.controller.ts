@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Put, Body, Param, ParseIntPipe, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Body, Headers, Param, ParseIntPipe, Query, UseGuards, Req } from '@nestjs/common';
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { Throttle } from '@nestjs/throttler';
@@ -40,8 +40,8 @@ export class BookingsController {
   @Post()
   @Throttle({ default: { limit: 10, ttl: 600_000 } })
   @UseGuards(OptionalJwtAuthGuard)
-  create(@Req() req: any, @Body() dto: CreateBookingDto) {
-    return this.service.createBooking(req.user?.id, dto);
+  create(@Req() req: any, @Body() dto: CreateBookingDto, @Headers('x-order-token') orderToken?: string) {
+    return this.service.createBooking(req.user?.id, dto, orderToken);
   }
 
   @Get()

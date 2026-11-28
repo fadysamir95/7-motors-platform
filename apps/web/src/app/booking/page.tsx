@@ -1,7 +1,7 @@
 'use client';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { apiGet, apiPost } from '@/lib/api';
+import { api, apiGet } from '@/lib/api';
 import { useLocale } from '@/components/LocaleProvider';
 import CarLoader from '@/components/ui/CarLoader';
 import { ArrowIcon, CalendarIcon, CheckIcon } from '@/components/ui/Icons';
@@ -23,7 +23,7 @@ const todayISO = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-function readLastOrder(orderId: string | null): { orderNumber?: string } | null {
+function readLastOrder(orderId: string | null): { orderNumber?: string; token?: string } | null {
   if (!orderId) return null;
   try {
     const raw = sessionStorage.getItem('lastOrder');
@@ -169,7 +169,9 @@ function BookingContent() {
     setSubmitting(true);
     setServerError(null);
     try {
-      const booking = await apiPost('/bookings', {
+      // Proof that this visitor placed the order the booking is for: the token in the link (#t=...), or the one checkout kept.
+      const orderToken = orderId ? new URLSearchParams(window.location.hash.slice(1)).get('t') ?? readLastOrder(orderId)?.token : undefined;
+      const payload = {
         fullName: form.fullName.trim(),
         phone: form.phone.trim(),
         licenseNumber: form.licenseNumber.trim(),
@@ -181,7 +183,8 @@ function BookingContent() {
         ...(form.vehicleYear ? { vehicleYear: Number(form.vehicleYear) } : {}),
         ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
         ...(orderId ? { orderId } : {}),
-      });
+      };
+      const booking = await api('/bookings', { method: 'POST', body: JSON.stringify(payload), headers: orderToken ? { 'x-order-token': orderToken } : {} });
       try {
         localStorage.setItem('checkoutContact', JSON.stringify({ guestName: form.fullName.trim(), guestPhone: form.phone.trim() }));
       } catch {
