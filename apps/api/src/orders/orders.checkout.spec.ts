@@ -7,7 +7,7 @@ const dto = { paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Gu
 describe('OrdersService.checkout cart lookup', () => {
   const build = () => {
     const prisma = { cart: { findFirst: jest.fn().mockResolvedValue(null) }, payment: { findUnique: jest.fn() } };
-    return { prisma, service: new OrdersService(prisma as never, {} as never) };
+    return { prisma, service: new OrdersService(prisma as never, {} as never, { notifyStaff: jest.fn() } as never) };
   };
 
   // An undefined filter in Prisma means "no filter": it would hand back the first cart in the table, somebody else's.

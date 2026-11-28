@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { pageParams } from '../common/paging';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreatePartsRequestDto } from './dto/create-parts-request.dto';
 import { CreateWholesaleRequestDto, UpdateWholesaleStatusDto } from './dto/create-wholesale-request.dto';
 
@@ -9,7 +10,7 @@ export const PARTS_REQUEST_TYPE = 'PARTS_REQUEST';
 
 @Injectable()
 export class WholesaleService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
 
   async createRequest(dto: CreateWholesaleRequestDto) {
     const req = await this.prisma.wholesaleRequest.create({
@@ -34,6 +35,12 @@ export class WholesaleService {
       },
       include: { items: true },
     });
+    await this.notifications.notifyStaff({
+      type: 'WHOLESALE_REQUEST',
+      title: 'New wholesale request',
+      body: `${dto.businessName}${dto.city ? ` · ${dto.city}` : ''}`,
+      data: { kind: 'wholesale', requestId: req.id },
+    });
     return req;
   }
 
@@ -53,6 +60,12 @@ export class WholesaleService {
         items: { create: [{ productName: dto.partName, modelId: dto.modelId, quantity: dto.quantity ?? 1, notes: dto.notes }] },
       },
       select: { id: true, status: true, createdAt: true },
+    });
+    await this.notifications.notifyStaff({
+      type: 'WHOLESALE_REQUEST',
+      title: 'New parts request',
+      body: dto.partName,
+      data: { kind: 'parts', requestId: req.id },
     });
     // Only the reference is returned: the submitted contact details are not echoed back to an anonymous caller.
     return req;

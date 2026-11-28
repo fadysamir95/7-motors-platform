@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isStaff } from '../auth/staff-roles';
@@ -7,6 +7,8 @@ type Viewer = { id: string; roles: string[] };
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(private prisma: PrismaService) {}
 
   /**
@@ -38,5 +40,18 @@ export class NotificationsService {
 
   create(data: Prisma.NotificationUncheckedCreateInput) {
     return this.prisma.notification.create({ data });
+  }
+
+  /**
+   * Alerts every staff member (a broadcast: no user). It runs after the real work has committed, so a failure
+   * here is logged and swallowed: a customer's order or booking must never fail because an alert could not be saved.
+   * Keep `body` free of contact details; staff open the record to see them.
+   */
+  async notifyStaff(input: { type: Prisma.NotificationUncheckedCreateInput['type']; title: string; body: string; data?: Prisma.InputJsonValue }) {
+    try {
+      await this.prisma.notification.create({ data: { ...input, userId: null } });
+    } catch (e) {
+      this.logger.warn(`Could not save a ${input.type} notification: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 }

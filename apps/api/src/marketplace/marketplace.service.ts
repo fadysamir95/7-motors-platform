@@ -1,10 +1,11 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { pageParams } from '../common/paging';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class MarketplaceService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
 
   async createListing(userId: string | undefined, dto: any) {
     // validate images count = 5
@@ -33,6 +34,12 @@ export class MarketplaceService {
         images: { create: dto.images.map((url: string, i: number) => ({ url, sortOrder: i })) },
       },
       include: { images: true },
+    });
+    await this.notifications.notifyStaff({
+      type: 'CAR_LISTING_SUBMITTED',
+      title: 'New car listing to review',
+      body: `${listing.year} · ${listing.price} EGP`,
+      data: { listingId: listing.id },
     });
     return listing;
   }

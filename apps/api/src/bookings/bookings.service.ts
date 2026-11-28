@@ -161,7 +161,7 @@ export class BookingsService {
 
       return booking;
     });
-      await this.notifications.create({
+      await this.notifications.notifyStaff({
         type: 'BOOKING_CREATED',
         title: 'New booking request',
         body: `${dto.fullName} - ${dto.date} ${dto.startTime}`,

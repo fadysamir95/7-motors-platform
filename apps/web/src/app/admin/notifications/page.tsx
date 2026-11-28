@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import { apiPatch } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { showToast } from '@/lib/toast';
@@ -8,7 +9,16 @@ import { useLocale } from '@/components/LocaleProvider';
 import { ListState, PageHeader } from '@/components/admin/kit';
 import { BoxIcon, CalendarIcon, CarIcon, CartIcon, CheckIcon, ClipboardIcon, ListIcon } from '@/components/ui/Icons';
 
-type Notification = { id: string; type: string; title: string; body: string; isRead: boolean; createdAt: string };
+type Notification = { id: string; type: string; title: string; body: string; isRead: boolean; createdAt: string; data?: { kind?: string } | null };
+
+/** Where each kind of alert leads. */
+const TARGET: Record<string, string> = {
+  BOOKING_CREATED: '/admin/bookings',
+  ORDER_CREATED: '/admin/orders',
+  WHOLESALE_REQUEST: '/admin/wholesale',
+  CAR_LISTING_SUBMITTED: '/admin/listings',
+  LOW_STOCK: '/admin/products?lowStock=1',
+};
 
 const ICON: Record<string, React.ReactNode> = {
   BOOKING_CREATED: <CalendarIcon width={20} height={20} />,
@@ -31,12 +41,30 @@ export default function AdminNotificationsPage() {
     list.update(n.id, { isRead: true });
     try {
       await apiPatch(`/notifications/${n.id}/read`);
+      window.dispatchEvent(new Event('notifications:changed')); // the header bell recounts
     } catch {
       list.update(n.id, { isRead: false });
       showToast({ message: t('admStatusFailed'), tone: 'error' });
     } finally {
       setBusy(null);
     }
+  };
+
+  // The text stored with an alert is English; the title and the wording of the body follow the page language.
+  const titleOf = (n: Notification): string => {
+    switch (n.type) {
+      case 'BOOKING_CREATED': return t('ntfBooking');
+      case 'ORDER_CREATED': return t('ntfOrder');
+      case 'WHOLESALE_REQUEST': return n.data?.kind === 'parts' ? t('ntfParts') : t('ntfWholesale');
+      case 'CAR_LISTING_SUBMITTED': return t('ntfListing');
+      case 'LOW_STOCK': return t('ntfLowStock');
+      default: return n.title;
+    }
+  };
+  const bodyOf = (n: Notification): string => {
+    const left = n.type === 'LOW_STOCK' ? /^(.+): (\d+) left$/.exec(n.body) : null;
+    if (left) return t('ntfLeft').replace('{sku}', left[1]).replace('{n}', left[2]);
+    return n.body.replace(/ EGP$/, ` ${t('ntfEgp')}`);
   };
 
   const unread = list.items.filter((n) => !n.isRead).length;
@@ -59,12 +87,17 @@ export default function AdminNotificationsPage() {
               <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${n.isRead ? 'bg-slate-100 text-brand-ink/60' : 'bg-brand-ink text-brand-lime'}`}>{ICON[n.type] ?? ICON.SYSTEM}</span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h2 className={`font-bold ${n.isRead ? 'text-brand-ink/70' : 'text-brand-ink'}`}>{n.title}</h2>
+                  <h2 className={`font-bold ${n.isRead ? 'text-brand-ink/70' : 'text-brand-ink'}`}>{titleOf(n)}</h2>
                   {!n.isRead ? <span className="h-2 w-2 rounded-full bg-brand-lime-dark" aria-label={t('admUnread')} /> : null}
                 </div>
-                <p className="mt-0.5 text-sm text-muted">{n.body}</p>
+                <p className="mt-0.5 text-sm text-muted">{bodyOf(n)}</p>
                 <p className="mt-1 text-xs text-muted">{formatDateTime(n.createdAt, locale)}</p>
               </div>
+              {TARGET[n.type] ? (
+                <Link href={TARGET[n.type]} onClick={() => { if (!n.isRead) void markRead(n); }} className="inline-flex shrink-0 items-center rounded-lg bg-brand-ink px-3 py-2 text-sm font-bold text-brand-bone transition hover:bg-brand-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
+                  {t('ntfOpen')}
+                </Link>
+              ) : null}
               {!n.isRead ? (
                 <button type="button" onClick={() => void markRead(n)} disabled={busy === n.id} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-bold text-brand-ink transition hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink disabled:opacity-60">
                   <CheckIcon width={14} height={14} strokeWidth={3} />{t('admMarkRead')}

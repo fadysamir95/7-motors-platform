@@ -35,6 +35,7 @@ export default function Header() {
   const router = useRouter();
   const [isStaff, setIsStaff] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [unread, setUnread] = useState(0);
 
   const signOut = () => {
     try {
@@ -99,6 +100,29 @@ export default function Header() {
       active ? 'text-brand-lime' : 'text-brand-bone/90'
     }`;
 
+  // Staff see how many alerts are waiting, refreshed every minute while the tab is open and when they come back to it.
+  useEffect(() => {
+    if (!isStaff) return;
+    let alive = true;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      apiGet<number>('/notifications/unread-count')
+        .then((n) => alive && setUnread(Number(n) || 0))
+        .catch(() => undefined);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('notifications:changed', refresh);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('notifications:changed', refresh);
+    };
+  }, [isStaff, pathname]);
+  const alerts = isStaff ? unread : 0;
+
   const toggleLocale = () => setLocale(locale === 'ar' ? 'en' : 'ar');
 
   return (
@@ -131,6 +155,23 @@ export default function Header() {
         </nav>
 
         <div className="flex items-center gap-2">
+          {isStaff ? (
+            <Link
+              href="/admin/notifications"
+              aria-label={alerts > 0 ? `${t('apNavNotifications')} (${alerts})` : t('apNavNotifications')}
+              className="relative grid h-10 w-10 place-items-center rounded-lg text-brand-bone/90 transition hover:bg-white/10 hover:text-brand-lime focus-visible:outline-2 focus-visible:outline-brand-lime"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
+                <path d="M10 20a2 2 0 0 0 4 0" />
+              </svg>
+              {alerts > 0 ? (
+                <span className="absolute -end-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[0.7rem] font-extrabold leading-none text-white">
+                  {alerts > 99 ? '99+' : alerts}
+                </span>
+              ) : null}
+            </Link>
+          ) : null}
           {isStaff ? (
             <Link
               href="/admin"

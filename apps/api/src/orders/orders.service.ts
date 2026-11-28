@@ -4,6 +4,7 @@ import { OrderStatus, PaymentStatus, Prisma } from '@prisma/client';
 import { canTransition, StockEffect, stockEffect } from './order-state';
 import { confirmationToken, confirmationTokenMatches } from './order-token';
 import { isStaff } from '../auth/staff-roles';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
 import { CustomersService } from '../customers/customers.service';
@@ -13,6 +14,7 @@ export class OrdersService {
   constructor(
     private prisma: PrismaService,
     private customers: CustomersService,
+    private notifications: NotificationsService,
   ) {}
 
   async checkout(userId: string | undefined, dto: CheckoutDto, sessionId?: string) {
@@ -106,6 +108,12 @@ export class OrdersService {
       return createdOrder;
     });
 
+    await this.notifications.notifyStaff({
+      type: 'ORDER_CREATED',
+      title: 'New order',
+      body: `${order.orderNumber} · ${order.total} EGP`,
+      data: { orderId: order.id },
+    });
     return { ...order, confirmationToken: confirmationToken(order.id) };
   }
 
@@ -245,7 +253,8 @@ export class OrdersService {
    * with atomic statements and the change is written to the history.
    */
   private async transition(id: string, to: OrderStatus, opts: { note?: string; userId?: string; providerRef?: string }) {
-    await this.prisma.$transaction(async (tx) => {
+    const low = await this.prisma.$transaction(async (tx) => {
+      const crossed: { sku: string; left: number }[] = [];
       const order = await tx.order.findUnique({ where: { id }, include: { items: true } });
       if (!order) throw new NotFoundException('Order not found');
       if (!canTransition(order.status, to)) {
@@ -265,7 +274,10 @@ export class OrdersService {
       const effect = stockEffect(order.status, to);
       if (effect !== 'none') {
         const lines = [...order.items].sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
-        for (const line of lines) await this.moveStock(tx, effect, line.productId, line.quantity, order.orderNumber, opts.userId);
+        for (const line of lines) {
+          const result = await this.moveStock(tx, effect, line.productId, line.quantity, order.orderNumber, opts.userId);
+          if (result) crossed.push(result);
+        }
       }
       if (paymentStatus) {
         await tx.payment.updateMany({
@@ -274,7 +286,11 @@ export class OrdersService {
         });
       }
       await tx.orderStatusHistory.create({ data: { orderId: id, status: to, note: opts.note, changedBy: opts.userId } });
+      return crossed;
     });
+    for (const part of low) {
+      await this.notifications.notifyStaff({ type: 'LOW_STOCK', title: 'Low stock', body: `${part.sku}: ${part.left} left`, data: { sku: part.sku } });
+    }
   }
 
   /** Atomic stock change for one order line plus its movement record. A mismatch rolls the whole order change back. */
@@ -285,8 +301,8 @@ export class OrdersService {
     quantity: number,
     reference: string,
     userId?: string,
-  ) {
-    const inv = await tx.inventory.findUnique({ where: { productId } });
+  ): Promise<{ sku: string; left: number } | null> {
+    const inv = await tx.inventory.findUnique({ where: { productId }, include: { product: { select: { sku: true } } } });
     if (!inv) throw new ConflictException('A product in this order has no stock record');
     let updated: number;
     if (effect === 'consume') {
@@ -308,5 +324,8 @@ export class OrdersService {
     if (updated !== 1) throw new ConflictException('Stock for this order is out of sync; adjust it manually first');
     const type = effect === 'consume' ? 'OUT' : effect === 'release' ? 'RELEASE' : 'IN';
     await tx.inventoryMovement.create({ data: { inventoryId: inv.id, type, quantity, reference, note: effect, createdBy: userId } });
+    // Selling stock down past its low-stock level is reported once, at the moment it crosses.
+    const left = inv.stock - quantity;
+    return effect === 'consume' && inv.stock > inv.lowStockThreshold && left <= inv.lowStockThreshold ? { sku: inv.product.sku, left } : null;
   }
 }
