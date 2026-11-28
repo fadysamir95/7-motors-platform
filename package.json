@@ -8,6 +8,7 @@
   "scripts": {
     "dev:api": "npm run start:dev -w apps/api",
     "dev:web": "npm run dev -w apps/web",
+    "dev:lan": "node scripts/dev-lan.mjs",
     "build": "npm run build -w apps/api && npm run build -w apps/web",
     "lint": "npm run lint -w apps/api && npm run lint -w apps/web",
     "test": "npm run test -w apps/api && npm run test -w apps/web",

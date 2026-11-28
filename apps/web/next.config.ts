@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // Opening the dev site from another device (a phone on the same Wi-Fi): set DEV_LAN_HOST to this computer's address,
+  // for example DEV_LAN_HOST=192.168.1.20. Development only; nothing is allowed unless the variable is set.
+  allowedDevOrigins: (process.env.DEV_LAN_HOST ?? '').split(',').map((h) => h.trim()).filter(Boolean),
   async headers() {
     return [
       {

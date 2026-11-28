@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiPost } from '@/lib/api';
 import { fetchCart, notifyCartChanged, type CartItem } from '@/lib/cart';
+import { newId } from '@/lib/uuid';
 import { formatPrice } from '@/lib/format';
 import { useLocale } from '@/components/LocaleProvider';
 import { ButtonLink } from '@/components/ui/Button';
@@ -62,7 +63,7 @@ export default function CheckoutPage() {
     () => () => {
       if (!placed.current) return;
       placed.current = false;
-      idempotencyKey.current = crypto.randomUUID();
+      idempotencyKey.current = newId();
       setCart({ status: 'ready', items: [] });
       setSubmitting(false);
     },
@@ -70,7 +71,7 @@ export default function CheckoutPage() {
   );
 
   useEffect(() => {
-    idempotencyKey.current = crypto.randomUUID();
+    idempotencyKey.current = newId();
     let alive = true;
     fetchCart()
       .then((c) => alive && setCart({ status: 'ready', items: c?.items ?? [] }))
