@@ -90,7 +90,7 @@ function LoginForm() {
                 type={show ? 'text' : 'password'}
                 dir="ltr"
                 autoComplete="current-password"
-                className={`${field} pe-20 text-start`}
+                className={`${field} pr-20 text-start`}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 aria-invalid={Boolean(error)}
@@ -100,7 +100,7 @@ function LoginForm() {
                 type="button"
                 onClick={() => setShow((v) => !v)}
                 aria-pressed={show}
-                className="absolute end-2 top-1/2 mt-0.5 -translate-y-1/2 rounded-lg px-3 py-1.5 text-sm font-bold text-brand-ink/70 transition hover:bg-brand-ink/10 hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
+                className="absolute right-2 top-1/2 mt-0.5 -translate-y-1/2 rounded-lg px-3 py-1.5 text-sm font-bold text-brand-ink/70 transition hover:bg-brand-ink/10 hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
               >
                 {show ? t('lgHide') : t('lgShow')}
               </button>
