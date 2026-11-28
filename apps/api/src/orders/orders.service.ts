@@ -2,6 +2,8 @@ import { Injectable, BadRequestException, ConflictException, NotFoundException }
 import { pageParams } from '../common/paging';
 import { OrderStatus, PaymentStatus, Prisma } from '@prisma/client';
 import { canTransition, StockEffect, stockEffect } from './order-state';
+import { confirmationToken, confirmationTokenMatches } from './order-token';
+import { isStaff } from '../auth/staff-roles';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
 import { CustomersService } from '../customers/customers.service';
@@ -19,7 +21,7 @@ export class OrdersService {
       const existing = await this.prisma.payment.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
       if (existing) {
         const order = await this.prisma.order.findFirst({ where: { payments: { some: { id: existing.id } } }, include: { items: true } });
-        return order;
+        return order && { ...order, confirmationToken: confirmationToken(order.id) };
       }
     }
 
@@ -101,7 +103,7 @@ export class OrdersService {
       return createdOrder;
     });
 
-    return order;
+    return { ...order, confirmationToken: confirmationToken(order.id) };
   }
 
   /**
@@ -152,6 +154,45 @@ export class OrdersService {
       this.prisma.order.count({ where }),
     ]);
     return { items, total, page: pageNo, limit: pageSize };
+  }
+
+  /**
+   * What a customer sees after ordering. Allowed for the account that owns the order, for staff, and for anyone
+   * holding the order's confirmation token (guests). Everyone else gets 404, the same as for an order that does not
+   * exist, so ids cannot be probed. Only a safe summary is returned: no payment records, notes or customer profile.
+   */
+  async getConfirmation(id: string, viewer: { id: string; roles?: string[] } | null, token?: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        customer: { select: { userId: true } },
+        items: { include: { product: { select: { sku: true, translations: { select: { locale: true, name: true } } } } } },
+      },
+    });
+    const owner = Boolean(viewer && order?.customer?.userId && order.customer.userId === viewer.id);
+    const allowed = confirmationTokenMatches(id, token) || (viewer !== null && isStaff(viewer.roles)) || owner;
+    if (!order || !allowed) throw new NotFoundException('Order not found');
+    return {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+      paymentMethod: order.paymentMethod,
+      fulfillmentMethod: order.fulfillmentMethod,
+      deliveryAddress: order.deliveryAddress,
+      subtotal: order.subtotal,
+      tax: order.tax,
+      shippingFee: order.shippingFee,
+      total: order.total,
+      createdAt: order.createdAt,
+      items: order.items.map((i) => ({
+        sku: i.product.sku,
+        translations: i.product.translations,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        subtotal: i.subtotal,
+      })),
+    };
   }
 
   async getOrder(id: string) {

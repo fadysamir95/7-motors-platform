@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import { api } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
 import { useLocale } from '@/components/LocaleProvider';
 import { ButtonLink } from '@/components/ui/Button';
@@ -15,6 +16,8 @@ type Summary = {
   paymentMethod?: 'CASH' | 'CARD';
   paymentStatus?: string;
   fulfillmentMethod?: 'PICKUP' | 'DELIVERY';
+  token?: string;
+  items?: { sku: string; quantity: number; translations?: { locale: string; name: string }[] }[];
 };
 
 function readSummary(id: string): Summary | null {
@@ -28,9 +31,9 @@ function readSummary(id: string): Summary | null {
 }
 
 /**
- * Order confirmation. The order endpoint is staff-only, so the details come from the summary that checkout
- * stored for this visit. If it is missing (a reload in a new tab, say) the page still confirms the order using
- * its reference.
+ * Order confirmation. The details come from the confirmation endpoint: the signed-in owner is recognised by their
+ * account, a guest by the token in the link (#t=...) or the one checkout kept for this visit. While that loads, or if
+ * it cannot be reached, the summary stored by checkout is shown, and failing that just the order reference.
  */
 export default function OrderSuccessPage() {
   const params = useParams();
@@ -39,7 +42,16 @@ export default function OrderSuccessPage() {
   const [order, setOrder] = useState<Summary | null | undefined>(undefined);
 
   useEffect(() => {
-    Promise.resolve().then(() => setOrder(readSummary(id)));
+    let alive = true;
+    const stored = readSummary(id);
+    const token = new URLSearchParams(window.location.hash.slice(1)).get('t') ?? stored?.token;
+    Promise.resolve().then(() => alive && setOrder(stored));
+    api<Summary>(`/orders/${id}/confirmation`, { headers: token ? { 'x-order-token': token } : {} })
+      .then((full) => alive && setOrder((current) => ({ ...current, ...full })))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
   }, [id]);
 
   if (order === undefined) return <div className="min-h-[50vh]" aria-busy="true" />;
@@ -91,6 +103,22 @@ export default function OrderSuccessPage() {
               </div>
             ))}
           </dl>
+          {order?.items?.length ? (
+            <div className="mt-4 rounded-2xl border border-border bg-card px-5 py-4 text-start shadow-sm">
+              <h2 className="text-sm font-bold text-brand-ink">{t('okItems')}</h2>
+              <ul className="mt-2 divide-y divide-border">
+                {order.items.map((i) => {
+                  const tr = i.translations?.find((x) => x.locale === locale) ?? i.translations?.[0];
+                  return (
+                    <li key={i.sku} className="flex items-center justify-between gap-4 py-2 text-sm">
+                      <span className="min-w-0 truncate font-semibold text-brand-ink">{tr?.name || i.sku}</span>
+                      <span className="shrink-0 font-bold text-muted" dir="ltr">× {i.quantity}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
           <p className="mt-3 text-sm text-muted">{t('okKeep')}</p>
 
           <div className="mt-8 rounded-2xl bg-brand-ink p-6 text-start text-brand-bone">

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Headers, Param, ParseUUIDPipe, Query, UseGuards, Req } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { Throttle } from '@nestjs/throttler';
 import { CheckoutDto } from './dto/checkout.dto';
@@ -25,6 +25,14 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard)
   myOrders(@CurrentUser() user: any) {
     return this.service.listMine(user.id);
+  }
+
+  /** Order confirmation for the buyer: the owner's account, or the guest's token in the x-order-token header. */
+  @Get(':id/confirmation')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @UseGuards(OptionalJwtAuthGuard)
+  confirmation(@Param('id', ParseUUIDPipe) id: string, @Req() req: any, @Headers('x-order-token') token?: string) {
+    return this.service.getConfirmation(id, req.user ?? null, token);
   }
 
   @Get()

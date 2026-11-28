@@ -144,6 +144,7 @@ describe('Staff area security (e2e)', () => {
         'login GET /notifications/unread-count',
         'login GET /orders/me/list',
         'optional GET /cart',
+        'optional GET /orders/:id/confirmation',
         'public GET /bookings/service-types',
         'public GET /bookings/slots',
         'public GET /categories',

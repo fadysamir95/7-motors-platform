@@ -138,6 +138,7 @@ export default function CheckoutPage() {
             paymentMethod: order.paymentMethod,
             paymentStatus: order.paymentStatus,
             fulfillmentMethod: order.fulfillmentMethod,
+            token: order.confirmationToken,
           }),
         );
       } catch {
@@ -145,7 +146,8 @@ export default function CheckoutPage() {
       }
       notifyCartChanged();
       placed.current = true; // the button stays disabled until the page is left, so a double click cannot order twice
-      router.push(`/orders/success/${order.id}`);
+      // The token lets a guest reopen the confirmation. It travels in the #fragment, which browsers never send to servers.
+      router.push(`/orders/success/${order.id}${order.confirmationToken ? `#t=${order.confirmationToken}` : ''}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       setServerError(/insufficient stock/i.test(message) ? t('coErrStock') : t('coErrGeneric'));
