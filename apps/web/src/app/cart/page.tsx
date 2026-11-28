@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { apiDelete, apiGet, apiPatch } from '@/lib/api';
-import { getSessionId, notifyCartChanged } from '@/lib/cart';
+import { apiDelete, apiPatch } from '@/lib/api';
+import { fetchCart, notifyCartChanged } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { useLocale } from '@/components/LocaleProvider';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -33,13 +33,6 @@ const available = (i: CartItem) => {
   const inv = i.product.inventory;
   return inv ? Math.max(0, inv.stock - (inv.reserved ?? 0)) : MAX_QTY;
 };
-
-function fetchCart(): Promise<CartData> {
-  const sessionId = getSessionId();
-  // Nothing has been added in this browser yet, so there is no cart to ask the API about.
-  if (!sessionId) return Promise.resolve({ items: [] });
-  return apiGet(`/cart?sessionId=${sessionId}`);
-}
 
 export default function CartPage() {
   const { t, locale } = useLocale();
@@ -89,17 +82,17 @@ export default function CartPage() {
     const next = Math.min(MAX_QTY, Math.max(1, quantity));
     if (next === item.quantity || busy[item.id]) return;
     patchItems((list) => list.map((i) => (i.id === item.id ? { ...i, quantity: next } : i)));
-    void withBusy(item.id, () => apiPatch(`/cart/items/${item.id}?sessionId=${getSessionId()}`, { quantity: next }));
+    void withBusy(item.id, () => apiPatch(`/cart/items/${item.id}`, { quantity: next }));
   };
 
   const remove = (item: CartItem) => {
     patchItems((list) => list.filter((i) => i.id !== item.id));
-    void withBusy(item.id, () => apiDelete(`/cart/items/${item.id}?sessionId=${getSessionId()}`));
+    void withBusy(item.id, () => apiDelete(`/cart/items/${item.id}`));
   };
 
   const clear = () => {
     patchItems(() => []);
-    void withBusy('all', () => apiDelete(`/cart?sessionId=${getSessionId()}`));
+    void withBusy('all', () => apiDelete('/cart'));
   };
 
   const countLabel = units === 1 ? t('cartCountOne') : t('cartCount').replace('{n}', String(units));

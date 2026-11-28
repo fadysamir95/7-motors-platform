@@ -16,9 +16,9 @@ export class OrdersController {
   @Post('checkout')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(OptionalJwtAuthGuard)
-  checkout(@Req() req: any, @Body() dto: CheckoutDto) {
+  checkout(@Req() req: any, @Body() dto: CheckoutDto, @Headers('x-session-id') sessionId?: string) {
     const userId = req.user?.id;
-    return this.service.checkout(userId, dto);
+    return this.service.checkout(userId, dto, sessionId);
   }
 
   @Get('me/list')

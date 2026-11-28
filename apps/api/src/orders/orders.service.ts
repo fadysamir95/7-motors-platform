@@ -15,7 +15,7 @@ export class OrdersService {
     private customers: CustomersService,
   ) {}
 
-  async checkout(userId: string | undefined, dto: CheckoutDto) {
+  async checkout(userId: string | undefined, dto: CheckoutDto, sessionId?: string) {
     // idempotency
     if (dto.idempotencyKey) {
       const existing = await this.prisma.payment.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
@@ -26,8 +26,11 @@ export class OrdersService {
     }
 
     // get cart
+    // The cart belongs to the account, or to the guest session sent in the header. With neither there is no cart:
+    // an undefined filter would match somebody else's.
+    if (!userId && !(typeof sessionId === 'string' && sessionId.length > 0)) throw new BadRequestException('Cart is empty');
     const cart = await this.prisma.cart.findFirst({
-      where: userId ? { userId } : { sessionId: dto.sessionId },
+      where: userId ? { userId } : { sessionId },
       include: { items: { include: { product: { include: { inventory: true } } } } },
     });
     if (!cart || cart.items.length === 0) throw new BadRequestException('Cart is empty');

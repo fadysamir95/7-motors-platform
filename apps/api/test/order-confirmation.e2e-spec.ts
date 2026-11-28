@@ -23,6 +23,7 @@ describe('Order confirmation (e2e)', () => {
   let seq = 0;
 
   const http = () => request(app.getHttpServer());
+  const mint = async () => (await http().post('/cart/session')).body.sessionId as string;
   const authed = (t: string) => ({ Authorization: `Bearer ${t}` });
 
   async function user(label: string, roleName?: RoleName) {
@@ -41,10 +42,10 @@ describe('Order confirmation (e2e)', () => {
   const body = { paymentMethod: 'CASH', fulfillmentMethod: 'DELIVERY', deliveryAddress: '1 Test Street', notes: 'internal-note', guestName: 'Guest Buyer', guestPhone: '01012345678' };
 
   async function guestOrder() {
-    const sessionId = `conf-${run}-${seq++}`;
+    const sessionId = await mint();
     sessionIds.push(sessionId);
-    await http().post(`/cart/items?sessionId=${sessionId}`).send({ productId, quantity: 2 });
-    const res = await http().post('/orders/checkout').send({ ...body, sessionId });
+    await http().post('/cart/items').set('x-session-id', sessionId).send({ productId, quantity: 2 });
+    const res = await http().post('/orders/checkout').set('x-session-id', sessionId).send(body);
     expect(res.status).toBe(201);
     return res.body as { id: string; confirmationToken: string };
   }
@@ -115,12 +116,12 @@ describe('Order confirmation (e2e)', () => {
     });
 
     it('sees the same token again when the checkout is replayed with its idempotency key', async () => {
-      const sessionId = `conf-${run}-${seq++}`;
+      const sessionId = await mint();
       sessionIds.push(sessionId);
-      await http().post(`/cart/items?sessionId=${sessionId}`).send({ productId, quantity: 1 });
+      await http().post('/cart/items').set('x-session-id', sessionId).send({ productId, quantity: 1 });
       const idempotencyKey = randomUUID();
-      const first = await http().post('/orders/checkout').send({ ...body, sessionId, idempotencyKey });
-      const again = await http().post('/orders/checkout').send({ ...body, sessionId, idempotencyKey });
+      const first = await http().post('/orders/checkout').set('x-session-id', sessionId).send({ ...body, idempotencyKey });
+      const again = await http().post('/orders/checkout').set('x-session-id', sessionId).send({ ...body, idempotencyKey });
       expect(again.body.id).toBe(first.body.id);
       expect(again.body.confirmationToken).toBe(first.body.confirmationToken);
     });

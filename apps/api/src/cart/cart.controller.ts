@@ -1,49 +1,58 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Patch, Delete, Body, Headers, Param, ParseUUIDPipe, UseGuards, Req } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { CartService } from './cart.service';
+import { AddCartItemDto, UpdateCartItemDto } from './dto/cart-item.dto';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 
 @Controller('cart')
 export class CartController {
   constructor(private service: CartService) {}
 
-  private ids(req: any, query: any) {
-    const userId = req.user?.id;
-    const sessionId = (query?.sessionId as string) || req.headers['x-session-id'];
-    return { userId, sessionId };
+  /** Who owns the cart: the signed-in account, or the guest session sent in the x-session-id header (never in the URL). */
+  private ids(req: any, sessionId?: string) {
+    return { userId: req.user?.id as string | undefined, sessionId };
+  }
+
+  /** Starts a guest cart. The id is made by the server (the browser cannot choose it) and is the guest's only credential. */
+  @Post('session')
+  @Throttle({ default: { limit: 20, ttl: 3_600_000 } })
+  async session() {
+    return { sessionId: await this.service.createGuestSession() };
   }
 
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
-  get(@Req() req: any, @Query() query: any) {
-    const { userId, sessionId } = this.ids(req, query);
-    return this.service.getCart(userId, sessionId);
+  get(@Req() req: any, @Headers('x-session-id') sessionId?: string) {
+    const { userId, sessionId: sid } = this.ids(req, sessionId);
+    return this.service.getCart(userId, sid);
   }
 
   @Post('items')
   @UseGuards(OptionalJwtAuthGuard)
-  addItem(@Req() req: any, @Query() query: any, @Body() body: { productId: string; quantity: number }) {
-    const { userId, sessionId } = this.ids(req, query);
-    return this.service.addItem(userId, sessionId, body.productId, body.quantity ?? 1);
+  addItem(@Req() req: any, @Headers('x-session-id') sessionId: string | undefined, @Body() body: AddCartItemDto) {
+    const { userId, sessionId: sid } = this.ids(req, sessionId);
+    return this.service.addItem(userId, sid, body.productId, body.quantity ?? 1);
   }
 
   @Patch('items/:id')
   @UseGuards(OptionalJwtAuthGuard)
-  updateItem(@Req() req: any, @Query() query: any, @Param('id') id: string, @Body() body: { quantity: number }) {
-    const { userId, sessionId } = this.ids(req, query);
-    return this.service.updateItem(userId, sessionId, id, body.quantity);
+  updateItem(@Req() req: any, @Headers('x-session-id') sessionId: string | undefined, @Param('id', ParseUUIDPipe) id: string, @Body() body: UpdateCartItemDto) {
+    if (body.quantity === undefined) throw new BadRequestException('quantity is required');
+    const { userId, sessionId: sid } = this.ids(req, sessionId);
+    return this.service.updateItem(userId, sid, id, body.quantity);
   }
 
   @Delete('items/:id')
   @UseGuards(OptionalJwtAuthGuard)
-  removeItem(@Req() req: any, @Query() query: any, @Param('id') id: string) {
-    const { userId, sessionId } = this.ids(req, query);
-    return this.service.removeItem(userId, sessionId, id);
+  removeItem(@Req() req: any, @Headers('x-session-id') sessionId: string | undefined, @Param('id', ParseUUIDPipe) id: string) {
+    const { userId, sessionId: sid } = this.ids(req, sessionId);
+    return this.service.removeItem(userId, sid, id);
   }
 
   @Delete()
   @UseGuards(OptionalJwtAuthGuard)
-  clear(@Req() req: any, @Query() query: any) {
-    const { userId, sessionId } = this.ids(req, query);
-    return this.service.clear(userId, sessionId);
+  clear(@Req() req: any, @Headers('x-session-id') sessionId?: string) {
+    const { userId, sessionId: sid } = this.ids(req, sessionId);
+    return this.service.clear(userId, sid);
   }
 }

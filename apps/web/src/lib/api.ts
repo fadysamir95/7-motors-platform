@@ -1,5 +1,11 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
+/** Where the guest cart secret (issued by POST /cart/session) is kept in this browser. */
+export const SESSION_KEY = 'sessionId';
+
+/** Only cart and checkout calls carry the guest secret, in a header so it never appears in a URL or a server log. */
+const usesSession = (path: string) => path === '/cart' || path.startsWith('/cart/') || path.startsWith('/cart?') || path === '/orders/checkout';
+
 export async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   const headers: Record<string, string> = {
@@ -7,6 +13,14 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
     ...(options.headers as any),
   };
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (typeof window !== 'undefined' && usesSession(path)) {
+    try {
+      const sessionId = localStorage.getItem(SESSION_KEY);
+      if (sessionId) headers['x-session-id'] = sessionId;
+    } catch {
+      // Storage can be blocked; the call goes out without a guest cart.
+    }
+  }
   const res = await fetch(`${API_URL}${path}`, { ...options, headers });
   if (!res.ok) {
     const text = await res.text();

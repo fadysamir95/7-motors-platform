@@ -24,7 +24,7 @@ const SERVICES: {
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties;
 
 /**
- * Three static service cards (not a slider). The cards stay visible without JavaScript; once mounted, cards that
+ * Three static service cards (not a slider). Each card is one big link: the button's link stretches over the whole card. The cards stay visible without JavaScript; once mounted, cards that
  * are below the fold are hidden and then revealed one after another as the section scrolls into view.
  */
 export default function ServiceSelection() {
@@ -105,7 +105,7 @@ export default function ServiceSelection() {
 
         <div className="grid gap-6 md:grid-cols-3 lg:gap-8">
           {SERVICES.map((s, i) => (
-            <article key={s.slot} className="svc-card group flex flex-col" style={delay(i * 150)}>
+            <article key={s.slot} className="svc-card group relative flex cursor-pointer flex-col" style={delay(i * 150)}>
               <div className="svc-media relative">
                 <HomeImage
                   slot={s.slot}
@@ -119,7 +119,7 @@ export default function ServiceSelection() {
               <div className="flex flex-1 flex-col px-6 pb-7 pt-11">
                 <h3 className="text-2xl font-bold text-brand-bone">{t(s.title)}</h3>
                 <p className="mt-3 flex-1 text-base leading-relaxed text-slate-300">{t(s.desc)}</p>
-                <ButtonLink href={s.href} variant="onDark" size="lg" className="svc-cta mt-7 w-full self-center sm:w-auto sm:min-w-[13rem]">
+                <ButtonLink href={s.href} variant="onDark" size="lg" className="svc-cta mt-7 w-full self-center after:absolute after:inset-0 after:content-[''] sm:w-auto sm:min-w-[13rem]">
                   {t(s.cta)}
                   <ArrowIcon className="svc-cta-icon" width={16} height={16} />
                 </ButtonLink>

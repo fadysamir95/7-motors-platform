@@ -8,5 +8,4 @@ export class CheckoutDto {
   @IsOptional() @IsString() guestName?: string;
   @IsOptional() @IsString() guestPhone?: string;
   @IsOptional() @IsString() idempotencyKey?: string;
-  @IsOptional() @IsString() sessionId?: string;
 }

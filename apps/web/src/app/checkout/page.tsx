@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiPost } from '@/lib/api';
-import { fetchCart, getSessionId, notifyCartChanged, type CartItem } from '@/lib/cart';
+import { fetchCart, notifyCartChanged, type CartItem } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { useLocale } from '@/components/LocaleProvider';
 import { ButtonLink } from '@/components/ui/Button';
@@ -123,7 +123,6 @@ export default function CheckoutPage() {
         guestPhone: form.guestPhone.trim(),
         ...(form.fulfillmentMethod === 'DELIVERY' ? { deliveryAddress: form.deliveryAddress.trim() } : {}),
         ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
-        sessionId: getSessionId() ?? undefined,
         idempotencyKey: idempotencyKey.current,
       });
       try {

@@ -20,6 +20,7 @@ describe('Order lifecycle (e2e)', () => {
   let seq = 0;
 
   const http = () => request(app.getHttpServer());
+  const mint = async () => (await http().post('/cart/session')).body.sessionId as string;
   const authed = (t: string) => ({ Authorization: `Bearer ${t}` });
 
   async function user(label: string, roleName?: RoleName) {
@@ -39,12 +40,13 @@ describe('Order lifecycle (e2e)', () => {
   async function pendingOrder(stock: number, qty: number) {
     const p = await prisma.product.create({ data: { sku: `LC-${run}-${seq++}`, price: 100, inventory: { create: { stock } } } });
     productIds.push(p.id);
-    const sessionId = `lc-${run}-${seq++}`;
+    const sessionId = await mint();
     sessionIds.push(sessionId);
-    expect((await http().post(`/cart/items?sessionId=${sessionId}`).send({ productId: p.id, quantity: qty })).status).toBe(201);
+    expect((await http().post('/cart/items').set('x-session-id', sessionId).send({ productId: p.id, quantity: qty })).status).toBe(201);
     const res = await http()
       .post('/orders/checkout')
-      .send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', sessionId, guestName: 'Guest', guestPhone: '01000000000' });
+      .set('x-session-id', sessionId)
+      .send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Guest', guestPhone: '01000000000' });
     expect(res.status).toBe(201);
     return { orderId: res.body.id as string, productId: p.id };
   }

@@ -1,22 +1,40 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiGet, apiPost } from '@/lib/api';
+import { apiGet, apiPost, SESSION_KEY } from '@/lib/api';
 
-const SESSION_KEY = 'sessionId';
 const CHANGED_EVENT = 'cart:changed';
 
-/** The guest cart id kept in this browser. `create` makes one the first time something is added. */
-export function getSessionId(create = false): string | null {
+/** The guest cart secret kept in this browser, if there is one. */
+export function getSessionId(): string | null {
   try {
-    let id = localStorage.getItem(SESSION_KEY);
-    if (!id && create) {
-      id = crypto.randomUUID();
-      localStorage.setItem(SESSION_KEY, id);
-    }
-    return id || null;
+    return localStorage.getItem(SESSION_KEY) || null;
   } catch {
     return null;
   }
+}
+
+function forgetSession() {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Nothing to forget if storage is blocked.
+  }
+}
+
+/** The server refuses a cart secret it does not know (for example after the data was reset). */
+const isStaleSession = (e: unknown) => e instanceof Error && /Invalid cart session/i.test(e.message);
+
+/** Gets this browser a guest cart the first time something is added. The id is made by the server, never by the browser. */
+export async function ensureSession(): Promise<string> {
+  const existing = getSessionId();
+  if (existing) return existing;
+  const { sessionId } = await apiPost('/cart/session');
+  try {
+    localStorage.setItem(SESSION_KEY, sessionId);
+  } catch {
+    throw new Error('Cart storage is unavailable');
+  }
+  return sessionId;
 }
 
 /** Tells the header badge (and any open cart page) that the cart changed. */
@@ -25,9 +43,16 @@ export function notifyCartChanged() {
 }
 
 export async function addToCart(productId: string, quantity = 1) {
-  const sessionId = getSessionId(true);
-  if (!sessionId) throw new Error('Cart storage is unavailable');
-  await apiPost(`/cart/items?sessionId=${sessionId}`, { productId, quantity });
+  const qty = Math.min(99, Math.max(1, Math.round(quantity) || 1));
+  await ensureSession();
+  try {
+    await apiPost('/cart/items', { productId, quantity: qty });
+  } catch (e) {
+    if (!isStaleSession(e)) throw e;
+    forgetSession();
+    await ensureSession();
+    await apiPost('/cart/items', { productId, quantity: qty });
+  }
   notifyCartChanged();
 }
 
@@ -38,9 +63,14 @@ export function useCartCount(): number {
     const refresh = () => {
       const sessionId = getSessionId();
       if (!sessionId) return; // never asks the API (and never creates a cart) for visitors who have not added anything
-      apiGet(`/cart?sessionId=${sessionId}`)
+      apiGet('/cart')
         .then((cart) => setCount((cart?.items ?? []).reduce((sum: number, i: { quantity: number }) => sum + i.quantity, 0)))
-        .catch(() => undefined);
+        .catch((e) => {
+          if (isStaleSession(e)) {
+            forgetSession();
+            setCount(0);
+          }
+        });
     };
     refresh();
     window.addEventListener(CHANGED_EVENT, refresh);
@@ -71,5 +101,9 @@ export type CartItem = {
 export function fetchCart(): Promise<{ items: CartItem[] }> {
   const sessionId = getSessionId();
   if (!sessionId) return Promise.resolve({ items: [] });
-  return apiGet(`/cart?sessionId=${sessionId}`);
+  return apiGet('/cart').catch((e) => {
+    if (!isStaleSession(e)) throw e;
+    forgetSession();
+    return { items: [] };
+  });
 }

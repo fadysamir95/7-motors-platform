@@ -1,9 +1,21 @@
+import { randomBytes } from 'crypto';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { MAX_CART_QUANTITY } from './dto/cart-item.dto';
+
+/** What a guest session id looks like. Only the server makes new ones; this just refuses junk before it reaches the database. */
+export const SESSION_ID_RE = /^[A-Za-z0-9_-]{32,64}$/;
 
 @Injectable()
 export class CartService {
   constructor(private prisma: PrismaService) {}
+
+  /** Creates a guest cart and returns its secret id (256 random bits). */
+  async createGuestSession() {
+    const sessionId = randomBytes(32).toString('base64url');
+    await this.prisma.cart.create({ data: { sessionId } });
+    return sessionId;
+  }
 
   async getOrCreateCart(userId?: string, sessionId?: string) {
     if (userId) {
@@ -12,11 +24,13 @@ export class CartService {
       return cart;
     }
     if (sessionId) {
-      let cart = await this.prisma.cart.findUnique({ where: { sessionId } });
-      if (!cart) cart = await this.prisma.cart.create({ data: { sessionId } });
+      // A guest cart exists only if the server made it: an unknown id is refused, never turned into a new cart.
+      if (!SESSION_ID_RE.test(sessionId)) throw new BadRequestException('Invalid cart session');
+      const cart = await this.prisma.cart.findUnique({ where: { sessionId } });
+      if (!cart) throw new BadRequestException('Invalid cart session');
       return cart;
     }
-    throw new BadRequestException('userId or sessionId required');
+    throw new BadRequestException('Sign in or start a cart session first');
   }
 
   async getCart(userId?: string, sessionId?: string) {
@@ -30,19 +44,26 @@ export class CartService {
   async addItem(userId: string | undefined, sessionId: string | undefined, productId: string, quantity: number) {
     const cart = await this.getOrCreateCart(userId, sessionId);
     const product = await this.prisma.product.findUnique({ where: { id: productId } });
-    if (!product || !product.isActive) throw new NotFoundException('Product not found');
-    const existing = await this.prisma.cartItem.findUnique({ where: { cartId_productId: { cartId: cart.id, productId } } });
-    if (existing) {
-      return this.prisma.cartItem.update({ where: { id: existing.id }, data: { quantity: existing.quantity + quantity } });
+    if (!product || !product.isActive || !product.isPublished) throw new NotFoundException('Product not found');
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CART_QUANTITY) throw new BadRequestException('Invalid quantity');
+    // One atomic statement adds to an existing line (no read-then-write), then a line is held at the cap.
+    const item = await this.prisma.cartItem.upsert({
+      where: { cartId_productId: { cartId: cart.id, productId } },
+      create: { cartId: cart.id, productId, quantity },
+      update: { quantity: { increment: quantity } },
+    });
+    if (item.quantity > MAX_CART_QUANTITY) {
+      return this.prisma.cartItem.update({ where: { id: item.id }, data: { quantity: MAX_CART_QUANTITY } });
     }
-    return this.prisma.cartItem.create({ data: { cartId: cart.id, productId, quantity } });
+    return item;
   }
 
   async updateItem(userId: string | undefined, sessionId: string | undefined, itemId: string, quantity: number) {
     const cart = await this.getOrCreateCart(userId, sessionId);
     const item = await this.prisma.cartItem.findFirst({ where: { id: itemId, cartId: cart.id } });
     if (!item) throw new NotFoundException('Cart item not found');
-    if (quantity <= 0) return this.prisma.cartItem.delete({ where: { id: itemId } });
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > MAX_CART_QUANTITY) throw new BadRequestException('Invalid quantity');
+    if (quantity === 0) return this.prisma.cartItem.delete({ where: { id: itemId } });
     return this.prisma.cartItem.update({ where: { id: itemId }, data: { quantity } });
   }
 

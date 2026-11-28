@@ -22,6 +22,7 @@ describe('Customer profiles and order ownership (e2e)', () => {
   let adminRoleCreated = false;
 
   const http = () => request(app.getHttpServer());
+  const mint = async () => (await http().post('/cart/session')).body.sessionId as string;
   const newEmail = (label: string) => {
     const email = `p01-${run}-${label}@example.test`;
     emails.push(email);
@@ -181,13 +182,14 @@ describe('Customer profiles and order ownership (e2e)', () => {
 
     it('does not list guest orders (no customer) for any user', async () => {
       const erin = await register('erin');
-      const sessionId = `p01-${run}-guest`;
+      const sessionId = await mint();
       sessionIds.push(sessionId);
-      const add = await http().post(`/cart/items?sessionId=${sessionId}`).send({ productId, quantity: 1 });
+      const add = await http().post('/cart/items').set('x-session-id', sessionId).send({ productId, quantity: 1 });
       expect(add.status).toBe(201);
       const guest = await http()
         .post('/orders/checkout')
-        .send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', sessionId, guestName: 'Guest', guestPhone: '01000000000' });
+        .set('x-session-id', sessionId)
+        .send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Guest', guestPhone: '01000000000' });
       expect(guest.status).toBe(201);
       expect(guest.body.customerId).toBeNull();
 

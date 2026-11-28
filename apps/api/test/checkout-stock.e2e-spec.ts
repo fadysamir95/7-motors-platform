@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -18,6 +18,7 @@ describe('Checkout stock reservation (e2e)', () => {
   let seq = 0;
 
   const http = () => request(app.getHttpServer());
+  const mint = async () => (await http().post('/cart/session')).body.sessionId as string;
 
   async function newProduct(stock: number) {
     const p = await prisma.product.create({
@@ -29,10 +30,10 @@ describe('Checkout stock reservation (e2e)', () => {
 
   /** A guest session whose cart holds the given [productId, quantity] pairs, added in the given order. */
   async function guestCart(label: string, lines: Array<[string, number]>) {
-    const sessionId = `p04-${run}-${label}-${seq++}`;
+    const sessionId = await mint();
     sessionIds.push(sessionId);
     for (const [productId, quantity] of lines) {
-      const res = await http().post(`/cart/items?sessionId=${sessionId}`).send({ productId, quantity });
+      const res = await http().post('/cart/items').set('x-session-id', sessionId).send({ productId, quantity });
       expect(res.status).toBe(201);
     }
     return sessionId;
@@ -41,7 +42,8 @@ describe('Checkout stock reservation (e2e)', () => {
   const checkout = (sessionId: string) =>
     http()
       .post('/orders/checkout')
-      .send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', sessionId, guestName: 'Guest', guestPhone: '01000000000' });
+      .set('x-session-id', sessionId)
+      .send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Guest', guestPhone: '01000000000' });
 
   const inventoryOf = (productId: string) => prisma.inventory.findUniqueOrThrow({ where: { productId } });
   const ordersFor = (productId: string) => prisma.order.count({ where: { items: { some: { productId } } } });
@@ -131,7 +133,7 @@ describe('Checkout stock reservation (e2e)', () => {
   it('refuses a non-positive cart quantity instead of lowering the reserved count', async () => {
     const productId = await newProduct(5);
     await prisma.inventory.update({ where: { productId }, data: { reserved: 2 } });
-    const sessionId = `p04-${run}-neg-${seq++}`;
+    const sessionId = randomBytes(32).toString('base64url');
     sessionIds.push(sessionId);
     const cart = await prisma.cart.create({ data: { sessionId } });
     await prisma.cartItem.create({ data: { cartId: cart.id, productId, quantity: -5 } }); // bypasses cart validation on purpose
