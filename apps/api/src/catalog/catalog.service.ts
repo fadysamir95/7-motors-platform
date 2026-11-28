@@ -7,6 +7,7 @@ import { AdminProductsQueryDto, CompatibilityDto, CreateProductDto, ProductsQuer
 import { AuditService } from '../audit/audit.service';
 import { ImportProductsDto, ImportRowDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
+import { rankedProductIds } from './product-search';
 
 type Tx = Prisma.TransactionClient;
 
@@ -54,13 +55,11 @@ export class CatalogService {
     if (minPrice || maxPrice) {
       where.price = { ...(minPrice !== undefined ? { gte: minPrice } : {}), ...(maxPrice !== undefined ? { lte: maxPrice } : {}) };
     }
-    if (search) {
-      where.OR = [
-        { sku: { contains: search, mode: 'insensitive' } },
-        { partCode: { contains: search, mode: 'insensitive' } },
-        { oemReference: { contains: search, mode: 'insensitive' } },
-        { translations: { some: { name: { contains: search, mode: 'insensitive' } } } },
-      ];
+    // Words in any order, part numbers however they are written, Arabic spelling variants: see product-search.ts.
+    const ranked = search ? await rankedProductIds(this.prisma, search) : null;
+    if (ranked) {
+      if (ranked.length === 0) return { items: [], total: 0, page, limit, totalPages: 0 };
+      where.id = { in: ranked };
     }
     if (modelId || year) {
       where.compatibility = {
@@ -75,22 +74,39 @@ export class CatalogService {
     }
 
     const skip = (page - 1) * limit;
+    const include = {
+      translations: true,
+      images: { orderBy: { sortOrder: 'asc' } },
+      inventory: true,
+      compatibility: { include: { model: true, years: true } },
+    } satisfies Prisma.ProductInclude;
+
+    // A search shows its best matches first, unless the shopper asked for a particular order.
+    if (ranked && !query.sortBy) {
+      const { items, total } = await this.rankedPage(where, ranked, skip, limit, (ids) => this.prisma.product.findMany({ where: { id: { in: ids } }, include }));
+      return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+    }
     const [items, total] = await Promise.all([
-      this.prisma.product.findMany({
-        where,
-        include: {
-          translations: true,
-          images: { orderBy: { sortOrder: 'asc' } },
-          inventory: true,
-          compatibility: { include: { model: true, years: true } },
-        },
-        orderBy: { [sortBy]: sortOrder },
-        skip,
-        take: limit,
-      }),
+      this.prisma.product.findMany({ where, include, orderBy: { [sortBy]: sortOrder }, skip, take: limit }),
       this.prisma.product.count({ where }),
     ]);
     return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  /** One page of a ranked search: the ids that pass the other filters, in rank order, then the full rows for just that page. */
+  private async rankedPage<T extends { id: string }>(
+    where: Prisma.ProductWhereInput,
+    ranked: string[],
+    skip: number,
+    limit: number,
+    load: (ids: string[]) => Promise<T[]>,
+  ) {
+    const passing = new Set((await this.prisma.product.findMany({ where, select: { id: true } })).map((p) => p.id));
+    const order = ranked.filter((id) => passing.has(id));
+    const ids = order.slice(skip, skip + limit);
+    const position = new Map(ids.map((id, i) => [id, i]));
+    const rows = await load(ids);
+    return { items: rows.sort((a, b) => (position.get(a.id) as number) - (position.get(b.id) as number)), total: order.length };
   }
 
   /** What a shopper may see: a part that is switched off or unpublished does not exist for them. */
@@ -254,28 +270,24 @@ export class CatalogService {
     if (q.status === 'unpublished') Object.assign(where, { isActive: true, isPublished: false });
     if (q.categoryId) where.categoryId = q.categoryId;
     if (q.lowStock) where.inventory = { is: { stock: { lte: LOW_STOCK } } };
-    if (q.search) {
-      where.OR = [
-        { sku: { contains: q.search, mode: 'insensitive' } },
-        { partCode: { contains: q.search, mode: 'insensitive' } },
-        { oemReference: { contains: q.search, mode: 'insensitive' } },
-        { translations: { some: { name: { contains: q.search, mode: 'insensitive' } } } },
-      ];
+    const ranked = q.search ? await rankedProductIds(this.prisma, q.search) : null;
+    if (ranked) {
+      if (ranked.length === 0) return { items: [], total: 0, page, limit, totalPages: 0 };
+      where.id = { in: ranked };
+    }
+    const include = {
+      translations: true,
+      images: { orderBy: { sortOrder: 'asc' }, take: 1 },
+      inventory: true,
+      category: { include: { translations: true } },
+      _count: { select: { compatibility: true } },
+    } satisfies Prisma.ProductInclude;
+    if (ranked) {
+      const { items, total } = await this.rankedPage(where, ranked, (page - 1) * limit, limit, (ids) => this.prisma.product.findMany({ where: { id: { in: ids } }, include }));
+      return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
     }
     const [items, total] = await Promise.all([
-      this.prisma.product.findMany({
-        where,
-        include: {
-          translations: true,
-          images: { orderBy: { sortOrder: 'asc' }, take: 1 },
-          inventory: true,
-          category: { include: { translations: true } },
-          _count: { select: { compatibility: true } },
-        },
-        orderBy: { updatedAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
+      this.prisma.product.findMany({ where, include, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * limit, take: limit }),
       this.prisma.product.count({ where }),
     ]);
     return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
