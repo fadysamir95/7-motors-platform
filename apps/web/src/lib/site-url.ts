@@ -1,0 +1,9 @@
+/**
+ * The public address of the website, used wherever a full link is needed: share links, the sitemap, and the
+ * preview image and canonical address of a page. Set NEXT_PUBLIC_SITE_URL to the real domain before going live
+ * (for example https://seven-motors.example); `npm run dev:lan` sets it to the phone address.
+ */
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+
+/** The address of one part's own page. */
+export const partUrl = (id: string) => `${SITE_URL}/parts/${id}`;

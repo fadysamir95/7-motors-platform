@@ -8,6 +8,7 @@ import type { Locale } from '@/lib/i18n';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ToastHost from '@/components/ToastHost';
+import { SITE_URL } from '@/lib/site-url';
 
 /*
  * Fonts are self-hosted (src/fonts, all Open Font Licence) so neither dev nor build needs to reach Google Fonts.
@@ -65,6 +66,8 @@ const archivo = localFont({
 });
 
 export const metadata: Metadata = {
+  // Relative preview-image and canonical addresses are resolved against the real site address.
+  metadataBase: new URL(SITE_URL),
   title: 'SEVEN MOTORS',
   description: 'Automotive platform',
 };

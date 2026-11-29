@@ -1,0 +1,37 @@
+import type { PartProduct } from '@/components/PartDetails';
+
+/** Where the server-side code (pages, sitemap) reaches the API. Set API_INTERNAL_URL when the API has a private address. */
+const API = process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type PublicPart = PartProduct & {
+  updatedAt?: string;
+  category?: { translations?: { locale: string; name: string }[] } | null;
+};
+
+/** One part as a shopper sees it, or null when it does not exist or is not on sale (the API answers 404 for both). */
+export async function fetchPart(id: string): Promise<PublicPart | null> {
+  if (!UUID.test(id)) return null;
+  const res = await fetch(`${API}/products/${id}`, { signal: AbortSignal.timeout(8000) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`The catalog answered ${res.status}`);
+  return (await res.json()) as PublicPart;
+}
+
+/** Ids and last-change dates of every part on sale, for the sitemap. Stops at 5,000 parts and on the first failure. */
+export async function listPartsForSitemap(): Promise<{ id: string; updatedAt?: string }[]> {
+  const found: { id: string; updatedAt?: string }[] = [];
+  try {
+    for (let page = 1; page <= 50; page++) {
+      const res = await fetch(`${API}/products?limit=100&page=${page}`, { signal: AbortSignal.timeout(8000) });
+      if (!res.ok) break;
+      const body = (await res.json()) as { items: { id: string; updatedAt?: string }[]; totalPages: number };
+      found.push(...body.items.map((p) => ({ id: p.id, updatedAt: p.updatedAt })));
+      if (page >= body.totalPages) break;
+    }
+  } catch {
+    // A sitemap with the fixed pages only is better than none.
+  }
+  return found;
+}
