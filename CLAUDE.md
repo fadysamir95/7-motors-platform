@@ -130,7 +130,7 @@ Global guard + `@Public()`, `common/` module, `packages/shared`, `(storefront)`/
 
 **Prisma.** Schema changes go through `prisma migrate` with a committed migration; never `db push` against shared data. Use `$transaction` for multi-write operations. Use `select`/`include` deliberately. Atomic counters via SQL/`increment`, never read-modify-write. Use `Decimal` for money. Handle `P2002` (unique) explicitly.
 
-**Next.js / React.** Check `node_modules/next/dist/docs/` first. Use `@/` imports, existing `components/ui/*` (`Button`, `Card`, `Feedback`) and the `api` helpers. Keep new pages consistent with existing ones; prefer server components for new public read-only pages when practical. Use `next/image` for new images.
+**Next.js / React.** A client page that calls `useParams`/`useSearchParams` must sit inside a `<Suspense>` boundary, and nothing random or time-based (`newId()`, `Math.random()`, `Date.now()`) may be created while rendering the first time: both give a hydration error (server HTML differs from the first client render). Give initial state fixed values and create random ids only in event handlers or effects. Check new pages for `hydrat` in the browser console. Check `node_modules/next/dist/docs/` first. Use `@/` imports, existing `components/ui/*` (`Button`, `Card`, `Feedback`) and the `api` helpers. Keep new pages consistent with existing ones; prefer server components for new public read-only pages when practical. Use `next/image` for new images.
 
 **Error handling.** API: surface meaningful HTTP codes (400 validation, 401/403 auth, 404, 409 conflict); never leak stack traces or internal data. Web: show errors via `Feedback`/inline messages, not silent `.catch(() => {})` in new code.
 

@@ -258,7 +258,7 @@ export default function MarketplacePage() {
 
       {shown.length > 0 ? (
         <ul className={`mt-3 grid gap-6 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
-          {shown.map((l) => {
+          {shown.map((l, index) => {
             const title = l.model?.name?.startsWith('Renault') ? l.model.name : `Renault ${l.model?.name ?? ''}`.trim();
             const photo = l.images?.[0]?.url;
             const specs = [
@@ -274,7 +274,7 @@ export default function MarketplacePage() {
                 >
                   <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
                     {photo ? (
-                      <PhotoImage url={photo} alt={`${title} ${l.year}`} sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" />
+                      <PhotoImage url={photo} alt={`${title} ${l.year}`} sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" priority={index === 0} className="object-cover transition duration-700 group-hover:scale-105" />
                     ) : (
                       <div className="grid h-full w-full place-items-center bg-brand-ink text-white/30" aria-hidden="true"><CarIcon width={56} height={56} strokeWidth={1.2} /></div>
                     )}

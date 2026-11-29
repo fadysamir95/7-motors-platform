@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { apiGet } from '@/lib/api';
@@ -43,7 +43,7 @@ const VALUE_LABELS: Record<string, TranslationKey> = {
   fair: 'mkCondFair',
 };
 
-export default function MarketplaceDetailPage() {
+function MarketplaceDetail() {
   const { t, locale } = useLocale();
   const id = String(useParams()?.id ?? '');
   const [state, setState] = useState<State>({ status: 'loading' });
@@ -168,7 +168,7 @@ export default function MarketplaceDetailPage() {
                     aria-current={i === photo}
                     className={`relative block aspect-[4/3] w-full overflow-hidden rounded-lg border-2 bg-slate-100 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${i === photo ? 'border-brand-ink' : 'border-transparent opacity-70 hover:opacity-100'}`}
                   >
-                    <PhotoImage url={img.url} alt="" sizes="(min-width: 1024px) 12vw, 20vw" className="object-cover" />
+                    <PhotoImage url={img.url} alt="" sizes="(min-width: 1024px) 12vw, 20vw" priority={i === 0} className="object-cover" />
                   </button>
                 </li>
               ))}
@@ -229,5 +229,31 @@ export default function MarketplaceDetailPage() {
 
       {viewer && images.length > 0 ? <PhotoLightbox photos={lightbox} index={Math.min(photo, images.length - 1)} onIndex={setPhoto} onClose={() => setViewer(false)} /> : null}
     </div>,
+  );
+}
+
+/**
+ * `useParams` is read on the server while the page is prepared, so the page must sit inside a Suspense boundary
+ * (Cache Components requires it). Without one, the server HTML and the first client render disagree and React reports a hydration error.
+ */
+export default function MarketplaceDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="container-xl py-8 md:py-12" aria-busy="true">
+          <Skeleton className="h-5 w-48" />
+          <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <Skeleton className="aspect-[4/3] w-full rounded-2xl" />
+            <div className="space-y-4">
+              <Skeleton className="h-9 w-2/3" />
+              <Skeleton className="h-10 w-1/2" />
+              <Skeleton className="h-40 w-full" />
+            </div>
+          </div>
+        </div>
+      }
+    >
+      <MarketplaceDetail />
+    </Suspense>
   );
 }

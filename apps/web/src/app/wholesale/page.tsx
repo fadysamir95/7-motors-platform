@@ -20,7 +20,8 @@ type Model = { id: string; name: string };
 type Item = { uid: string; productName: string; partCode: string; modelId: string; quantity: string };
 type Form = { businessName: string; contactPerson: string; phone: string; whatsapp: string; email: string; city: string; businessType: string; notes: string };
 
-const blankItem = (): Item => ({ uid: newId(), productName: '', partCode: '', modelId: '', quantity: '1' });
+/** The first line has a fixed id: a random one would differ between the server HTML and the first client render (hydration error). Lines added later are created in the browser only. */
+const blankItem = (uid: string = newId()): Item => ({ uid, productName: '', partCode: '', modelId: '', quantity: '1' });
 const BLANK: Form = { businessName: '', contactPerson: '', phone: '', whatsapp: '', email: '', city: '', businessType: '', notes: '' };
 
 /** Business types offered in the list (stored as the label the shopper saw, which is what the sales team reads). */
@@ -29,7 +30,7 @@ const TYPES = ['wzTypeWorkshop', 'wzTypeShop', 'wzTypeFleet', 'wzTypeDealer', 'w
 export default function WholesalePage() {
   const { t } = useLocale();
   const [form, setForm] = useState<Form>(BLANK);
-  const [items, setItems] = useState<Item[]>(() => [blankItem()]);
+  const [items, setItems] = useState<Item[]>(() => [blankItem('first')]);
   const [models, setModels] = useState<Model[]>([]);
   const [sameAsPhone, setSameAsPhone] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
