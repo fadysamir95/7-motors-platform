@@ -6,6 +6,8 @@ import { apiPost } from '@/lib/api';
 import { fetchCart, notifyCartChanged, type CartItem } from '@/lib/cart';
 import { newId } from '@/lib/uuid';
 import { formatPrice } from '@/lib/format';
+import { unitPrice } from '@/lib/pricing';
+import { partName } from '@/lib/part-name';
 import { useLocale } from '@/components/LocaleProvider';
 import { ButtonLink } from '@/components/ui/Button';
 import CarLoader from '@/components/ui/CarLoader';
@@ -90,10 +92,9 @@ export default function CheckoutPage() {
   }, []);
 
   const items = cart.status === 'ready' ? cart.items : [];
-  const total = items.reduce((s, i) => s + Number(i.product.price) * i.quantity, 0);
+  const total = items.reduce((s, i) => s + unitPrice(i.product) * i.quantity, 0);
   const units = items.reduce((s, i) => s + i.quantity, 0);
-  const itemName = (i: CartItem) =>
-    i.product.translations?.find((x) => x.locale === locale)?.name || i.product.translations?.[0]?.name || i.product.sku;
+  const itemName = (i: CartItem) => partName(i.product.translations, i.product.sku);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -285,7 +286,7 @@ export default function CheckoutPage() {
                         <span className="absolute -end-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand-ink px-1 text-[0.7rem] font-extrabold text-brand-bone">{i.quantity}</span>
                       </div>
                       <p className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold leading-snug text-brand-ink">{itemName(i)}</p>
-                      <p className="shrink-0 text-sm font-bold text-brand-ink" dir="ltr">{formatPrice(Number(i.product.price) * i.quantity, locale)}</p>
+                      <p className="shrink-0 text-sm font-bold text-brand-ink" dir="ltr">{formatPrice(unitPrice(i.product) * i.quantity, locale)}</p>
                     </li>
                   );
                 })}

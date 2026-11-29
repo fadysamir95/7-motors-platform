@@ -1,13 +1,14 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { formatPrice } from '@/lib/format';
 import { partUrl } from '@/lib/site-url';
 import { useLocale } from '@/components/LocaleProvider';
 import { Badge } from '@/components/ui/Feedback';
 import { Button } from '@/components/ui/Button';
 import CarLoader from '@/components/ui/CarLoader';
-import PriceText from '@/components/PriceText';
+import PriceTag from '@/components/PriceTag';
+import EnglishName from '@/components/EnglishName';
+import { partName } from '@/lib/part-name';
 import { CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
 
 export type PartProduct = {
@@ -18,6 +19,7 @@ export type PartProduct = {
   brand?: string | null;
   countryOfOrigin?: string | null;
   price: string | number;
+  salePrice?: string | number | null;
   translations?: { locale: string; name: string; description?: string | null }[];
   images?: { url: string }[];
   inventory?: { stock: number; reserved?: number } | null;
@@ -95,7 +97,7 @@ export default function PartDetails({
   const [quantity, setQuantity] = useState(1);
 
   const tr = product.translations?.find((x) => x.locale === locale) ?? product.translations?.[0];
-  const name = tr?.name || product.sku;
+  const name = partName(product.translations, product.sku);
   const description = tr?.description?.trim();
   const images = product.images ?? [];
   const available = product.inventory ? Math.max(0, product.inventory.stock - (product.inventory.reserved ?? 0)) : 0;
@@ -166,8 +168,9 @@ export default function PartDetails({
           {inStock && available <= 5 ? <span className="text-sm font-semibold text-red-700">{t('pdStockLeft').replace('{n}', String(available))}</span> : null}
         </div>
         <Title id={titleId} className="mt-3 text-2xl font-extrabold leading-snug text-brand-ink">{name}</Title>
+        <EnglishName translations={product.translations} />
         <p className="mt-2 text-3xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
-          <PriceText value={formatPrice(product.price, locale)} />
+          <PriceTag product={product} />
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">

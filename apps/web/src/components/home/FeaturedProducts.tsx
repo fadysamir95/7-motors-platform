@@ -1,15 +1,14 @@
 'use client';
+import { partName } from '@/lib/part-name';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiGet } from '@/lib/api';
-import { useLocale } from '@/components/LocaleProvider';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Feedback';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Feedback';
 
 export default function FeaturedProducts() {
-  const { locale } = useLocale();
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -20,7 +19,7 @@ export default function FeaturedProducts() {
       .finally(() => setLoading(false));
   }, []);
 
-  const name = (p: any) => p.translations?.find((x: any) => x.locale === locale)?.name || p.translations?.[0]?.name || p.sku;
+  const name = (p: { translations?: { locale: string; name: string }[]; sku: string }) => partName(p.translations, p.sku);
 
   if (!loading && products.length === 0) return null;
   return (

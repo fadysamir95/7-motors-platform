@@ -19,6 +19,7 @@ type FullProduct = {
   countryOfOrigin?: string | null;
   categoryId?: string | null;
   price: string | number;
+  salePrice?: string | number | null;
   isActive: boolean;
   isPublished: boolean;
   translations?: { locale: string; name: string; description?: string | null }[];
@@ -39,6 +40,7 @@ type Form = {
   countryOfOrigin: string;
   categoryId: string;
   price: string;
+  salePrice: string;
   stock: string;
   isPublished: boolean;
   isActive: boolean;
@@ -48,7 +50,7 @@ type Form = {
 
 const empty: Form = {
   sku: '', nameAr: '', nameEn: '', descAr: '', descEn: '', partCode: '', oemReference: '', brand: '', countryOfOrigin: '',
-  categoryId: '', price: '', stock: '0', isPublished: true, isActive: true, images: [], compat: [],
+  categoryId: '', price: '', salePrice: '', stock: '0', isPublished: true, isActive: true, images: [], compat: [],
 };
 
 const MAX_IMAGES = 10;
@@ -64,7 +66,7 @@ const toForm = (p: FullProduct): Form => {
   return {
     sku: p.sku, nameAr: tr('ar')?.name ?? '', nameEn: tr('en')?.name ?? '', descAr: tr('ar')?.description ?? '', descEn: tr('en')?.description ?? '',
     partCode: p.partCode ?? '', oemReference: p.oemReference ?? '', brand: p.brand ?? '', countryOfOrigin: p.countryOfOrigin ?? '',
-    categoryId: p.categoryId ?? '', price: String(Number(p.price)), stock: '0', isPublished: p.isPublished, isActive: p.isActive,
+    categoryId: p.categoryId ?? '', price: String(Number(p.price)), salePrice: p.salePrice ? String(Number(p.salePrice)) : '', stock: '0', isPublished: p.isPublished, isActive: p.isActive,
     images: (p.images ?? []).map((i) => i.url),
     compat: (p.compatibility ?? []).map((c) => ({ key: ++rowKey, modelId: c.modelId, years: formatYears((c.years ?? []).map((y) => y.year)) })),
   };
@@ -149,8 +151,10 @@ export default function ProductEditorDialog({
   const validate = () => {
     const next: Record<string, string> = {};
     if (!form.sku.trim()) next.sku = t('apErrSku');
-    if (!form.nameAr.trim() && !form.nameEn.trim()) next.nameAr = t('apErrName');
+    if (!form.nameAr.trim()) next.nameAr = t('apErrName');
     if (!/^\d{1,8}(\.\d{1,2})?$/.test(form.price.trim())) next.price = t('apErrPrice');
+    const sale = form.salePrice.trim();
+    if (sale && !(/^\d{1,8}(\.\d{1,2})?$/.test(sale) && Number(sale) > 0 && Number(sale) < Number(form.price))) next.salePrice = t('apErrSale');
     const seen = new Set<string>();
     for (const row of form.compat) {
       if (!row.modelId) next.compat = t('apErrModelChoose');
@@ -183,6 +187,8 @@ export default function ProductEditorDialog({
       countryOfOrigin: form.countryOfOrigin.trim(),
       categoryId: form.categoryId || null,
       price: Number(form.price),
+      // Empty means no sale: null removes one that was set before.
+      salePrice: form.salePrice.trim() ? Number(form.salePrice) : null,
       isPublished: form.isPublished,
       isActive: form.isActive,
       translations,
@@ -278,6 +284,11 @@ export default function ProductEditorDialog({
                 <input suppressHydrationWarning id="pe-price" dir="ltr" inputMode="decimal" value={form.price} onChange={(e) => set('price', e.target.value)} aria-invalid={Boolean(errors.price)} className={`${input} text-start ${errors.price ? 'border-red-600' : 'border-border'}`} />
                 {errors.price ? <p className="mt-1 text-sm font-semibold text-red-700">{errors.price}</p> : null}
               </div>
+              <div>
+                <label htmlFor="pe-sale" className={label}>{t('apSalePrice')}</label>
+                <input suppressHydrationWarning id="pe-sale" dir="ltr" inputMode="decimal" value={form.salePrice} onChange={(e) => set('salePrice', e.target.value)} aria-invalid={Boolean(errors.salePrice)} aria-describedby="pe-sale-hint" className={`${input} text-start ${errors.salePrice ? 'border-red-600' : 'border-border'}`} />
+                {errors.salePrice ? <p className="mt-1 text-sm font-semibold text-red-700">{errors.salePrice}</p> : <p id="pe-sale-hint" className="mt-1 text-sm text-muted">{t('apSalePriceHint')}</p>}
+              </div>
               {!productId ? (
                 <div>
                   <label htmlFor="pe-stock" className={label}>{t('apOpeningStock')}</label>
@@ -317,6 +328,18 @@ export default function ProductEditorDialog({
             </div>
             <button type="button" onClick={() => set('compat', [...form.compat, { key: ++rowKey, modelId: '', years: `2010-${new Date().getFullYear()}` }])} className="mt-3 inline-flex h-10 items-center rounded-lg border-2 border-dashed border-border px-4 text-sm font-bold text-brand-ink transition hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink">
               + {t('apAddModel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                // Every vehicle that is not in the list yet, for the same years as the default row.
+                const present = new Set(form.compat.map((c) => c.modelId));
+                const years = `2010-${new Date().getFullYear()}`;
+                set('compat', [...form.compat, ...models.filter((m) => !present.has(m.id)).map((m) => ({ key: ++rowKey, modelId: m.id, years }))]);
+              }}
+              className="mt-3 ms-3 inline-flex h-10 items-center rounded-lg border-2 border-dashed border-border px-4 text-sm font-bold text-brand-ink transition hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
+            >
+              + {t('apAddAllModels')}
             </button>
           </section>
 

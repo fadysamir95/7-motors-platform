@@ -51,7 +51,7 @@ describe('Part photos (e2e)', () => {
     const res = await http()
       .post('/products')
       .set(authed(inventoryToken))
-      .send({ sku: `PI-${run}-${seq++}`, price: 10, stock: 5, translations: [{ locale: 'en', name: `Photo part ${run}` }], images });
+      .send({ sku: `PI-${run}-${seq++}`, price: 10, stock: 5, translations: [{ locale: 'ar', name: `قطعة صور ${run}` }, { locale: 'en', name: `Photo part ${run}` }], images });
     expect(res.status).toBe(201);
     productIds.push(res.body.id);
     return res.body.id as string;

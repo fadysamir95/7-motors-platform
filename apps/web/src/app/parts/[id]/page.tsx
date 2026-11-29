@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
-import { LOCALE_COOKIE } from '@/components/LocaleProvider';
+import { LOCALE_COOKIE } from '@/lib/locale-cookie';
 import { fetchPart, type PublicPart } from '@/lib/server-api';
 import { SITE_URL, partUrl } from '@/lib/site-url';
+import { unitPrice } from '@/lib/pricing';
+import { partName } from '@/lib/part-name';
 import PartPageClient from './PartPageClient';
 
 type Props = { params: Promise<{ id: string }> };
@@ -18,8 +20,8 @@ async function visitorLocale(): Promise<'ar' | 'en'> {
 /** What the page says about a part, in the visitor's language. Shared by the page metadata and the structured data. */
 function describe(part: PublicPart, locale: 'ar' | 'en') {
   const tr = part.translations?.find((x) => x.locale === locale) ?? part.translations?.[0];
-  const name = tr?.name || part.sku;
-  const price = Number(part.price);
+  const name = partName(part.translations, part.sku); // always the Arabic name
+  const price = unitPrice(part); // the sale price when there is one
   const available = part.inventory ? part.inventory.stock - (part.inventory.reserved ?? 0) > 0 : false;
   const own = tr?.description?.trim().replace(/\s+/g, ' ');
   const facts = [part.brand, part.partCode ?? part.oemReference, `${price.toFixed(2)} ${locale === 'ar' ? 'ج.م' : 'EGP'}`, available ? (locale === 'ar' ? 'متوفر' : 'In stock') : locale === 'ar' ? 'غير متوفر حالياً' : 'Out of stock'].filter(Boolean);

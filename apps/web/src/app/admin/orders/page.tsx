@@ -3,6 +3,7 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { apiPatch } from '@/lib/api';
 import { formatDateTime, formatPrice } from '@/lib/format';
+import { partName } from '@/lib/part-name';
 import { STATUS } from '@/lib/admin-status';
 import { showToast } from '@/lib/toast';
 import { useAdminList } from '@/lib/use-admin-list';
@@ -67,7 +68,7 @@ function OrdersContent() {
 
   const itemName = (o: Order) => {
     const first = o.items[0]?.product;
-    const label = first?.translations?.find((x) => x.locale === locale)?.name ?? first?.translations?.[0]?.name ?? first?.sku ?? '—';
+    const label = first ? partName(first.translations, first.sku) : '—';
     return o.items.length > 1 ? `${label} · ${t('admMoreItems').replace('{n}', String(o.items.length - 1))}` : label;
   };
 

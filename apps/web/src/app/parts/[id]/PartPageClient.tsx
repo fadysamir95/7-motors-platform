@@ -7,14 +7,14 @@ import { useLocale } from '@/components/LocaleProvider';
 import PartDetails from '@/components/PartDetails';
 import type { PublicPart } from '@/lib/server-api';
 import { ArrowIcon } from '@/components/ui/Icons';
+import { partName } from '@/lib/part-name';
 
 /** The interactive part of a part's page: the shared details with add to cart. The server renders it too, so the content is in the HTML. */
 export default function PartPageClient({ part }: { part: PublicPart }) {
   const { t, locale } = useLocale();
   const [state, setState] = useState<'idle' | 'adding' | 'added'>('idle');
 
-  const tr = part.translations?.find((x) => x.locale === locale) ?? part.translations?.[0];
-  const name = tr?.name || part.sku;
+  const name = partName(part.translations, part.sku);
   const categories = part.category?.translations;
   const category = categories?.find((x) => x.locale === locale)?.name ?? categories?.[0]?.name ?? null;
 

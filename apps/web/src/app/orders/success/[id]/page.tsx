@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
+import { partName } from '@/lib/part-name';
 import { useLocale } from '@/components/LocaleProvider';
 import { ButtonLink } from '@/components/ui/Button';
 import PriceText from '@/components/PriceText';
@@ -108,10 +109,9 @@ export default function OrderSuccessPage() {
               <h2 className="text-sm font-bold text-brand-ink">{t('okItems')}</h2>
               <ul className="mt-2 divide-y divide-border">
                 {order.items.map((i) => {
-                  const tr = i.translations?.find((x) => x.locale === locale) ?? i.translations?.[0];
                   return (
                     <li key={i.sku} className="flex items-center justify-between gap-4 py-2 text-sm">
-                      <span className="min-w-0 truncate font-semibold text-brand-ink">{tr?.name || i.sku}</span>
+                      <span className="min-w-0 truncate font-semibold text-brand-ink">{partName(i.translations, i.sku)}</span>
                       <span className="shrink-0 font-bold text-muted" dir="ltr">× {i.quantity}</span>
                     </li>
                   );

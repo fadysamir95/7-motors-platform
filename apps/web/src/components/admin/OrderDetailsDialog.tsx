@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { apiGet } from '@/lib/api';
 import { formatDateTime, formatPrice } from '@/lib/format';
+import { partName } from '@/lib/part-name';
 import { useLocale } from '@/components/LocaleProvider';
 import Modal from '@/components/ui/Modal';
 import CarLoader from '@/components/ui/CarLoader';
@@ -45,7 +46,7 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
   }, [orderId]);
 
   const money = (v: string | number) => formatPrice(v, locale);
-  const itemName = (i: Order['items'][number]) => i.product?.translations?.find((x) => x.locale === locale)?.name ?? i.product?.translations?.[0]?.name ?? i.product?.sku ?? '';
+  const itemName = (i: Order['items'][number]) => partName(i.product?.translations, i.product?.sku ?? '');
   const name = order ? order.customer?.fullName || order.guestName || t('admGuest') : '';
   const phone = order ? order.customer?.phone || order.guestPhone : '';
 

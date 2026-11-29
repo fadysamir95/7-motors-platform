@@ -3,6 +3,8 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { apiDelete, apiGet } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
+import { discountPercent, unitPrice } from '@/lib/pricing';
+import { partName } from '@/lib/part-name';
 import { showToast } from '@/lib/toast';
 import { useLocale } from '@/components/LocaleProvider';
 import { Badge, Skeleton } from '@/components/ui/Feedback';
@@ -17,6 +19,7 @@ type Row = {
   sku: string;
   partCode?: string | null;
   price: string | number;
+  salePrice?: string | number | null;
   isActive: boolean;
   isPublished: boolean;
   translations?: { locale: string; name: string }[];
@@ -92,13 +95,27 @@ function ProductsContent() {
   const refresh = () => setReload((n) => n + 1);
 
   const nameOf = (r: Row) => {
-    const tr = r.translations?.find((x) => x.locale === locale) ?? r.translations?.[0];
-    return tr?.name || t('apNameFallback');
+    return partName(r.translations) || t('apNameFallback');
   };
   const categoryOf = (r: Row) => r.category?.translations?.find((x) => x.locale === locale)?.name ?? r.category?.translations?.[0]?.name;
 
   const statusBadge = (r: Row) =>
     !r.isActive ? <Badge tone="red">{t('apStatusInactive')}</Badge> : !r.isPublished ? <Badge tone="gray">{t('apStatusUnpublished')}</Badge> : <Badge tone="green">{t('apStatusActive')}</Badge>;
+
+  /** The price a customer pays; a part on sale also shows its old price struck through and a "sale" mark. */
+  const priceCell = (r: Row) => (
+    <>
+      {formatPrice(unitPrice(r), locale)}
+      {discountPercent(r) ? (
+        <>
+          {' '}
+          <s className="text-xs font-semibold text-muted">{formatPrice(r.price, locale)}</s>
+          {' '}
+          <span className="rounded bg-red-600 px-1.5 py-0.5 text-[0.7rem] font-extrabold text-white">{t('apSaleOn')} {discountPercent(r)}%</span>
+        </>
+      ) : null}
+    </>
+  );
 
   const stockBadge = (r: Row) => {
     const inv = r.inventory;
@@ -240,7 +257,7 @@ function ProductsContent() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-bold text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>{formatPrice(r.price, locale)}</td>
+                    <td className="px-4 py-3 font-bold text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>{priceCell(r)}</td>
                     <td className="px-4 py-3">{stockBadge(r)}</td>
                     <td className="px-4 py-3">{statusBadge(r)}</td>
                     <td className="px-4 py-3">{actions(r)}</td>
@@ -263,7 +280,7 @@ function ProductsContent() {
                   {statusBadge(r)}
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-3 text-sm">
-                  <span className="font-bold text-brand-ink" dir="ltr">{formatPrice(r.price, locale)}</span>
+                  <span className="font-bold text-brand-ink" dir="ltr">{priceCell(r)}</span>
                   {stockBadge(r)}
                 </div>
                 <div className="mt-3 border-t border-border pt-3">{actions(r)}</div>

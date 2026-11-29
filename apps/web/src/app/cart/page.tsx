@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { apiDelete, apiPatch } from '@/lib/api';
 import { fetchCart, notifyCartChanged } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
+import { unitPrice } from '@/lib/pricing';
+import { partName } from '@/lib/part-name';
+import PriceTag from '@/components/PriceTag';
 import { useLocale } from '@/components/LocaleProvider';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Feedback';
@@ -57,11 +60,10 @@ export default function CartPage() {
 
   const items = state.status === 'ready' ? state.cart.items : [];
   const units = items.reduce((s, i) => s + i.quantity, 0);
-  const total = items.reduce((s, i) => s + Number(i.product.price) * i.quantity, 0);
+  const total = items.reduce((s, i) => s + unitPrice(i.product) * i.quantity, 0);
   const hasProblem = items.some((i) => available(i) < i.quantity);
 
-  const name = (i: CartItem) =>
-    i.product.translations?.find((x) => x.locale === locale)?.name || i.product.translations?.[0]?.name || i.product.sku;
+  const name = (i: CartItem) => partName(i.product.translations, i.product.sku);
 
   const patchItems = (fn: (list: CartItem[]) => CartItem[]) =>
     setState((s) => (s.status === 'ready' ? { status: 'ready', cart: { items: fn(s.cart.items) } } : s));
@@ -174,7 +176,7 @@ export default function CartPage() {
                           </button>
                         </div>
                         <p className="mt-1 text-sm text-muted">
-                          {t('cartUnitPrice')}: <span className="font-semibold text-brand-ink" dir="ltr">{formatPrice(i.product.price, locale)}</span>
+                          {t('cartUnitPrice')}: <span className="font-semibold text-brand-ink" dir="ltr"><PriceTag product={i.product} /></span>
                         </p>
                       </div>
                     </div>
@@ -197,7 +199,7 @@ export default function CartPage() {
                         ) : null}
                       </div>
                       <p className="text-xl text-brand-ink" dir="ltr">
-                        <PriceText value={formatPrice(Number(i.product.price) * i.quantity, locale)} />
+                        <PriceText value={formatPrice(unitPrice(i.product) * i.quantity, locale)} />
                       </p>
                     </div>
                   </li>

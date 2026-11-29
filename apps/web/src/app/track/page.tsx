@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { formatDateTime, formatPrice } from '@/lib/format';
 import { STATUS } from '@/lib/admin-status';
+import { partName } from '@/lib/part-name';
 import { useLocale } from '@/components/LocaleProvider';
 import CarLoader from '@/components/ui/CarLoader';
 import PriceText from '@/components/PriceText';
@@ -74,7 +75,7 @@ function TrackForm() {
   };
 
   const label = (status: string) => (STATUS.order[status] ? t(STATUS.order[status].label) : status);
-  const name = (i: Tracked['items'][number]) => i.translations?.find((x) => x.locale === locale)?.name ?? i.translations?.[0]?.name ?? i.sku;
+  const name = (i: Tracked['items'][number]) => partName(i.translations, i.sku);
 
   return (
     <div className="container-xl py-10 md:py-14">

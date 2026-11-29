@@ -9,6 +9,7 @@ import { ImportProductsDto, ImportRowDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
 import { rankedProductIds } from './product-search';
 import { removeUnusedPartImages } from './part-images';
+import { assertValidSale } from './pricing';
 
 type Tx = Prisma.TransactionClient;
 
@@ -145,10 +146,11 @@ export class CatalogService {
 
   private assertTranslations(dto: { translations?: { locale: string; name: string }[] }, required: boolean) {
     if (dto.translations === undefined) {
-      if (required) throw new BadRequestException('At least one translated name is required');
+      if (required) throw new BadRequestException('The Arabic name is required');
       return;
     }
-    if (!dto.translations.some((t) => t.name.trim())) throw new BadRequestException('At least one translated name is required');
+    // The Arabic name is the part's name everywhere in the store; the English one is optional.
+    if (!dto.translations.find((t) => t.locale === 'ar')?.name.trim()) throw new BadRequestException('The Arabic name is required');
     if (new Set(dto.translations.map((t) => t.locale)).size !== dto.translations.length) {
       throw new BadRequestException('Each language can only appear once in translations');
     }
@@ -185,6 +187,7 @@ export class CatalogService {
   }
 
   async createProduct(dto: CreateProductDto) {
+    assertValidSale(dto.price, dto.salePrice);
     this.assertTranslations(dto, true);
     await this.assertModelsExist(dto.compatibility);
     try {
@@ -217,7 +220,11 @@ export class CatalogService {
   }
 
   async updateProduct(id: string, dto: UpdateProductDto) {
-    await this.getProduct(id);
+    const current = await this.getProduct(id);
+    // Only when the change touches a price: the sale price must still be valid against the price that will be in force.
+    if (dto.price !== undefined || dto.salePrice !== undefined) {
+      assertValidSale(dto.price ?? current.price, dto.salePrice === undefined ? current.salePrice : dto.salePrice);
+    }
     this.assertTranslations(dto, false);
     await this.assertModelsExist(dto.compatibility);
     // Photos taken off the part are deleted from disk afterwards (only uploaded ones; links are never touched).
@@ -322,6 +329,7 @@ export class CatalogService {
       const key = Object.keys(found).find((k) => ['isNumber', 'isInt', 'isString'].includes(k)) ?? Object.keys(found)[0];
       return found[key] ?? `${e.property} is invalid`;
     });
+    if (row.salePrice !== undefined && Number.isFinite(row.price) && !(row.salePrice > 0 && row.salePrice < row.price)) errors.push('salePrice must be lower than price');
     if (row.sku) {
       const key = row.sku.toLowerCase();
       if (seen.has(key)) errors.push('duplicate SKU in this file');
@@ -356,6 +364,7 @@ export class CatalogService {
     const { row, categoryId, compatibility } = parsed;
     const fields = {
       price: row.price,
+      salePrice: row.salePrice,
       partCode: row.partCode,
       oemReference: row.oemReference,
       brand: row.brand,
@@ -416,8 +425,8 @@ export class CatalogService {
         where: { sku: parsed.row.sku },
         select: { id: true, inventory: { select: { id: true, stock: true, reserved: true } } },
       });
-      if (!existing && !parsed.row.nameAr && !parsed.row.nameEn) {
-        results.push({ row: rowNo, sku, status: 'error', errors: ['nameAr or nameEn is required for a new product'] });
+      if (!existing && !parsed.row.nameAr) {
+        results.push({ row: rowNo, sku, status: 'error', errors: ['nameAr (the Arabic name) is required for a new product'] });
         continue;
       }
       if (dto.dryRun) {

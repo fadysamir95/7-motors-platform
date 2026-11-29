@@ -6,6 +6,7 @@ import { confirmationToken, confirmationTokenMatches } from './order-token';
 import { isStaff } from '../auth/staff-roles';
 import { NotificationsService } from '../notifications/notifications.service';
 import { phoneKey } from './phone';
+import { effectivePrice } from '../catalog/pricing';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
 import { CustomersService } from '../customers/customers.service';
@@ -46,10 +47,15 @@ export class OrdersService {
       }
     }
 
-    const subtotal = cart.items.reduce((sum, i) => sum + Number(i.product.price) * i.quantity, 0);
-    const tax = 0;
-    const shippingFee = dto.fulfillmentMethod === 'DELIVERY' ? 0 : 0;
-    const total = subtotal + tax + shippingFee;
+    // The price is decided here, from the catalog: the sale price when there is a valid one. Exact decimal arithmetic.
+    const lines = cart.items.map((i) => {
+      const unit = effectivePrice(i.product.price, i.product.salePrice);
+      return { productId: i.productId, quantity: i.quantity, unit, amount: unit.times(i.quantity) };
+    });
+    const subtotal = lines.reduce((sum, l) => sum.plus(l.amount), new Prisma.Decimal(0));
+    const tax = new Prisma.Decimal(0);
+    const shippingFee = new Prisma.Decimal(0);
+    const total = subtotal.plus(tax).plus(shippingFee);
 
     const orderNumber = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
@@ -78,12 +84,7 @@ export class OrdersService {
           shippingFee,
           total,
           items: {
-            create: cart.items.map((i) => ({
-              productId: i.productId,
-              quantity: i.quantity,
-              unitPrice: i.product.price,
-              subtotal: Number(i.product.price) * i.quantity,
-            })),
+            create: lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unit, subtotal: l.amount })),
           },
         },
         include: { items: true },

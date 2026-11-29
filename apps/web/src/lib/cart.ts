@@ -91,6 +91,7 @@ export type CartItem = {
     sku: string;
     partCode?: string | null;
     price: string | number;
+    salePrice?: string | number | null;
     translations?: { locale: string; name: string }[];
     images?: { url: string }[];
     inventory?: { stock: number; reserved?: number } | null;

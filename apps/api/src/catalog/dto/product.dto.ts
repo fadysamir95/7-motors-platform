@@ -46,7 +46,8 @@ export class CreateProductDto {
   @IsOptional() @IsString() @MaxLength(60) countryOfOrigin?: string;
   @IsOptional() @IsString() @MaxLength(60) brand?: string;
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000_000) price: number;
-  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000_000) salePrice?: number;
+  /** Must be above zero and below the price; null removes the sale price. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) salePrice?: number | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsBoolean() isPublished?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(2) @ValidateNested({ each: true }) @Type(() => ProductTranslationDto) translations?: ProductTranslationDto[];
@@ -65,7 +66,8 @@ export class UpdateProductDto {
   @IsOptional() @IsString() @MaxLength(60) countryOfOrigin?: string;
   @IsOptional() @IsString() @MaxLength(60) brand?: string;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000_000) price?: number;
-  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000_000) salePrice?: number;
+  /** Must be above zero and below the price; null removes the sale price. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) salePrice?: number | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsBoolean() isPublished?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(2) @ValidateNested({ each: true }) @Type(() => ProductTranslationDto) translations?: ProductTranslationDto[];

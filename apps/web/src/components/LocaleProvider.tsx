@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Locale, TranslationKey, translations } from '@/lib/i18n';
 
-export const LOCALE_COOKIE = 'locale';
+import { LOCALE_COOKIE } from '@/lib/locale-cookie';
 
 interface Ctx {
   locale: Locale;

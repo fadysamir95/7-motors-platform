@@ -121,6 +121,8 @@ describe('Catalog administration (e2e)', () => {
     it.each([
       ['no translations', { translations: undefined }],
       ['blank names only', { translations: [{ locale: 'en', name: '   ' }] }],
+      ['an English name without an Arabic one', { translations: [{ locale: 'en', name: 'Only English' }] }],
+      ['a blank Arabic name', { translations: [{ locale: 'ar', name: '   ' }, { locale: 'en', name: 'English' }] }],
       ['same language twice', { translations: [{ locale: 'en', name: 'A' }, { locale: 'en', name: 'B' }] }],
       ['unknown language', { translations: [{ locale: 'fr', name: 'A' }] }],
       ['negative price', { price: -1 }],
@@ -166,12 +168,12 @@ describe('Catalog administration (e2e)', () => {
       const res = await http().patch(`/products/${id}`).set(admin()).send({
         images: ['/i/2.jpg', '/i/3.jpg'],
         compatibility: [{ modelId: modelB, years: [2021, 2022] }],
-        translations: [{ locale: 'en', name: 'Renamed' }],
+        translations: [{ locale: 'ar', name: 'اسم جديد' }, { locale: 'en', name: 'Renamed' }],
       });
       expect(res.status).toBe(200);
       expect(res.body.images.map((i: { url: string }) => i.url)).toEqual(['/i/2.jpg', '/i/3.jpg']);
       expect(res.body.compatibility.map((c: { modelId: string }) => c.modelId)).toEqual([modelB]);
-      expect(res.body.translations.map((t: { name: string }) => t.name)).toEqual(['Renamed']);
+      expect(res.body.translations.map((t: { name: string }) => t.name).sort()).toEqual(['Renamed', 'اسم جديد'].sort());
     });
 
     it('does not accept stock here, and answers 404/409/400 for bad updates', async () => {
@@ -303,11 +305,11 @@ describe('Catalog administration (e2e)', () => {
     const slugB = () => `ca-b-${run}`;
 
     it('dry run reports what would happen and writes nothing', async () => {
-      const res = await csv([{ sku: `CA-${run}-imp1`, nameEn: 'Imported 1', price: '120.5' }, { sku: `CA-${run}-imp2`, price: '5' }], true);
+      const res = await csv([{ sku: `CA-${run}-imp1`, nameAr: 'اسم', nameEn: 'Imported 1', price: '120.5' }, { sku: `CA-${run}-imp2`, price: '5' }], true);
       expect(res.status).toBe(201);
       expect(res.body.dryRun).toBe(true);
       expect(res.body.summary).toEqual({ created: 1, updated: 0, failed: 1 });
-      expect(res.body.results[1].errors).toContain('nameAr or nameEn is required for a new product');
+      expect(res.body.results[1].errors).toContain('nameAr (the Arabic name) is required for a new product');
       expect(await prisma.product.count({ where: { sku: { startsWith: `CA-${run}-imp` } } })).toBe(0);
     });
 
@@ -344,13 +346,13 @@ describe('Catalog administration (e2e)', () => {
 
     it('reports bad rows by number and still applies the good ones', async () => {
       const res = await csv([
-        { sku: `CA-${run}-imp3`, nameEn: 'Good', price: '10' },
-        { sku: `CA-${run}-imp4`, nameEn: 'Bad price', price: 'free' },
-        { sku: `CA-${run}-imp5`, nameEn: 'Bad model', price: '10', models: 'no-such-model' },
-        { sku: `CA-${run}-imp6`, nameEn: 'Bad category', price: '10', category: 'nope' },
-        { sku: `CA-${run}-imp7`, nameEn: 'Bad years', price: '10', models: slugA(), yearFrom: '2022', yearTo: '2019' },
-        { sku: `CA-${run}-imp3`, nameEn: 'Duplicate in file', price: '10' },
-        { nameEn: 'No sku', price: '10' },
+        { sku: `CA-${run}-imp3`, nameAr: 'اسم', nameEn: 'Good', price: '10' },
+        { sku: `CA-${run}-imp4`, nameAr: 'اسم', nameEn: 'Bad price', price: 'free' },
+        { sku: `CA-${run}-imp5`, nameAr: 'اسم', nameEn: 'Bad model', price: '10', models: 'no-such-model' },
+        { sku: `CA-${run}-imp6`, nameAr: 'اسم', nameEn: 'Bad category', price: '10', category: 'nope' },
+        { sku: `CA-${run}-imp7`, nameAr: 'اسم', nameEn: 'Bad years', price: '10', models: slugA(), yearFrom: '2022', yearTo: '2019' },
+        { sku: `CA-${run}-imp3`, nameAr: 'اسم', nameEn: 'Duplicate in file', price: '10' },
+        { nameAr: 'اسم', nameEn: 'No sku', price: '10' },
       ]);
       expect(res.body.summary).toEqual({ created: 1, updated: 0, failed: 6 });
       expect(res.body.results.map((r: { row: number; status: string }) => `${r.row}:${r.status}`)).toEqual(['1:created', '2:error', '3:error', '4:error', '5:error', '6:error', '7:error']);
@@ -360,7 +362,7 @@ describe('Catalog administration (e2e)', () => {
 
     it('refuses stock lower than the reserved units for that row only', async () => {
       await prisma.inventory.update({ where: { productId: (await prisma.product.findUniqueOrThrow({ where: { sku: `CA-${run}-imp1` } })).id }, data: { reserved: 3 } });
-      const res = await csv([{ sku: `CA-${run}-imp1`, price: '131', stock: '2' }, { sku: `CA-${run}-imp8`, nameEn: 'Fine', price: '1' }]);
+      const res = await csv([{ sku: `CA-${run}-imp1`, price: '131', stock: '2' }, { sku: `CA-${run}-imp8`, nameAr: 'اسم', nameEn: 'Fine', price: '1' }]);
       expect(res.body.summary).toEqual({ created: 1, updated: 0, failed: 1 });
       expect(res.body.results[0].errors[0]).toContain('reserved');
       expect(Number((await prisma.product.findUniqueOrThrow({ where: { sku: `CA-${run}-imp1` } })).price)).toBe(130); // that row rolled back

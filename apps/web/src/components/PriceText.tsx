@@ -2,7 +2,7 @@
 export default function PriceText({ value }: { value: string }) {
   return (
     <>
-      {value.split(/(d[d,]*)/).map((part, i) =>
+      {value.split(/(\d[\d,]*)/).map((part, i) =>
         i % 2 === 1 ? (
           <span key={i} className="font-price text-[1.1em]">{part}</span>
         ) : (

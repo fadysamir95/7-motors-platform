@@ -78,7 +78,7 @@ describe('Staff area security (e2e)', () => {
   const product = (suffix: string, extra: Record<string, unknown> = {}) => ({
     sku: `SEC-${run}-${suffix}`,
     price: 100,
-    translations: [{ locale: 'en', name: `Sec part ${suffix}` }],
+    translations: [{ locale: 'ar', name: `قطعة أمان ${suffix}` }, { locale: 'en', name: `Sec part ${suffix}` }],
     ...extra,
   });
 

@@ -22,6 +22,8 @@ export class ImportRowDto {
   @IsOptional() @IsString() @MaxLength(2000) descAr?: string;
   @IsOptional() @IsString() @MaxLength(2000) descEn?: string;
   @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000_000) price: number;
+  /** Optional sale price: above zero and below the price. Blank leaves the current sale price alone. */
+  @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10_000_000) salePrice?: number;
   @IsOptional() @IsString() @MaxLength(64) partCode?: string;
   @IsOptional() @IsString() @MaxLength(64) oemReference?: string;
   @IsOptional() @IsString() @MaxLength(60) brand?: string;

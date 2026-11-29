@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { apiGet } from '@/lib/api';
 import { addToCart as addToCartApi } from '@/lib/cart';
 import { showToast } from '@/lib/toast';
-import { formatPrice } from '@/lib/format';
+import PriceTag from '@/components/PriceTag';
+import EnglishName from '@/components/EnglishName';
+import { partName } from '@/lib/part-name';
 import { useLocale } from '@/components/LocaleProvider';
 import { Badge, Skeleton } from '@/components/ui/Feedback';
 import { Button } from '@/components/ui/Button';
@@ -27,7 +29,7 @@ const SEARCH_DELAY_MS = 350;
 export default function VehiclePartsPage() {
   const params = useParams();
   const id = params?.id as string;
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
 
   const [model, setModel] = useState<VehicleModel | null>(null);
   const [year, setYear] = useState('');
@@ -93,8 +95,7 @@ export default function VehiclePartsPage() {
   const total = loadingFirst ? 0 : result?.total ?? 0;
   const filtered = Boolean(year || search);
 
-  const productName = (p: Product) =>
-    p.translations?.find((x) => x.locale === locale)?.name || p.translations?.[0]?.name || p.sku;
+  const productName = (p: Product) => partName(p.translations, p.sku);
 
   const clearCartState = (id: string) =>
     setCartState((s) => Object.fromEntries(Object.entries(s).filter(([key]) => key !== id)));
@@ -263,6 +264,7 @@ export default function VehiclePartsPage() {
                             {productName(p)}
                           </button>
                         </h2>
+                        <EnglishName translations={p.translations} compact />
                         <dl className="mt-2 space-y-0.5 text-sm text-muted">
                           {p.partCode ? (
                             <div className="flex gap-1.5">
@@ -278,7 +280,7 @@ export default function VehiclePartsPage() {
                           ) : null}
                         </dl>
                         <p className="mt-3 text-xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
-                          <PriceText value={formatPrice(p.price, locale)} />
+                          <PriceTag product={p} />
                         </p>
                         <Button
                           className={`mt-3 w-full whitespace-nowrap px-3 ${state === 'added' ? 'bg-brand-ink text-brand-bone hover:bg-brand-ink' : ''}`}
@@ -343,21 +345,6 @@ export default function VehiclePartsPage() {
 
       {requestOpen ? <PartsRequestDialog models={model ? [model] : []} defaultModelId={model?.id} onClose={() => setRequestOpen(false)} /> : null}
     </div>
-  );
-}
-
-/** Digits use Exo 2 Black Italic (brand numerals); the Arabic currency label keeps the body font. */
-function PriceText({ value }: { value: string }) {
-  return (
-    <>
-      {value.split(/(\d[\d,]*)/).map((part, i) =>
-        i % 2 === 1 ? (
-          <span key={i} className="font-price text-[1.1em]">{part}</span>
-        ) : (
-          <span key={i} className="font-extrabold">{part}</span>
-        ),
-      )}
-    </>
   );
 }
 
