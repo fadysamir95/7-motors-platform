@@ -114,13 +114,13 @@ function shutdown(code = 0) {
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
-run('api', ['run', 'start:dev', '-w', 'apps/api'], { PORT: String(API_PORT), FRONTEND_URL: webUrl, ...(temporarySecret ? { JWT_SECRET: secret } : {}) });
-run('web', ['run', 'dev', '-w', 'apps/web', '--', '-p', String(WEB_PORT)], { DEV_LAN_HOST: lan.address, NEXT_PUBLIC_API_URL: apiUrl });
+run('api', ['run', 'start:dev', '-w', 'apps/api'], { PORT: String(API_PORT), FRONTEND_URL: [webUrl, `http://localhost:${WEB_PORT}`, `http://127.0.0.1:${WEB_PORT}`].join(','), ...(temporarySecret ? { JWT_SECRET: secret } : {}) });
+run('web', ['run', 'dev', '-w', 'apps/web', '--', '-p', String(WEB_PORT)], { DEV_LAN_HOST: `${lan.address},127.0.0.1`, NEXT_PUBLIC_API_URL: apiUrl, NEXT_PUBLIC_SITE_URL: webUrl });
 
 console.log(`
   ┌──────────────────────────────────────────────────────────────
   │  Open on the phone (same Wi-Fi):   ${webUrl}
-  │  Open on this computer too:        ${webUrl}   (not localhost: the API accepts one address)
+  │  On this computer:                 http://localhost:${WEB_PORT}  (or the same link as the phone)
   │  Network: ${lan.name} ${lan.address}   API: ${apiUrl}
   └──────────────────────────────────────────────────────────────
   If the phone cannot open it: set this Wi-Fi to a Private network in Windows and allow Node.js through the firewall.
