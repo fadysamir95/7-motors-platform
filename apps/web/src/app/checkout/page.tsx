@@ -8,6 +8,7 @@ import { newId } from '@/lib/uuid';
 import { formatPrice } from '@/lib/format';
 import { unitPrice } from '@/lib/pricing';
 import { partName } from '@/lib/part-name';
+import PhotoImage from '@/components/PhotoImage';
 import { useLocale } from '@/components/LocaleProvider';
 import { ButtonLink } from '@/components/ui/Button';
 import CarLoader from '@/components/ui/CarLoader';
@@ -278,8 +279,7 @@ export default function CheckoutPage() {
                     <li key={i.id} className="flex items-center gap-3">
                       <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100">
                         {photo ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={photo} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                          <PhotoImage url={photo} alt="" sizes="48px" className="object-cover" />
                         ) : (
                           <div className="grid h-full w-full place-items-center text-slate-400" aria-hidden="true"><PartsIcon width={20} height={20} strokeWidth={1.4} /></div>
                         )}

@@ -30,10 +30,15 @@ export default function VehicleImage({
 }) {
   const img = vehicleImage(slug);
   const [broken, setBroken] = useState<string | null>(null);
-  const custom = imageUrl && broken !== imageUrl ? assetUrl(imageUrl) : null;
+  const usable = imageUrl && broken !== imageUrl ? imageUrl : null;
+  // A photo uploaded to this site goes through next/image (a small WebP for the phone); other sites cannot be optimised.
+  const uploaded = !!usable && usable.startsWith("/") && !usable.startsWith("//");
+  const custom = usable && !uploaded ? assetUrl(usable) : null;
   return (
     <div className={`relative overflow-hidden bg-brand-ink ${className}`}>
-      {custom ? (
+      {uploaded && usable ? (
+        <Image src={usable} alt={name} fill sizes={sizes} onError={() => setBroken(imageUrl ?? null)} className={`object-cover ${imgClassName}`} />
+      ) : custom ? (
         // Staff-provided photos come from arbitrary hosts, so next/image's remotePatterns cannot know them.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={custom} alt={name} referrerPolicy="no-referrer" onError={() => setBroken(imageUrl ?? null)} className={`absolute inset-0 h-full w-full object-cover ${imgClassName}`} />

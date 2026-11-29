@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { apiGet } from '@/lib/api';
 import { addToCart as addToCartApi } from '@/lib/cart';
 import { showToast } from '@/lib/toast';
+import PhotoImage from '@/components/PhotoImage';
 import PriceTag from '@/components/PriceTag';
 import EnglishName from '@/components/EnglishName';
 import { partName } from '@/lib/part-name';
@@ -234,15 +235,7 @@ export default function VehiclePartsPage() {
                     >
                       <div className="relative aspect-square bg-slate-100">
                         {photo ? (
-                          // Part photos come from arbitrary hosts, so next/image's remotePatterns can't be known.
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={photo}
-                            alt={productName(p)}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
-                          />
+                          <PhotoImage url={photo} alt={productName(p)} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" className="object-cover transition duration-500 group-hover:scale-[1.04]" />
                         ) : (
                           <div className="grid h-full w-full place-items-center text-slate-400" role="img" aria-label={t('partsNoImage')}>
                             <PartsIcon width={44} height={44} strokeWidth={1.3} />

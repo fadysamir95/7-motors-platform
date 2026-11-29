@@ -6,6 +6,7 @@ import { formatPrice } from '@/lib/format';
 import { discountPercent, unitPrice } from '@/lib/pricing';
 import { partName } from '@/lib/part-name';
 import { showToast } from '@/lib/toast';
+import PhotoImage from '@/components/PhotoImage';
 import { useLocale } from '@/components/LocaleProvider';
 import { Badge, Skeleton } from '@/components/ui/Feedback';
 import { Button } from '@/components/ui/Button';
@@ -169,8 +170,7 @@ function ProductsContent() {
 
   const thumb = (r: Row) =>
     r.images?.[0]?.url ? (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={r.images[0].url} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 object-cover" />
+      <span className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100"><PhotoImage url={r.images[0].url} alt="" sizes="48px" className="object-cover" /></span>
     ) : (
       <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400" aria-hidden="true"><PartsIcon width={22} height={22} strokeWidth={1.4} /></span>
     );

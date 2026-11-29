@@ -5,6 +5,7 @@ import { apiGet } from '@/lib/api';
 import { addToCart } from '@/lib/cart';
 import { partName } from '@/lib/part-name';
 import { showToast } from '@/lib/toast';
+import PhotoImage from '@/components/PhotoImage';
 import { useLocale } from '@/components/LocaleProvider';
 import { Button } from '@/components/ui/Button';
 import PriceTag from '@/components/PriceTag';
@@ -62,9 +63,7 @@ export default function RelatedParts({ ids }: { ids: string[] }) {
               <Link href={`/parts/${p.id}`} className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
                 <div className="relative aspect-[4/3] bg-slate-100">
                   {image ? (
-                    // Part photos come from arbitrary hosts, so next/image's remotePatterns can't be known.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={image} alt={name} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain" />
+                    <PhotoImage url={image} alt={name} sizes="(min-width: 768px) 25vw, 50vw" className="object-contain" />
                   ) : (
                     <div className="grid h-full w-full place-items-center text-slate-400" role="img" aria-label={t('partsNoImage')}><PartsIcon width={36} height={36} strokeWidth={1.3} /></div>
                   )}

@@ -6,6 +6,7 @@ import { fetchCart, notifyCartChanged } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { unitPrice } from '@/lib/pricing';
 import { partName } from '@/lib/part-name';
+import PhotoImage from '@/components/PhotoImage';
 import PriceTag from '@/components/PriceTag';
 import RelatedParts from '@/components/RelatedParts';
 import { useLocale } from '@/components/LocaleProvider';
@@ -149,9 +150,7 @@ export default function CartPage() {
                     <div className="flex gap-3 md:gap-4">
                       <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 md:h-24 md:w-24">
                         {photo ? (
-                          // Part photos come from arbitrary hosts, so next/image's remotePatterns can't be known.
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={photo} alt={name(i)} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                          <PhotoImage url={photo} alt={name(i)} sizes="96px" className="object-cover" />
                         ) : (
                           <div className="grid h-full w-full place-items-center text-slate-400" aria-hidden="true">
                             <PartsIcon width={30} height={30} strokeWidth={1.3} />

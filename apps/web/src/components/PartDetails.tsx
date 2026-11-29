@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { partUrl } from '@/lib/site-url';
+import PhotoImage from '@/components/PhotoImage';
 import { useLocale } from '@/components/LocaleProvider';
 import { Badge } from '@/components/ui/Feedback';
 import { Button } from '@/components/ui/Button';
@@ -132,9 +133,7 @@ export default function PartDetails({
       <div className="bg-slate-100 p-4 md:p-5">
         <div className="relative aspect-square overflow-hidden rounded-2xl bg-card">
           {images[photo]?.url ? (
-            // Part photos come from arbitrary hosts, so next/image's remotePatterns can't be known.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={images[photo].url} alt={name} referrerPolicy="no-referrer" className="h-full w-full object-contain" />
+            <PhotoImage url={images[photo].url} alt={name} sizes="(min-width: 768px) 45vw, 100vw" className="object-contain" />
           ) : (
             <div className="grid h-full w-full place-items-center text-slate-400" role="img" aria-label={t('partsNoImage')}>
               <PartsIcon width={72} height={72} strokeWidth={1.1} />
@@ -150,10 +149,9 @@ export default function PartDetails({
                   onClick={() => setPhoto(i)}
                   aria-label={t('pdPhoto').replace('{n}', String(i + 1))}
                   aria-current={i === photo}
-                  className={`block aspect-square w-full overflow-hidden rounded-lg border-2 bg-card transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${i === photo ? 'border-brand-ink' : 'border-transparent opacity-70 hover:opacity-100'}`}
+                  className={`relative block aspect-square w-full overflow-hidden rounded-lg border-2 bg-card transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${i === photo ? 'border-brand-ink' : 'border-transparent opacity-70 hover:opacity-100'}`}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={img.url} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                  <PhotoImage url={img.url} alt="" sizes="96px" className="object-cover" />
                 </button>
               </li>
             ))}
