@@ -581,3 +581,31 @@ html[lang='en'] .font-display {
     opacity: 1;
   }
 }
+
+/* ---------- Printing (the order sheet at /admin/orders/[id]/print) ---------- */
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+/* Keeps a dark background on paper where a printed element asks for it (the logo box, table header shading). */
+.print-exact {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+@media print {
+  header,
+  footer,
+  nav[aria-label="Admin"],
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  main {
+    min-height: 0 !important;
+  }
+}

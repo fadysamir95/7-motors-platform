@@ -62,6 +62,9 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
             <StatusBadge kind="order" status={order.status} />
             <StatusBadge kind="payment" status={order.paymentStatus} />
             <span className="text-sm text-muted">{formatDateTime(order.createdAt, locale)}</span>
+            <a href={`/admin/orders/${order.id}/print`} target="_blank" rel="noopener" className="ms-auto inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">
+              {t('opPrint')}
+            </a>
           </div>
 
           <dl className="grid gap-3 rounded-2xl bg-slate-100 p-4 text-sm sm:grid-cols-2">
