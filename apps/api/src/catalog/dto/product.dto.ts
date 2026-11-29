@@ -100,3 +100,9 @@ export class ProductsQueryDto {
   @IsOptional() @IsIn(['createdAt', 'updatedAt', 'price']) sortBy?: 'createdAt' | 'updatedAt' | 'price';
   @IsOptional() @IsIn(['asc', 'desc']) sortOrder?: 'asc' | 'desc';
 }
+
+/** GET /products/related: the part being viewed, or every part in the cart (up to 10). */
+export class RelatedQueryDto {
+  @IsString() @Matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,9}$/i, { message: 'ids must be 1 to 10 part ids separated by commas' }) ids: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(8) limit?: number;
+}

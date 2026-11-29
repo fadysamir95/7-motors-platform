@@ -5,6 +5,7 @@ import { addToCart } from '@/lib/cart';
 import { showToast } from '@/lib/toast';
 import { useLocale } from '@/components/LocaleProvider';
 import PartDetails from '@/components/PartDetails';
+import RelatedParts from '@/components/RelatedParts';
 import type { PublicPart } from '@/lib/server-api';
 import { ArrowIcon } from '@/components/ui/Icons';
 import { partName } from '@/lib/part-name';
@@ -41,6 +42,7 @@ export default function PartPageClient({ part }: { part: PublicPart }) {
       <article className="mt-4 overflow-hidden rounded-3xl border border-border bg-background shadow-sm">
         <PartDetails product={part} category={category} adding={state === 'adding'} added={state === 'added'} onAdd={(q) => void add(q)} titleId="part-title" titleAs="h1" />
       </article>
+      <RelatedParts ids={[part.id]} />
     </div>
   );
 }

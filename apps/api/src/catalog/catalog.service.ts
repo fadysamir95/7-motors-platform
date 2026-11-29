@@ -9,6 +9,7 @@ import { ImportProductsDto, ImportRowDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
 import { rankedProductIds } from './product-search';
 import { removeUnusedPartImages } from './part-images';
+import { relatedProducts } from './related';
 import { assertValidSale } from './pricing';
 
 type Tx = Prisma.TransactionClient;
@@ -109,6 +110,11 @@ export class CatalogService {
     const position = new Map(ids.map((id, i) => [id, i]));
     const rows = await load(ids);
     return { items: rows.sort((a, b) => (position.get(a.id) as number) - (position.get(b.id) as number)), total: order.length };
+  }
+
+  /** Parts a customer may also need next to these (see related.ts). */
+  related(ids: string, limit = 4) {
+    return relatedProducts(this.prisma, [...new Set(ids.toLowerCase().split(','))], limit);
   }
 
   /** What a shopper may see: a part that is switched off or unpublished does not exist for them. */

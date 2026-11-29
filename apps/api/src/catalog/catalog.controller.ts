@@ -1,8 +1,8 @@
-import { BadRequestException, Controller, Get, Post, Patch, Delete, Body, Param, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Header, Post, Patch, Delete, Body, Param, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { CatalogService } from './catalog.service';
-import { AdminProductsQueryDto, CreateProductDto, ProductsQueryDto, UpdateProductDto } from './dto/product.dto';
+import { AdminProductsQueryDto, CreateProductDto, ProductsQueryDto, RelatedQueryDto, UpdateProductDto } from './dto/product.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ImportProductsDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
@@ -31,6 +31,13 @@ export class CatalogController {
   @Get('products')
   listProducts(@Query() query: ProductsQueryDto) {
     return this.service.listProducts(query);
+  }
+
+  /** Parts a customer may also need next to the given part(s). Declared before products/:id so "related" is not read as an id. */
+  @Get('products/related')
+  @Header('Cache-Control', 'public, max-age=60')
+  related(@Query() query: RelatedQueryDto) {
+    return this.service.related(query.ids, query.limit);
   }
 
   /** Staff view of the catalog: includes inactive and unpublished products. */
