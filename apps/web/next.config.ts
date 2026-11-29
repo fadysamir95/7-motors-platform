@@ -33,6 +33,11 @@ const nextConfig: NextConfig = {
     ];
   },
   partialPrefetching: true,
+  async rewrites() {
+    // Uploaded photos live in the API; passing /uploads/* through keeps their addresses on the site's own domain.
+    const api = (process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
+    return [{ source: '/uploads/:path*', destination: `${api}/uploads/:path*` }];
+  },
   turbopack: {
     rules: {
       "*.css": {

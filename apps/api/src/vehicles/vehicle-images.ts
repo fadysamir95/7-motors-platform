@@ -12,7 +12,12 @@ export const IMAGE_FILE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 
 export const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
 
-export const uploadDir = () => join(process.env.UPLOAD_DIR || (process.env.NODE_ENV === 'test' ? join(tmpdir(), 'motors-test-uploads') : join(process.cwd(), 'uploads')), 'vehicles');
+const uploadRoot = () => process.env.UPLOAD_DIR || (process.env.NODE_ENV === 'test' ? join(tmpdir(), 'motors-test-uploads') : join(process.cwd(), 'uploads'));
+
+/** What staff can upload; each kind has its own folder and its own public address (/uploads/<kind>/<file>). */
+export type UploadKind = 'vehicles' | 'parts';
+export const uploadDirFor = (kind: UploadKind) => join(uploadRoot(), kind);
+export const uploadDir = () => uploadDirFor('vehicles');
 
 /** Identifies the image from its first bytes. The file name and the declared type sent by the client are never trusted. */
 export function sniffImage(buf: Buffer): { ext: 'png' | 'jpg' | 'webp' } | null {

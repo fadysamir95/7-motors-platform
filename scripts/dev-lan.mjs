@@ -115,7 +115,7 @@ process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
 run('api', ['run', 'start:dev', '-w', 'apps/api'], { PORT: String(API_PORT), FRONTEND_URL: [webUrl, `http://localhost:${WEB_PORT}`, `http://127.0.0.1:${WEB_PORT}`].join(','), ...(temporarySecret ? { JWT_SECRET: secret } : {}) });
-run('web', ['run', 'dev', '-w', 'apps/web', '--', '-p', String(WEB_PORT)], { DEV_LAN_HOST: `${lan.address},127.0.0.1`, NEXT_PUBLIC_API_URL: apiUrl, NEXT_PUBLIC_SITE_URL: webUrl });
+run('web', ['run', 'dev', '-w', 'apps/web', '--', '-p', String(WEB_PORT)], { DEV_LAN_HOST: `${lan.address},127.0.0.1`, NEXT_PUBLIC_API_URL: apiUrl, NEXT_PUBLIC_SITE_URL: webUrl, API_INTERNAL_URL: `http://localhost:${API_PORT}` });
 
 console.log(`
   ┌──────────────────────────────────────────────────────────────

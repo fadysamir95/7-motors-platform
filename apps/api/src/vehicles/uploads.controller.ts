@@ -1,12 +1,21 @@
 import { Controller, Get, NotFoundException, Param, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { IMAGE_FILE_RE, IMAGE_MIME, uploadDir } from './vehicle-images';
+import { IMAGE_FILE_RE, IMAGE_MIME, UploadKind, uploadDirFor } from './vehicle-images';
 
-/** Serves the vehicle photos staff have uploaded. Public on purpose: they are shown on the storefront. */
-@Controller('uploads/vehicles')
+/** Serves the photos staff have uploaded (vehicle models and spare parts). Public on purpose: they are shown on the storefront. */
+@Controller('uploads')
 export class UploadsController {
-  @Get(':file')
-  file(@Param('file') file: string, @Res() res: Response) {
+  @Get('vehicles/:file')
+  vehicle(@Param('file') file: string, @Res() res: Response) {
+    return this.send('vehicles', file, res);
+  }
+
+  @Get('parts/:file')
+  part(@Param('file') file: string, @Res() res: Response) {
+    return this.send('parts', file, res);
+  }
+
+  private send(kind: UploadKind, file: string, res: Response) {
     const match = IMAGE_FILE_RE.exec(file);
     if (!match) throw new NotFoundException();
     res.set({
@@ -18,7 +27,7 @@ export class UploadsController {
       // File names are random and never reused, so a cached copy can never go stale.
       'Cache-Control': 'public, max-age=31536000, immutable',
     });
-    res.sendFile(file, { root: uploadDir(), dotfiles: 'deny' }, (err) => {
+    res.sendFile(file, { root: uploadDirFor(kind), dotfiles: 'deny' }, (err) => {
       if (err && !res.headersSent) res.status(404).json({ statusCode: 404, message: 'Not Found' });
     });
   }

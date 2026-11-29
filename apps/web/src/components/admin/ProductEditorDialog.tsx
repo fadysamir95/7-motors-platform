@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiGet, apiPatch, apiPost } from '@/lib/api';
+import { apiGet, apiPatch, apiPost, apiUpload } from '@/lib/api';
 import { formatYears, parseYears } from '@/lib/years';
 import { useLocale } from '@/components/LocaleProvider';
 import Modal from '@/components/ui/Modal';
@@ -50,6 +50,10 @@ const empty: Form = {
   sku: '', nameAr: '', nameEn: '', descAr: '', descEn: '', partCode: '', oemReference: '', brand: '', countryOfOrigin: '',
   categoryId: '', price: '', stock: '0', isPublished: true, isActive: true, images: [], compat: [],
 };
+
+const MAX_IMAGES = 10;
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 const input = 'mt-1.5 h-11 w-full rounded-xl border bg-card px-3.5 text-base text-brand-ink placeholder:text-brand-ink/40 focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40';
 const textarea = 'mt-1.5 w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-base text-brand-ink focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40';
@@ -111,6 +115,30 @@ export default function ProductEditorDialog({
       alive = false;
     };
   }, [productId]);
+
+  const [uploading, setUploading] = useState(false);
+  const [uploadProblem, setUploadProblem] = useState('');
+
+  /** Uploads the chosen photos one by one and adds each to the part as soon as it is stored. */
+  const uploadPhotos = async (files: FileList | null) => {
+    if (!files?.length || uploading) return;
+    setUploading(true);
+    setUploadProblem('');
+    let room = MAX_IMAGES - form.images.length;
+    for (const file of Array.from(files)) {
+      if (room <= 0) break;
+      if (!IMAGE_TYPES.includes(file.type)) { setUploadProblem(t('apImgType')); continue; }
+      if (file.size > MAX_IMAGE_BYTES) { setUploadProblem(t('apImgBig')); continue; }
+      try {
+        const { url } = await apiUpload<{ url: string }>('/admin/products/images', file);
+        setForm((f) => ({ ...f, images: [...f.images, url] }));
+        room -= 1;
+      } catch {
+        setUploadProblem(t('apImgFail'));
+      }
+    }
+    setUploading(false);
+  };
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -307,7 +335,15 @@ export default function ProductEditorDialog({
                 </li>
               ))}
             </ul>
-            {form.images.length < 10 ? (
+            {form.images.length < MAX_IMAGES ? (
+              <label className="mt-3 me-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-brand-ink px-4 text-sm font-bold text-brand-bone transition hover:bg-brand-ink-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-ink aria-disabled:opacity-60" aria-disabled={uploading}>
+                {uploading ? <CarLoader size="xs" className="[&>svg]:w-8" /> : null}
+                {uploading ? t('apImgUploading') : t('apImgUpload')}
+                <input suppressHydrationWarning type="file" multiple accept={IMAGE_TYPES.join(',')} disabled={uploading} className="sr-only" onChange={(e) => { void uploadPhotos(e.target.files); e.target.value = ''; }} />
+              </label>
+            ) : null}
+            {uploadProblem ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{uploadProblem}</p> : null}
+            {form.images.length < MAX_IMAGES ? (
               <button type="button" onClick={() => set('images', [...form.images, ''])} className="mt-3 inline-flex h-10 items-center rounded-lg border-2 border-dashed border-border px-4 text-sm font-bold text-brand-ink transition hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink">
                 + {t('apAddImage')}
               </button>
@@ -316,15 +352,22 @@ export default function ProductEditorDialog({
 
           <section className={section}>
             <h3 className={heading}>{t('apSecVisibility')}</h3>
-            <div className="mt-3 flex flex-wrap gap-x-8 gap-y-3">
-              <label className="inline-flex cursor-pointer items-center gap-2.5 font-bold text-brand-ink">
-                <input suppressHydrationWarning type="checkbox" checked={form.isPublished} onChange={(e) => set('isPublished', e.target.checked)} className="h-5 w-5 accent-[var(--ink)]" />
-                {t('apPublished')}
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-2.5 font-bold text-brand-ink">
-                <input suppressHydrationWarning type="checkbox" checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} className="h-5 w-5 accent-[var(--ink)]" />
-                {t('apActive')}
-              </label>
+            <div className="mt-3 space-y-4">
+              <div>
+                <label className="inline-flex cursor-pointer items-center gap-2.5 font-bold text-brand-ink">
+                  <input suppressHydrationWarning type="checkbox" checked={form.isPublished} onChange={(e) => set('isPublished', e.target.checked)} className="h-5 w-5 accent-[var(--ink)]" />
+                  {t('apPublished')}
+                </label>
+                <p className="mt-1 text-sm text-muted ps-[1.875rem]">{t('apPublishedHint')}</p>
+              </div>
+              <div>
+                <label className="inline-flex cursor-pointer items-center gap-2.5 font-bold text-brand-ink">
+                  <input suppressHydrationWarning type="checkbox" checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} className="h-5 w-5 accent-[var(--ink)]" />
+                  {t('apActive')}
+                </label>
+                <p className="mt-1 text-sm text-muted ps-[1.875rem]">{t('apActiveHint')}</p>
+              </div>
+              <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-brand-ink">{t('apVisibilityNote')}</p>
             </div>
           </section>
 

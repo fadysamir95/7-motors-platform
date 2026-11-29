@@ -1,4 +1,6 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Patch, Delete, Body, Param, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { CatalogService } from './catalog.service';
 import { AdminProductsQueryDto, CreateProductDto, ProductsQueryDto, UpdateProductDto } from './dto/product.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -7,6 +9,8 @@ import { CreateCategoryDto } from './dto/category.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { MAX_IMAGE_BYTES } from '../vehicles/vehicle-images';
+import { savePartImage } from './part-images';
 
 @Controller()
 export class CatalogController {
@@ -35,6 +39,20 @@ export class CatalogController {
   @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
   adminProducts(@Query() query: AdminProductsQueryDto) {
     return this.service.adminListProducts(query);
+  }
+
+  /**
+   * Uploads one photo (multipart field "file") and returns its address, to be put in a part's `images`. It is stored
+   * before the part is saved, so a part can be created with its photos in one go.
+   */
+  @Post('admin/products/images')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 0 } }))
+  async uploadImage(@UploadedFile() file?: { buffer: Buffer }) {
+    if (!file) throw new BadRequestException('Send the photo in a "file" field');
+    return { url: await savePartImage(file.buffer) };
   }
 
   @Post('products/import')

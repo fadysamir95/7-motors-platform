@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { ImportProductsDto, ImportRowDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
 import { rankedProductIds } from './product-search';
+import { removeUnusedPartImages } from './part-images';
 
 type Tx = Prisma.TransactionClient;
 
@@ -219,6 +220,8 @@ export class CatalogService {
     await this.getProduct(id);
     this.assertTranslations(dto, false);
     await this.assertModelsExist(dto.compatibility);
+    // Photos taken off the part are deleted from disk afterwards (only uploaded ones; links are never touched).
+    const before = dto.images === undefined ? [] : (await this.prisma.productImage.findMany({ where: { productId: id }, select: { url: true } })).map((i) => i.url);
     try {
       await this.prisma.$transaction(async (tx) => {
         await tx.product.update({
@@ -238,6 +241,7 @@ export class CatalogService {
         });
         await this.writeChildren(tx, id, dto);
       });
+      if (dto.images !== undefined) await removeUnusedPartImages(this.prisma, before.filter((u) => !dto.images!.includes(u)));
       return this.getProduct(id);
     } catch (e) {
       this.rethrowKnown(e);
@@ -247,6 +251,7 @@ export class CatalogService {
   async deleteProduct(id: string, userId?: string) {
     const snapshot = await this.getProduct(id);
     try {
+      // The uploaded photo files are kept on purpose: the audit snapshot below is meant to let someone restore the part.
       const deleted = await this.prisma.product.delete({ where: { id } });
       // The whole record is kept in the audit log, so a deletion (by mistake or by someone who should not) can be undone by hand.
       await this.audit
