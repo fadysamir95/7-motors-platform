@@ -15,6 +15,7 @@ export const NAV: { href: string; label: TranslationKey; roles: readonly string[
   { href: '/admin', label: 'apNavDashboard', roles: STAFF_ROLES },
   { href: '/admin/products', label: 'apNavProducts', roles: ['SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER'] },
   { href: '/admin/orders', label: 'apNavOrders', roles: ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'] },
+  { href: '/admin/reports', label: 'apNavReports', roles: ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'] },
   { href: '/admin/bookings', label: 'apNavBookings', roles: ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'] },
   { href: '/admin/listings', label: 'apNavListings', roles: ['SUPER_ADMIN', 'ADMIN', 'MARKETPLACE_MODERATOR'] },
   { href: '/admin/wholesale', label: 'apNavWholesale', roles: ['SUPER_ADMIN', 'ADMIN', 'WHOLESALE_MANAGER'] },

@@ -159,7 +159,7 @@ export default function Header() {
             <Link
               href="/admin/notifications"
               aria-label={alerts > 0 ? `${t('apNavNotifications')} (${alerts})` : t('apNavNotifications')}
-              className="relative grid h-10 w-10 place-items-center rounded-lg text-brand-bone/90 transition hover:bg-white/10 hover:text-brand-lime focus-visible:outline-2 focus-visible:outline-brand-lime"
+              className="relative hidden h-10 w-10 place-items-center rounded-lg text-brand-bone/90 transition hover:bg-white/10 hover:text-brand-lime focus-visible:outline-2 focus-visible:outline-brand-lime sm:grid"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />
@@ -215,7 +215,7 @@ export default function Header() {
               onClick={signOut}
               aria-label={t('hdSignOut')}
               title={t('hdSignOut')}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-white/25 px-3 text-sm font-bold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-lime"
+              className="hidden h-10 items-center gap-1.5 rounded-lg border border-white/25 px-3 text-sm font-bold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-lime md:inline-flex"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -257,6 +257,21 @@ export default function Header() {
                 </li>
               );
             })}
+            {isStaff ? (
+              <li className="sm:hidden">
+                <Link href="/admin/notifications" className="flex items-center justify-between rounded-lg px-3 py-3 text-base font-medium text-brand-bone/90 transition hover:bg-white/5">
+                  {t('apNavNotifications')}
+                  {alerts > 0 ? <span className="grid h-6 min-w-6 place-items-center rounded-full bg-red-600 px-1.5 text-xs font-extrabold text-white">{alerts > 99 ? '99+' : alerts}</span> : null}
+                </Link>
+              </li>
+            ) : null}
+            {signedIn ? (
+              <li className="md:hidden">
+                <button type="button" onClick={signOut} className="block w-full rounded-lg px-3 py-3 text-start text-base font-medium text-brand-bone/90 transition hover:bg-white/5">
+                  {t('hdSignOut')}
+                </button>
+              </li>
+            ) : null}
           </ul>
         </nav>
       ) : null}
