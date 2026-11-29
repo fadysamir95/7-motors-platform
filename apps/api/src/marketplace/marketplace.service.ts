@@ -1,47 +1,80 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { pageParams } from '../common/paging';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CreateListingDto } from './dto/create-listing.dto';
+import { removeListingImages, saveListingImages } from './listing-images';
+
+/**
+ * What a visitor may see of a listing. Never the seller, the account that created it, the rejection reason or the
+ * moderators' history: those are internal. (The staff list and status changes use their own, fuller queries.)
+ */
+const PUBLIC_LISTING_SELECT = {
+  id: true,
+  year: true,
+  price: true,
+  mileage: true,
+  transmission: true,
+  fuelType: true,
+  condition: true,
+  description: true,
+  status: true,
+  publishedAt: true,
+  model: { select: { id: true, name: true, slug: true } },
+  images: { orderBy: { sortOrder: 'asc' as const }, select: { id: true, url: true, sortOrder: true } },
+} satisfies Prisma.CarListingSelect;
 
 @Injectable()
 export class MarketplaceService {
   constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
 
-  async createListing(userId: string | undefined, dto: any) {
-    // validate images count = 5
-    if (!dto.images || dto.images.length !== 5) throw new BadRequestException('Exactly 5 photos required');
-    let customerId: string | undefined;
+  /**
+   * Creates a listing waiting for review from the form fields and exactly five photos. Everything is checked before
+   * anything is written, the photos are stored under generated names, and they are removed again if the row cannot be saved.
+   * Only the reference is returned: the caller is usually an anonymous seller.
+   */
+  async createListing(userId: string | undefined, dto: CreateListingDto, files: { buffer: Buffer }[] = []) {
+    if (dto.year > new Date().getFullYear() + 1) throw new BadRequestException('year is in the future');
+    const model = await this.prisma.vehicleModel.findUnique({ where: { id: dto.modelId }, select: { id: true } });
+    if (!model) throw new BadRequestException('Unknown vehicle model');
+    const urls = await saveListingImages(files.map((f) => f.buffer));
+
+    let sellerId: string | undefined;
     if (userId) {
-      const profile = await this.prisma.customerProfile.findUnique({ where: { userId } });
-      customerId = profile?.id;
-      if (!profile && userId) {
-        // create minimal profile? skip
-      }
+      const profile = await this.prisma.customerProfile.findUnique({ where: { userId }, select: { id: true } });
+      sellerId = profile?.id;
     }
-    const listing = await this.prisma.carListing.create({
-      data: {
-        sellerId: customerId,
-        createdBy: userId,
-        modelId: dto.modelId,
-        year: dto.year,
-        price: dto.price,
-        mileage: dto.mileage,
-        transmission: dto.transmission,
-        fuelType: dto.fuelType,
-        condition: dto.condition,
-        description: dto.description,
-        status: 'PENDING_REVIEW',
-        images: { create: dto.images.map((url: string, i: number) => ({ url, sortOrder: i })) },
-      },
-      include: { images: true },
-    });
+    let listing: { id: string; status: string; createdAt: Date; year: number; price: unknown };
+    try {
+      listing = await this.prisma.carListing.create({
+        data: {
+          sellerId,
+          createdBy: userId,
+          modelId: dto.modelId,
+          year: dto.year,
+          price: dto.price,
+          mileage: dto.mileage,
+          transmission: dto.transmission,
+          fuelType: dto.fuelType,
+          condition: dto.condition,
+          description: dto.description,
+          status: 'PENDING_REVIEW',
+          images: { create: urls.map((url, i) => ({ url, sortOrder: i })) },
+        },
+        select: { id: true, status: true, createdAt: true, year: true, price: true },
+      });
+    } catch (e) {
+      await removeListingImages(urls);
+      throw e;
+    }
     await this.notifications.notifyStaff({
       type: 'CAR_LISTING_SUBMITTED',
       title: 'New car listing to review',
       body: `${listing.year} · ${listing.price} EGP`,
       data: { listingId: listing.id },
     });
-    return listing;
+    return { id: listing.id, status: listing.status, createdAt: listing.createdAt };
   }
 
   async listPublic(query: any) {
@@ -61,7 +94,7 @@ export class MarketplaceService {
     const [items, total] = await Promise.all([
       this.prisma.carListing.findMany({
         where,
-        include: { images: { orderBy: { sortOrder: 'asc' } }, model: true },
+        select: PUBLIC_LISTING_SELECT,
         orderBy: { createdAt: 'desc' },
         skip,
         take,
@@ -69,6 +102,13 @@ export class MarketplaceService {
       this.prisma.carListing.count({ where }),
     ]);
     return { items, total, page: pageNo, limit: pageSize };
+  }
+
+  /** One listing for the public page: only published ones, or sold ones so that an old link shows "sold" instead of an error. */
+  async getPublicListing(id: string) {
+    const listing = await this.prisma.carListing.findFirst({ where: { id, status: { in: ['PUBLISHED', 'SOLD'] } }, select: PUBLIC_LISTING_SELECT });
+    if (!listing) throw new NotFoundException('Listing not found');
+    return listing;
   }
 
   async getListing(id: string) {

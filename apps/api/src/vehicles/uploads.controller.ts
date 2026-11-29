@@ -2,7 +2,7 @@ import { Controller, Get, NotFoundException, Param, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { IMAGE_FILE_RE, IMAGE_MIME, UploadKind, uploadDirFor } from './vehicle-images';
 
-/** Serves the photos staff have uploaded (vehicle models and spare parts). Public on purpose: they are shown on the storefront. */
+/** Serves the uploaded photos (vehicle models and spare parts by staff, car listings by sellers). Public on purpose: they are shown on the storefront. */
 @Controller('uploads')
 export class UploadsController {
   @Get('vehicles/:file')
@@ -13,6 +13,11 @@ export class UploadsController {
   @Get('parts/:file')
   part(@Param('file') file: string, @Res() res: Response) {
     return this.send('parts', file, res);
+  }
+
+  @Get('listings/:file')
+  listing(@Param('file') file: string, @Res() res: Response) {
+    return this.send('listings', file, res);
   }
 
   private send(kind: UploadKind, file: string, res: Response) {

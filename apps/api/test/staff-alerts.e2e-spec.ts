@@ -73,6 +73,7 @@ describe('Staff alerts (e2e)', () => {
     await prisma.wholesaleRequest.deleteMany({ where: { businessName: { startsWith: 'Alert Biz' } } });
     await prisma.wholesaleRequest.deleteMany({ where: { businessName: 'Alert Parts Buyer' } });
     await prisma.carListing.deleteMany({ where: { description: `alert-${run}` } });
+    await prisma.vehicleModel.deleteMany({ where: { slug: `al-${run}` } });
     const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = users.map((u) => u.id);
     await prisma.cart.deleteMany({ where: { sessionId: { in: sessionIds } } });
@@ -125,9 +126,12 @@ describe('Staff alerts (e2e)', () => {
     expect(pr[0].data).toMatchObject({ kind: 'parts', requestId: parts.body.id });
     expect(JSON.stringify(pr[0])).not.toContain(PHONE);
 
-    const listing = await http()
-      .post('/marketplace/listings')
-      .send({ year: 2019, price: 123456, mileage: 1000, transmission: 'Manual', fuelType: 'Petrol', condition: 'Used', description: `alert-${run}`, images: Array.from({ length: 5 }, (_, i) => `https://example.test/${i}.jpg`) });
+    const model = await prisma.vehicleModel.create({ data: { slug: `al-${run}`, name: `Alert ${run}` } });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    let form = http().post('/marketplace/listings');
+    for (const [k, v] of Object.entries({ modelId: model.id, year: '2019', price: '123456', mileage: '1000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', description: `alert-${run}` })) form = form.field(k, v);
+    for (let i = 0; i < 5; i++) form = form.attach('photos', png, { filename: `p${i}.png`, contentType: 'image/png' });
+    const listing = await form;
     expect(listing.status).toBe(201);
     const l = await prisma.notification.findMany({ where: { type: 'CAR_LISTING_SUBMITTED', userId: null, body: { contains: '123456' } } });
     expect(l.some((n) => (n.data as { listingId?: string } | null)?.listingId === listing.body.id)).toBe(true);

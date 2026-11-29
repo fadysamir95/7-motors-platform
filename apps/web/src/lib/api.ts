@@ -39,6 +39,14 @@ export const apiDelete = <T = any>(path: string) => api<T>(path, { method: 'DELE
 /** Photos uploaded by staff are stored by the API and referenced by a path (/uploads/...); other values are used as they are. */
 export const assetUrl = (url: string) => (url.startsWith('/') ? `${API_URL}${url}` : url);
 
+/** Posts multipart form data (fields and files together). The browser sets the multipart boundary itself. */
+export async function apiPostForm<T = unknown>(path: string, body: FormData): Promise<T> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  const res = await fetch(`${API_URL}${path}`, { method: 'POST', body, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  return res.json();
+}
+
 /** Sends one file as multipart form data (field "file"). The browser sets the multipart boundary itself. */
 export async function apiUpload<T = unknown>(path: string, file: File): Promise<T> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;

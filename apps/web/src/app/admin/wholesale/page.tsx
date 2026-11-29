@@ -66,7 +66,7 @@ function WholesaleContent() {
       ),
     },
     { key: 'phone', header: t('admPhone'), cell: (r) => <span dir="ltr" style={{ textAlign: 'start' }} className="block">{r.phone}</span> },
-    { key: 'type', header: t('admType'), cell: (r) => <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${r.businessType === 'PARTS_REQUEST' ? 'bg-brand-lime/40 text-brand-ink' : 'bg-slate-200 text-brand-ink/70'}`}>{r.businessType === 'PARTS_REQUEST' ? t('admTypeParts') : t('admTypeWholesale')}</span> },
+    { key: 'type', header: t('admType'), cell: (r) => <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${r.businessType === 'PARTS_REQUEST' || r.businessType === 'STOCK_ALERT' ? 'bg-brand-lime/40 text-brand-ink' : 'bg-slate-200 text-brand-ink/70'}`}>{r.businessType === 'PARTS_REQUEST' ? t('admTypeParts') : r.businessType === 'STOCK_ALERT' ? t('admTypeAlert') : t('admTypeWholesale')}</span> },
     {
       key: 'items', header: t('admRequested'),
       cell: (r) => (
@@ -99,6 +99,7 @@ function WholesaleContent() {
         <select suppressHydrationWarning aria-label={t('admType')} value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} className={filterControl}>
           <option value="">{t('admType')}: {t('admAll')}</option>
           <option value="parts">{t('admTypeParts')}</option>
+          <option value="alerts">{t('admTypeAlert')}</option>
           <option value="wholesale">{t('admTypeWholesale')}</option>
         </select>
         {filtered ? (

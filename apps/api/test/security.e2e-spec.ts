@@ -135,6 +135,7 @@ describe('Staff area security (e2e)', () => {
         'public POST /orders/track',
         'public POST /wholesale/parts-requests',
         'public POST /wholesale/requests',
+        'public POST /wholesale/stock-alerts',
       ].sort((a, b) => a.split(' ').slice(1).join(' ').localeCompare(b.split(' ').slice(1).join(' '))));
     });
 
@@ -156,6 +157,7 @@ describe('Staff area security (e2e)', () => {
         'public GET /products',
         'public GET /products/:id',
         'public GET /products/related',
+        'public GET /uploads/listings/:file',
         'public GET /uploads/parts/:file',
         'public GET /uploads/vehicles/:file',
         'public GET /vehicles',

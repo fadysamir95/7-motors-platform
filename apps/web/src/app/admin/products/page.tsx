@@ -54,6 +54,18 @@ function ProductsContent() {
   const [stockFor, setStockFor] = useState<Row | null>(null);
   const [importing, setImporting] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<Record<string, number>>({});
+
+  // How many shoppers asked to be told when each part is back. Only an extra on the list: a role that may not see it just gets no chips.
+  useEffect(() => {
+    let alive = true;
+    apiGet<{ sku: string; waiting: number }[]>('/wholesale/stock-alerts/summary')
+      .then((rows) => alive && setWaiting(Object.fromEntries((Array.isArray(rows) ? rows : []).map((r) => [r.sku, r.waiting]))))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [reload]);
 
   useEffect(() => {
     let alive = true;
@@ -126,6 +138,7 @@ function ProductsContent() {
       <span className="inline-flex flex-wrap items-center gap-x-2">
         <span className={`text-lg font-extrabold ${inv.stock === 0 ? 'text-red-700' : low ? 'text-amber-700' : 'text-brand-ink'}`} dir="ltr">{inv.stock}</span>
         {inv.reserved > 0 ? <span className="text-xs text-muted">{t('apReserved').replace('{n}', String(inv.reserved))}</span> : null}
+        {waiting[r.sku] ? <span title={t('naWaitingTitle')} className="rounded-full bg-brand-lime/40 px-2 py-0.5 text-xs font-bold text-brand-ink">{t('naWaiting').replace('{n}', String(waiting[r.sku]))}</span> : null}
       </span>
     );
   };

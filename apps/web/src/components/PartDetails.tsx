@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { partUrl } from '@/lib/site-url';
+import NotifyMe from '@/components/NotifyMe';
 import PhotoImage from '@/components/PhotoImage';
 import { useLocale } from '@/components/LocaleProvider';
 import { Badge } from '@/components/ui/Feedback';
@@ -217,6 +218,8 @@ export default function PartDetails({
             )}
           </Button>
         </div>
+
+        {!inStock ? <NotifyMe productId={product.id} /> : null}
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <WhatsAppShare id={product.id} name={name} />

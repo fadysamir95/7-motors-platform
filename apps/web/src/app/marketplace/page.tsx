@@ -1,36 +1,319 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { apiGet } from '@/lib/api';
+import { formatNumber, formatPrice } from '@/lib/format';
+import type { TranslationKey } from '@/lib/i18n';
 import { useLocale } from '@/components/LocaleProvider';
-import { CarIcon } from '@/components/ui/Icons';
+import PhotoImage from '@/components/PhotoImage';
+import PriceText from '@/components/PriceText';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { Skeleton } from '@/components/ui/Feedback';
+import { ArrowIcon, CarIcon, CloseIcon, FuelIcon, GaugeIcon, TransmissionIcon } from '@/components/ui/Icons';
+
+type Listing = {
+  id: string;
+  year: number;
+  price: string | number;
+  mileage: number;
+  transmission: string;
+  fuelType: string;
+  condition: string;
+  model?: { name: string } | null;
+  images?: { url: string }[];
+};
+type Model = { id: string; name: string };
+type Filters = { modelId: string; year: string; transmission: string; fuelType: string; minPrice: string; maxPrice: string; mileage: string };
+type Result = { key: string; items: Listing[]; total: number; totalPages: number; failed: boolean };
+
+const LIMIT = 12;
+const FILTER_DELAY_MS = 400;
+const BLANK: Filters = { modelId: '', year: '', transmission: '', fuelType: '', minPrice: '', maxPrice: '', mileage: '' };
+
+/** The listing form stores these exact words, so they are also what the API filters on. */
+const TRANSMISSIONS = [['Manual', 'valManual'], ['Automatic', 'valAutomatic']] as const;
+const FUELS = [['Petrol', 'valPetrol'], ['Diesel', 'valDiesel']] as const;
+
+const VALUE_LABELS: Record<string, TranslationKey> = {
+  automatic: 'valAutomatic',
+  manual: 'valManual',
+  petrol: 'valPetrol',
+  gasoline: 'valPetrol',
+  diesel: 'valDiesel',
+  hybrid: 'valHybrid',
+  electric: 'valElectric',
+  excellent: 'mkCondExcellent',
+  good: 'mkCondGood',
+  fair: 'mkCondFair',
+};
+
+const control =
+  'mt-1.5 h-11 w-full rounded-xl border border-border bg-card px-3 text-base text-brand-ink placeholder:text-brand-ink/40 focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40';
+
+/** Only whole, positive numbers are sent: the API turns anything else into a database error. */
+const digits = (value: string) => value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10);
+
+function queryOf(f: Filters, page: number) {
+  const q = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+  (Object.keys(f) as (keyof Filters)[]).forEach((k) => {
+    if (f[k] && !(['minPrice', 'maxPrice', 'mileage'].includes(k) && Number(f[k]) <= 0)) q.set(k, f[k]);
+  });
+  return q.toString();
+}
 
 export default function MarketplacePage() {
-  const { t } = useLocale();
-  const [listings, setListings] = useState<any[]>([]);
+  const { t, locale } = useLocale();
+  const [draft, setDraft] = useState<Filters>(BLANK);
+  const [filters, setFilters] = useState<Filters>(BLANK);
+  const [page, setPage] = useState(1);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<Result | null>(null);
+  const [models, setModels] = useState<Model[]>([]);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
+
+  const thisYear = new Date().getFullYear();
+  const years = Array.from({ length: thisYear + 1 - 1995 }, (_, i) => String(thisYear + 1 - i));
 
   useEffect(() => {
-    apiGet('/marketplace/listings').then((d) => setListings(d.items || [])).catch(() => setListings([]));
+    let alive = true;
+    apiGet<Model[] | { items: Model[] }>('/vehicles?active=true')
+      .then((d) => alive && setModels((Array.isArray(d) ? d : d.items ?? []).map((m) => ({ id: m.id, name: m.name }))))
+      .catch(() => undefined); // the list only narrows the search; without it the page still works
+    return () => {
+      alive = false;
+    };
   }, []);
 
+  // Typing in a number box waits a moment before it searches; the lists apply at once through the same path.
+  useEffect(() => {
+    if ((Object.keys(draft) as (keyof Filters)[]).every((k) => filters[k] === draft[k])) return;
+    const timer = setTimeout(() => {
+      setFilters(draft);
+      setPage(1);
+    }, FILTER_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [draft, filters]);
+
+  const key = `${queryOf(filters, page)}#${attempt}`;
+  useEffect(() => {
+    let alive = true;
+    apiGet<{ items: Listing[]; total: number }>(`/marketplace/listings?${queryOf(filters, page)}`)
+      .then((d) => alive && setResult({ key, items: d.items ?? [], total: d.total ?? 0, totalPages: Math.max(1, Math.ceil((d.total ?? 0) / LIMIT)), failed: false }))
+      .catch(() => alive && setResult({ key, items: [], total: 0, totalPages: 1, failed: true }));
+    return () => {
+      alive = false;
+    };
+    // `key` already encodes the filters, the page and the retry counter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const loading = !result || result.key !== key;
+  const shown = result && !result.failed ? result.items : [];
+  const active = (Object.keys(draft) as (keyof Filters)[]).filter((k) => draft[k] && !(['minPrice', 'maxPrice', 'mileage'].includes(k) && Number(draft[k]) <= 0)).length;
+
+  const set = (k: keyof Filters, numeric = false) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setDraft((d) => ({ ...d, [k]: numeric ? digits(e.target.value) : e.target.value }));
+
+  const clear = () => {
+    setDraft(BLANK);
+    setFilters(BLANK);
+    setPage(1);
+  };
+
+  const goTo = (p: number) => {
+    setPage(p);
+    top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+
+  const label = (v?: string) => {
+    if (!v) return '';
+    const k = VALUE_LABELS[v.trim().toLowerCase()];
+    return k ? t(k) : v;
+  };
+
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <div className="flex justify-between items-center mb-4">
-        <h1 className="text-2xl font-bold">{t('navMarketplace')}</h1>
-        <Link href="/marketplace/new" className="px-4 py-2 bg-brand-lime font-semibold text-brand-ink hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] rounded">{t('submitListing')}</Link>
+    <div className="container-xl py-10 md:py-14">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-2xl">
+          <h1 className="font-display text-3xl font-extrabold text-brand-ink md:text-4xl">{t('navMarketplace')}</h1>
+          <div className="mt-3 h-1 w-14 rounded-full bg-brand-lime-dark" aria-hidden="true" />
+          <p className="mt-4 text-lg text-slate-600">{t('mkSub')}</p>
+        </div>
+        <ButtonLink href="/marketplace/new" size="lg">
+          {t('carsEmptyCta')}
+          <ArrowIcon width={16} height={16} />
+        </ButtonLink>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {listings.map((l) => (
-          <Link key={l.id} href={`/marketplace/${l.id}`} className="border rounded p-4">
-            <div className="aspect-video bg-slate-100 rounded mb-2 overflow-hidden">
-              {l.images?.[0]?.url ? <img src={l.images[0].url} alt={`${l.model?.name || 'Renault'} ${l.year}`} className="w-full h-full object-cover" /> : <div className="grid h-full w-full place-items-center text-slate-400"><CarIcon width={40} height={40} /></div>}
+
+      <section aria-labelledby="mk-filters" className="mt-8 rounded-2xl border border-border bg-card p-4 shadow-sm md:p-5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="mk-filters" className="text-base font-extrabold text-brand-ink">
+            {t('mkFilters')}
+            {active > 0 ? <span className="ms-2 rounded-full bg-brand-lime px-2 py-0.5 text-xs font-extrabold text-brand-ink">{active}</span> : null}
+          </h2>
+          <button
+            type="button"
+            aria-expanded={panelOpen}
+            aria-controls="mk-panel"
+            aria-label={t('mkFilters')}
+            onClick={() => setPanelOpen((o) => !o)}
+            className="grid h-10 w-10 place-items-center rounded-lg text-brand-ink hover:bg-brand-ink/10 focus-visible:outline-2 focus-visible:outline-brand-ink md:hidden"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`transition ${panelOpen ? 'rotate-180' : ''}`}><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+        </div>
+        <div id="mk-panel" className={`${panelOpen ? 'block' : 'hidden'} md:block`}>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label htmlFor="mk-model" className="text-sm font-bold text-brand-ink">{t('model')}</label>
+              <select id="mk-model" className={control} value={draft.modelId} onChange={set('modelId')}>
+                <option value="">{t('mkAnyModel')}</option>
+                {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
             </div>
-            <div className="font-semibold">{l.model?.name || 'Renault'} {l.year}</div>
-            <div>{l.price}</div>
-            <div className="text-sm text-slate-500">{l.mileage} km · {l.transmission} · {l.fuelType}</div>
-          </Link>
-        ))}
-      </div>
+            <div>
+              <label htmlFor="mk-year" className="text-sm font-bold text-brand-ink">{t('year')}</label>
+              <select id="mk-year" className={control} value={draft.year} onChange={set('year')}>
+                <option value="">{t('mkAnyYear')}</option>
+                {years.map((y) => <option key={y} value={y}>{y}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="mk-trans" className="text-sm font-bold text-brand-ink">{t('transmission')}</label>
+              <select id="mk-trans" className={control} value={draft.transmission} onChange={set('transmission')}>
+                <option value="">{t('mkAny')}</option>
+                {TRANSMISSIONS.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="mk-fuel" className="text-sm font-bold text-brand-ink">{t('fuelType')}</label>
+              <select id="mk-fuel" className={control} value={draft.fuelType} onChange={set('fuelType')}>
+                <option value="">{t('mkAny')}</option>
+                {FUELS.map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="mk-min" className="text-sm font-bold text-brand-ink">{t('mkPriceMin')}</label>
+              <input id="mk-min" inputMode="numeric" dir="ltr" autoComplete="off" className={`${control} text-start`} value={draft.minPrice} onChange={set('minPrice', true)} />
+            </div>
+            <div>
+              <label htmlFor="mk-max" className="text-sm font-bold text-brand-ink">{t('mkPriceMax')}</label>
+              <input id="mk-max" inputMode="numeric" dir="ltr" autoComplete="off" className={`${control} text-start`} value={draft.maxPrice} onChange={set('maxPrice', true)} />
+            </div>
+            <div>
+              <label htmlFor="mk-km" className="text-sm font-bold text-brand-ink">{t('mkMileageMax')}</label>
+              <input id="mk-km" inputMode="numeric" dir="ltr" autoComplete="off" className={`${control} text-start`} value={draft.mileage} onChange={set('mileage', true)} />
+            </div>
+            <div className="flex items-end">
+              {active > 0 ? (
+                <button type="button" onClick={clear} className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-brand-ink underline underline-offset-4 hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                  <CloseIcon width={14} height={14} />{t('mkClear')}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div ref={top} className="scroll-mt-24" />
+      <p className="mt-6 text-sm font-semibold text-muted" aria-live="polite">
+        {!loading && result && !result.failed ? t('mkCount').replace('{n}', formatNumber(result.total, locale)) : ' '}
+      </p>
+
+      {loading && !result ? (
+        <ul className="mt-3 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <li key={i} className="overflow-hidden rounded-2xl border border-border">
+              <Skeleton className="aspect-[4/3] rounded-none" />
+              <div className="space-y-3 p-5">
+                <Skeleton className="h-5 w-2/3" />
+                <Skeleton className="h-7 w-1/2" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {result?.failed && !loading ? (
+        <div role="alert" className="mt-3 rounded-2xl border border-border bg-card px-6 py-12 text-center">
+          <p className="text-lg font-extrabold text-brand-ink">{t('mkErrorTitle')}</p>
+          <Button variant="secondary" className="mt-5" onClick={() => setAttempt((n) => n + 1)}>{t('mkRetry')}</Button>
+        </div>
+      ) : null}
+
+      {result && !result.failed && result.items.length === 0 && !loading ? (
+        <div className="mt-3 rounded-2xl border border-border bg-card px-6 py-12 text-center">
+          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-slate-100 text-slate-400" aria-hidden="true"><CarIcon width={28} height={28} /></div>
+          <p className="mt-4 text-lg font-extrabold text-brand-ink">{active > 0 ? t('mkNoMatchTitle') : t('mkEmptyTitle')}</p>
+          <p className="mt-1 text-muted">{active > 0 ? t('mkNoMatchDesc') : t('mkEmptyDesc')}</p>
+          {active > 0 ? (
+            <Button variant="secondary" className="mt-5" onClick={clear}>{t('mkClear')}</Button>
+          ) : (
+            <ButtonLink href="/marketplace/new" className="mt-5">{t('carsEmptyCta')}</ButtonLink>
+          )}
+        </div>
+      ) : null}
+
+      {shown.length > 0 ? (
+        <ul className={`mt-3 grid gap-6 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+          {shown.map((l) => {
+            const title = l.model?.name?.startsWith('Renault') ? l.model.name : `Renault ${l.model?.name ?? ''}`.trim();
+            const photo = l.images?.[0]?.url;
+            const specs = [
+              { icon: GaugeIcon, text: `${formatNumber(l.mileage, locale)} ${t('km')}` },
+              { icon: TransmissionIcon, text: label(l.transmission) },
+              { icon: FuelIcon, text: label(l.fuelType) },
+            ].filter((s) => s.text);
+            return (
+              <li key={l.id}>
+                <Link
+                  href={`/marketplace/${l.id}`}
+                  className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgb(30_31_28/0.06),0_12px_28px_-14px_rgb(30_31_28/0.25)] transition duration-300 hover:-translate-y-1.5 hover:shadow-[0_2px_4px_rgb(30_31_28/0.08),0_24px_44px_-18px_rgb(30_31_28/0.4)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
+                >
+                  <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
+                    {photo ? (
+                      <PhotoImage url={photo} alt={`${title} ${l.year}`} sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" />
+                    ) : (
+                      <div className="grid h-full w-full place-items-center bg-brand-ink text-white/30" aria-hidden="true"><CarIcon width={56} height={56} strokeWidth={1.2} /></div>
+                    )}
+                    <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/3 bg-linear-to-t from-black/35 to-transparent" />
+                    <span className="absolute start-3 top-3 rounded-full bg-brand-ink px-3 py-1 text-sm font-bold text-brand-bone shadow">{l.year}</span>
+                    {label(l.condition) ? <span className="absolute end-3 top-3 rounded-full bg-brand-lime px-3 py-1 text-sm font-bold text-brand-ink shadow">{label(l.condition)}</span> : null}
+                  </div>
+                  <div className="flex flex-1 flex-col p-5">
+                    <h3 className="text-lg font-bold leading-snug text-brand-ink">{title}</h3>
+                    <p className="mt-2 text-2xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
+                      <PriceText value={formatPrice(l.price, locale)} />
+                    </p>
+                    <ul className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-4 text-sm text-slate-700">
+                      {specs.map(({ icon: Icon, text }) => (
+                        <li key={text} className="flex flex-col items-center gap-1.5 text-center">
+                          <Icon width={20} height={20} className="text-brand-ink" />
+                          <span className="leading-tight">{text}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <span className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg bg-brand-ink px-4 py-2.5 text-center text-base font-semibold text-brand-bone transition group-hover:bg-brand-lime group-hover:text-brand-ink">
+                      {t('carsViewDetails')}
+                      <ArrowIcon width={16} height={16} />
+                    </span>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+
+      {result && !result.failed && result.totalPages > 1 ? (
+        <nav aria-label={t('mkPageLabel')} className="mt-8 flex items-center justify-between gap-3">
+          <Button variant="outline" disabled={page <= 1 || loading} onClick={() => goTo(page - 1)}>{t('apPrev')}</Button>
+          <span className="text-sm font-bold text-brand-ink">{t('apPageOf').replace('{a}', String(page)).replace('{b}', String(result.totalPages))}</span>
+          <Button variant="outline" disabled={page >= result.totalPages || loading} onClick={() => goTo(page + 1)}>{t('apNext')}</Button>
+        </nav>
+      ) : null}
     </div>
   );
 }

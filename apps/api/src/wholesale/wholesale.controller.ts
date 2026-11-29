@@ -6,6 +6,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Throttle } from '@nestjs/throttler';
 import { CreatePartsRequestDto } from './dto/create-parts-request.dto';
+import { CreateStockAlertDto } from './dto/create-stock-alert.dto';
 import { AddWholesaleNoteDto, AddWholesaleQuotationDto, CreateWholesaleRequestDto, UpdateWholesaleStatusDto } from './dto/create-wholesale-request.dto';
 
 @Controller('wholesale')
@@ -24,6 +25,21 @@ export class WholesaleController {
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
   createPartsRequest(@Body() dto: CreatePartsRequestDto) {
     return this.service.createPartsRequest(dto);
+  }
+
+  /** Public: "tell me when this part is back". Only for parts that are out of stock; rate limited like the other public forms. */
+  @Post('stock-alerts')
+  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  createStockAlert(@Body() dto: CreateStockAlertDto) {
+    return this.service.createStockAlert(dto);
+  }
+
+  /** Staff: number of shoppers waiting for each part (counts only, so inventory staff can see it too). */
+  @Get('stock-alerts/summary')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'WHOLESALE_MANAGER', 'INVENTORY_MANAGER')
+  stockAlertSummary() {
+    return this.service.stockAlertSummary();
   }
 
   @Get('requests')

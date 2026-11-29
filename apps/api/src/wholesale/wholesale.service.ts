@@ -1,12 +1,20 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { pageParams } from '../common/paging';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { phoneKey } from '../orders/phone';
 import { CreatePartsRequestDto } from './dto/create-parts-request.dto';
+import { CreateStockAlertDto } from './dto/create-stock-alert.dto';
 import { CreateWholesaleRequestDto, UpdateWholesaleStatusDto } from './dto/create-wholesale-request.dto';
 
 /** Marks wholesale rows that came from the shopper "can't find my part" form, so staff can tell them apart. */
 export const PARTS_REQUEST_TYPE = 'PARTS_REQUEST';
+
+/** Marks "let me know when this part is back" requests. The item carries the part SKU in `partCode`. */
+export const STOCK_ALERT_TYPE = 'STOCK_ALERT';
+
+/** A waiting shopper stays counted until staff close the request. */
+const OPEN_ALERT_STATUSES = ['NEW', 'CONTACTED'] as const;
 
 @Injectable()
 export class WholesaleService {
@@ -71,13 +79,71 @@ export class WholesaleService {
     return req;
   }
 
+  /**
+   * A shopper asks to be contacted when an out-of-stock part is back. Only for parts that are on sale and really out of
+   * stock; the same phone asking again for the same part gets the existing request back instead of a duplicate.
+   */
+  async createStockAlert(dto: CreateStockAlertDto) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: dto.productId },
+      select: {
+        sku: true,
+        isActive: true,
+        isPublished: true,
+        translations: { select: { locale: true, name: true } },
+        inventory: { select: { stock: true, reserved: true } },
+      },
+    });
+    if (!product || !product.isActive || !product.isPublished) throw new NotFoundException('Part not found');
+    if ((product.inventory?.stock ?? 0) - (product.inventory?.reserved ?? 0) > 0) throw new ConflictException('This part is in stock');
+
+    const key = phoneKey(dto.phone);
+    const waiting = await this.prisma.wholesaleRequest.findMany({
+      where: { businessType: STOCK_ALERT_TYPE, status: { in: [...OPEN_ALERT_STATUSES] }, items: { some: { partCode: product.sku } } },
+      select: { id: true, status: true, createdAt: true, phone: true },
+    });
+    const existing = key ? waiting.find((w) => phoneKey(w.phone) === key) : undefined;
+    if (existing) return { id: existing.id, status: existing.status, createdAt: existing.createdAt };
+
+    const name = product.translations.find((t) => t.locale === 'ar')?.name ?? product.translations[0]?.name ?? product.sku;
+    const req = await this.prisma.wholesaleRequest.create({
+      data: {
+        businessName: dto.fullName,
+        contactPerson: dto.fullName,
+        phone: dto.phone,
+        email: dto.email,
+        businessType: STOCK_ALERT_TYPE,
+        items: { create: [{ productName: name, partCode: product.sku, quantity: 1 }] },
+      },
+      select: { id: true, status: true, createdAt: true },
+    });
+    await this.notifications.notifyStaff({
+      type: 'WHOLESALE_REQUEST',
+      title: 'Back-in-stock request',
+      body: `${name} (${product.sku})`,
+      data: { kind: 'stock-alert', requestId: req.id },
+    });
+    return req;
+  }
+
+  /** How many shoppers are waiting for each part (by SKU). Counts only: no contact details. */
+  async stockAlertSummary() {
+    const rows = await this.prisma.wholesaleRequestItem.groupBy({
+      by: ['partCode'],
+      where: { partCode: { not: null }, request: { businessType: STOCK_ALERT_TYPE, status: { in: [...OPEN_ALERT_STATUSES] } } },
+      _count: { _all: true },
+    });
+    return rows.map((r) => ({ sku: r.partCode as string, waiting: r._count._all }));
+  }
+
   async listRequests(query: any) {
     const { status, type, page = 1, limit = 50 } = query;
     const where: any = {};
     if (status) where.status = status;
     // "parts" = shoppers asking for a part that is not in the catalog; "wholesale" = everything else.
     if (type === 'parts') where.businessType = PARTS_REQUEST_TYPE;
-    if (type === 'wholesale') where.OR = [{ businessType: null }, { businessType: { not: PARTS_REQUEST_TYPE } }];
+    if (type === 'alerts') where.businessType = STOCK_ALERT_TYPE;
+    if (type === 'wholesale') where.OR = [{ businessType: null }, { businessType: { notIn: [PARTS_REQUEST_TYPE, STOCK_ALERT_TYPE] } }];
     const { skip, take, page: pageNo, limit: pageSize } = pageParams(page, limit, 50);
     const [items, total] = await Promise.all([
       this.prisma.wholesaleRequest.findMany({

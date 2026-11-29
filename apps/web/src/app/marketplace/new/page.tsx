@@ -1,88 +1,322 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { apiGet, apiPost } from '@/lib/api';
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { apiGet, apiPostForm } from '@/lib/api';
+import { newId } from '@/lib/uuid';
+import type { TranslationKey } from '@/lib/i18n';
 import { useLocale } from '@/components/LocaleProvider';
+import CarLoader from '@/components/ui/CarLoader';
+import { ButtonLink } from '@/components/ui/Button';
+import { CheckIcon, CloseIcon } from '@/components/ui/Icons';
+
+const PHOTOS = 5;
+const MAX_SIDE = 1600;
+const MAX_BYTES = 3 * 1024 * 1024; // the API's limit per photo
+
+const field =
+  'mt-1.5 h-12 w-full rounded-xl border border-border bg-card px-4 text-base text-brand-ink placeholder:text-brand-ink/40 focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40 aria-[invalid=true]:border-red-600';
+const label = 'text-sm font-bold text-brand-ink';
+const errorText = 'mt-1 text-sm font-semibold text-red-700';
+
+/** The words the API accepts (and the marketplace filters on), with what the shopper reads. */
+const TRANSMISSIONS: [string, TranslationKey][] = [['Manual', 'valManual'], ['Automatic', 'valAutomatic']];
+const FUELS: [string, TranslationKey][] = [['Petrol', 'valPetrol'], ['Diesel', 'valDiesel']];
+const CONDITIONS: [string, TranslationKey][] = [['Excellent', 'mkCondExcellent'], ['Good', 'mkCondGood'], ['Fair', 'mkCondFair']];
+
+type Model = { id: string; name: string };
+type Photo = { id: string; blob: Blob; preview: string };
+type Form = { modelId: string; year: string; condition: string; transmission: string; fuelType: string; mileage: string; price: string; description: string };
+
+const BLANK: Form = { modelId: '', year: '', condition: 'Good', transmission: 'Manual', fuelType: 'Petrol', mileage: '', price: '', description: '' };
+const digits = (v: string) => v.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10);
+
+/** True when the first bytes are those of a PNG, JPEG or WebP: the file name and the type the browser reports come from the extension and prove nothing. */
+async function looksLikeImage(file: Blob): Promise<boolean> {
+  const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));
+  return (b[0] === 0x89 && ascii(1, 4) === 'PNG') || (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) || (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP');
+}
+
+/**
+ * Shrinks a phone photo (often 5-10 MB) to a JPEG of at most 1600 px on the long side, which is plenty for the
+ * marketplace and far below the upload limit. If the browser cannot decode it, the original is used only when its bytes
+ * really are an accepted image and it is small enough; otherwise null.
+ */
+async function prepare(file: File): Promise<Blob | null> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    if (blob && blob.size <= MAX_BYTES) return blob;
+  } catch {
+    // fall through to the original file
+  }
+  return file.size <= MAX_BYTES && (await looksLikeImage(file)) ? file : null;
+}
 
 export default function NewListingPage() {
   const { t } = useLocale();
-  const router = useRouter();
-  const [models, setModels] = useState<any[]>([]);
-  const [form, setForm] = useState({
-    modelId: '',
-    year: 2020,
-    price: '',
-    mileage: '',
-    transmission: 'Manual',
-    fuelType: 'Petrol',
-    condition: 'Good',
-    description: '',
-  });
-  const [images, setImages] = useState<string[]>([]);
+  const [form, setForm] = useState<Form>(BLANK);
+  const [models, setModels] = useState<Model[]>([]);
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [photoNote, setPhotoNote] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [reference, setReference] = useState<string | null>(null);
+  const previews = useRef<string[]>([]);
+
+  const thisYear = new Date().getFullYear();
+  const years = Array.from({ length: thisYear + 1 - 1995 }, (_, i) => String(thisYear + 1 - i));
 
   useEffect(() => {
-    apiGet('/vehicles?active=true').then(setModels).catch(() => {});
+    let alive = true;
+    apiGet<Model[] | { items: Model[] }>('/vehicles?active=true')
+      .then((d) => alive && setModels((Array.isArray(d) ? d : d.items ?? []).map((m) => ({ id: m.id, name: m.name }))))
+      .catch(() => alive && setProblem(t('nlError')));
+    return () => {
+      alive = false;
+    };
+    // The language only changes the message, not whether the list loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleFiles = async (files: FileList | null) => {
-    if (!files) return;
-    const arr: string[] = [];
-    for (const f of Array.from(files).slice(0, 5)) {
-      const dataUrl = await new Promise<string>((resolve) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result as string);
-        r.readAsDataURL(f);
-      });
-      arr.push(dataUrl);
-    }
-    setImages(arr);
+  // Object URLs hold the photos in memory until they are released.
+  useEffect(() => {
+    const list = previews.current;
+    return () => list.forEach((u) => URL.revokeObjectURL(u));
+  }, []);
+
+  const clear = (key: string) => setErrors((er) => (key in er ? Object.fromEntries(Object.entries(er).filter(([k]) => k !== key)) : er));
+  const set = (key: keyof Form, numeric = false) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    setForm((f) => ({ ...f, [key]: numeric ? digits(e.target.value) : e.target.value }));
+    clear(key);
   };
 
-  const submit = async () => {
-    if (images.length !== 5) {
-      alert('Exactly 5 photos required');
+  const addPhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setPhotoNote('');
+    const room = PHOTOS - photos.length;
+    const picked = Array.from(files);
+    const added: Photo[] = [];
+    let unreadable = false;
+    for (const file of picked.slice(0, Math.max(0, room))) {
+      const blob = await prepare(file);
+      if (!blob) {
+        unreadable = true;
+        continue;
+      }
+      const preview = URL.createObjectURL(blob);
+      previews.current.push(preview);
+      added.push({ id: newId(), blob, preview });
+    }
+    setPhotos((list) => [...list, ...added].slice(0, PHOTOS));
+    clear('photos');
+    if (unreadable) setPhotoNote(t('nlPhotoBad'));
+    else if (picked.length > room) setPhotoNote(t('nlPhotoExtra'));
+  };
+
+  const removePhoto = (id: string) => {
+    setPhotos((list) => {
+      const gone = list.find((p) => p.id === id);
+      if (gone) {
+        URL.revokeObjectURL(gone.preview);
+        previews.current = previews.current.filter((u) => u !== gone.preview);
+      }
+      return list.filter((p) => p.id !== id);
+    });
+    setPhotoNote('');
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sending) return;
+    const next: Record<string, string> = {};
+    if (!form.modelId) next.modelId = t('prRequired');
+    if (!form.year) next.year = t('prRequired');
+    if (!form.price || Number(form.price) <= 0) next.price = t('nlPriceInvalid');
+    if (form.mileage === '') next.mileage = t('nlMileageInvalid');
+    if (photos.length !== PHOTOS) next.photos = t('nlPhotosNeed');
+    setErrors(next);
+    setProblem('');
+    const first = Object.keys(next)[0];
+    if (first) {
+      document.getElementById(first === 'photos' ? 'nl-photos' : `nl-${first}`)?.focus();
       return;
     }
+
+    setSending(true);
     try {
-      await apiPost('/marketplace/listings', { ...form, price: Number(form.price), mileage: Number(form.mileage), images });
-      alert('Submitted for review');
-      router.push('/marketplace');
-    } catch (e: any) {
-      alert(e.message);
+      const body = new FormData();
+      (['modelId', 'year', 'price', 'mileage', 'transmission', 'fuelType', 'condition'] as const).forEach((k) => body.append(k, form[k]));
+      if (form.description.trim()) body.append('description', form.description.trim());
+      photos.forEach((p, i) => body.append('photos', p.blob, `photo-${i + 1}.jpg`));
+      const res = await apiPostForm<{ id: string }>('/marketplace/listings', body);
+      setReference(String(res.id).slice(0, 8).toUpperCase());
+      window.scrollTo({ top: 0 });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      setProblem(/"statusCode":429/.test(message) ? t('nlTooMany') : t('nlError'));
+    } finally {
+      setSending(false);
     }
   };
 
-  return (
-    <div className="max-w-2xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold mb-4">{t('submitListing')}</h1>
-      <div className="space-y-3">
-        <select className="w-full border rounded px-3 py-2" value={form.modelId} onChange={(e) => setForm({ ...form, modelId: e.target.value })}>
-          <option value="">-- {t('model')} --</option>
-          {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-        </select>
-        <input type="number" className="w-full border rounded px-3 py-2" placeholder={t('year')} value={form.year} onChange={(e) => setForm({ ...form, year: Number(e.target.value) })} />
-        <input type="number" className="w-full border rounded px-3 py-2" placeholder={t('askingPrice')} value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
-        <input type="number" className="w-full border rounded px-3 py-2" placeholder={t('mileage')} value={form.mileage} onChange={(e) => setForm({ ...form, mileage: e.target.value })} />
-        <select className="w-full border rounded px-3 py-2" value={form.transmission} onChange={(e) => setForm({ ...form, transmission: e.target.value })}>
-          <option>Manual</option>
-          <option>Automatic</option>
-        </select>
-        <select className="w-full border rounded px-3 py-2" value={form.fuelType} onChange={(e) => setForm({ ...form, fuelType: e.target.value })}>
-          <option>Petrol</option>
-          <option>Diesel</option>
-        </select>
-        <select className="w-full border rounded px-3 py-2" value={form.condition} onChange={(e) => setForm({ ...form, condition: e.target.value })}>
-          <option>Excellent</option>
-          <option>Good</option>
-          <option>Fair</option>
-        </select>
-        <textarea className="w-full border rounded px-3 py-2" placeholder={t('description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        <div>
-          <label className="block mb-1">{t('uploadPhotos')} (5)</label>
-          <input type="file" accept="image/*" multiple onChange={(e) => handleFiles(e.target.files)} />
-          <div className="text-sm text-slate-500 mt-1">{images.length}/5</div>
+  const reset = () => {
+    previews.current.forEach((u) => URL.revokeObjectURL(u));
+    previews.current = [];
+    setForm(BLANK);
+    setPhotos([]);
+    setPhotoNote('');
+    setErrors({});
+    setProblem('');
+    setReference(null);
+  };
+
+  if (reference) {
+    return (
+      <div className="container-xl py-10 md:py-14">
+        <div className="mx-auto max-w-xl rounded-2xl border border-border bg-card p-8 text-center shadow-sm" role="status">
+          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand-lime text-brand-ink">
+            <CheckIcon width={26} height={26} strokeWidth={2.5} />
+          </div>
+          <h1 className="mt-4 font-display text-2xl font-extrabold text-brand-ink md:text-3xl">{t('nlOkTitle')}</h1>
+          <p className="mt-2 text-muted">{t('nlOkDesc')}</p>
+          <p className="mt-4 text-sm text-muted">
+            {t('prRef')}: <span className="font-mono font-bold text-brand-ink" dir="ltr">{reference}</span>
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <ButtonLink href="/marketplace" size="lg">{t('nlViewMarket')}</ButtonLink>
+            <button type="button" onClick={reset} className="inline-flex h-12 items-center justify-center rounded-lg border border-border px-6 font-semibold text-brand-ink transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
+              {t('nlAnother')}
+            </button>
+          </div>
         </div>
-        <button onClick={submit} className="w-full bg-brand-lime font-semibold text-brand-ink hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] py-2 rounded">{t('submitListing')}</button>
+      </div>
+    );
+  }
+
+  const select = (id: string, key: keyof Form, labelKey: TranslationKey, options: [string, string][], placeholder?: string) => (
+    <div>
+      <label htmlFor={id} className={label}>{t(labelKey)}</label>
+      <select id={id} className={field} value={form[key]} onChange={set(key)} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `${id}-err` : undefined}>
+        {placeholder ? <option value="">{placeholder}</option> : null}
+        {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+      </select>
+      {errors[key] ? <p id={`${id}-err`} className={errorText}>{errors[key]}</p> : null}
+    </div>
+  );
+
+  const number = (id: string, key: 'price' | 'mileage', labelKey: TranslationKey, suffix: string) => (
+    <div>
+      <label htmlFor={id} className={label}>{t(labelKey)}</label>
+      <div className="relative">
+        <input id={id} inputMode="numeric" dir="ltr" autoComplete="off" className={`${field} pe-16 text-start`} value={form[key]} onChange={set(key, true)} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `${id}-err` : undefined} />
+        <span className="pointer-events-none absolute end-4 top-1/2 mt-[3px] -translate-y-1/2 text-sm font-bold text-muted">{suffix}</span>
+      </div>
+      {errors[key] ? <p id={`${id}-err`} className={errorText}>{errors[key]}</p> : null}
+    </div>
+  );
+
+  return (
+    <div className="container-xl py-10 md:py-14">
+      <div className="mx-auto max-w-3xl">
+        <h1 className="font-display text-3xl font-extrabold text-brand-ink md:text-4xl">{t('submitListing')}</h1>
+        <div className="mt-3 h-1 w-14 rounded-full bg-brand-lime-dark" aria-hidden="true" />
+        <p className="mt-4 max-w-2xl text-lg text-slate-600">{t('nlSub')}</p>
+
+        <form onSubmit={submit} noValidate className="mt-8 space-y-6">
+          <section aria-labelledby="nl-car" className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm md:p-6">
+            <h2 id="nl-car" className="text-lg font-extrabold text-brand-ink">{t('nlSecCar')}</h2>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {select('nl-modelId', 'modelId', 'model', models.map((m) => [m.id, m.name]), t('nlPickModel'))}
+              {select('nl-year', 'year', 'year', years.map((y) => [y, y]), '—')}
+              {select('nl-condition', 'condition', 'condition', CONDITIONS.map(([v, k]) => [v, t(k)]))}
+            </div>
+          </section>
+
+          <section aria-labelledby="nl-specs" className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm md:p-6">
+            <h2 id="nl-specs" className="text-lg font-extrabold text-brand-ink">{t('nlSecSpecs')}</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {select('nl-transmission', 'transmission', 'transmission', TRANSMISSIONS.map(([v, k]) => [v, t(k)]))}
+              {select('nl-fuelType', 'fuelType', 'fuelType', FUELS.map(([v, k]) => [v, t(k)]))}
+              {number('nl-mileage', 'mileage', 'mileage', t('km'))}
+              {number('nl-price', 'price', 'askingPrice', 'EGP')}
+            </div>
+            <div>
+              <label htmlFor="nl-description" className={label}>{t('description')}</label>
+              <textarea id="nl-description" rows={4} maxLength={2000} className={`${field} h-auto py-3`} value={form.description} onChange={set('description')} placeholder={t('nlDescPh')} />
+            </div>
+          </section>
+
+          <section aria-labelledby="nl-photos-title" className="rounded-2xl border border-border bg-card p-5 shadow-sm md:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="nl-photos-title" className="text-lg font-extrabold text-brand-ink">{t('nlSecPhotos')}</h2>
+              <span className="text-sm font-bold text-brand-ink" aria-live="polite">{t('nlPhotosCount').replace('{n}', String(photos.length))}</span>
+            </div>
+            <p className="mt-1 text-sm text-muted">{t('nlPhotosHint')}</p>
+
+            <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+              {Array.from({ length: PHOTOS }).map((_, i) => {
+                const photo = photos[i];
+                return (
+                  <li key={photo?.id ?? `empty-${i}`} className="relative aspect-square overflow-hidden rounded-xl border border-dashed border-border bg-slate-50">
+                    {photo ? (
+                      <>
+                        {/* A preview of a file on this device (blob address): next/image has nothing to optimise. */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={photo.preview} alt={t('nlPhotoN').replace('{n}', String(i + 1))} className="h-full w-full object-cover" />
+                        {i === 0 ? <span className="absolute start-2 top-2 rounded-full bg-brand-lime px-2 py-0.5 text-xs font-extrabold text-brand-ink shadow">{t('nlMain')}</span> : null}
+                        <button type="button" onClick={() => removePhoto(photo.id)} aria-label={t('nlRemovePhoto').replace('{n}', String(i + 1))} className="absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-brand-ink/80 text-brand-bone transition hover:bg-brand-ink focus-visible:outline-2 focus-visible:outline-brand-lime">
+                          <CloseIcon width={14} height={14} />
+                        </button>
+                      </>
+                    ) : (
+                      <span className="grid h-full w-full place-items-center text-xl font-bold text-slate-300" aria-hidden="true">{i + 1}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="mt-4">
+              <label htmlFor="nl-photos" className={`inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border px-5 text-sm font-bold text-brand-ink transition hover:bg-slate-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink ${photos.length >= PHOTOS ? 'pointer-events-none opacity-50' : ''}`}>
+                <span aria-hidden="true" className="text-lg leading-none">+</span>{t('nlAddPhotos')}
+                <input
+                  id="nl-photos"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  disabled={photos.length >= PHOTOS}
+                  className="sr-only"
+                  aria-invalid={Boolean(errors.photos)}
+                  aria-describedby={errors.photos ? 'nl-photos-err' : undefined}
+                  onChange={(e) => {
+                    void addPhotos(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+            {photoNote ? <p role="status" className="mt-2 text-sm font-semibold text-amber-800">{photoNote}</p> : null}
+            {errors.photos ? <p id="nl-photos-err" className={errorText}>{errors.photos}</p> : null}
+          </section>
+
+          {Object.keys(errors).length > 0 ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{t('nlFix')}</p> : null}
+          {problem ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{problem}</p> : null}
+
+          <button type="submit" disabled={sending} aria-busy={sending} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand-lime font-semibold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-70">
+            {sending ? (<><CarLoader size="xs" className="[&>svg]:w-9" />{t('nlSending')}</>) : t('submitListing')}
+          </button>
+          <p className="text-center text-sm text-muted">
+            <Link href="/marketplace" className="font-bold text-brand-ink underline underline-offset-4">{t('nlViewMarket')}</Link>
+          </p>
+        </form>
       </div>
     </div>
   );
