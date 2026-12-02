@@ -13,11 +13,12 @@ type Access = 'checking' | 'signed-out' | 'forbidden' | 'ok';
 /** Which roles each section is for. Mirrors the API's own checks; it only decides what to show. */
 export const NAV: { href: string; label: TranslationKey; roles: readonly string[] }[] = [
   { href: '/admin', label: 'apNavDashboard', roles: STAFF_ROLES },
-  { href: '/admin/products', label: 'apNavProducts', roles: ['SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER'] },
   { href: '/admin/orders', label: 'apNavOrders', roles: ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'] },
-  { href: '/admin/reports', label: 'apNavReports', roles: ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'] },
+  { href: '/admin/products', label: 'apNavProducts', roles: ['SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER'] },
   { href: '/admin/bookings', label: 'apNavBookings', roles: ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'] },
+  { href: '/admin/customers', label: 'apNavCustomers', roles: ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER', 'SERVICE_MANAGER'] },
   { href: '/admin/listings', label: 'apNavListings', roles: ['SUPER_ADMIN', 'ADMIN', 'MARKETPLACE_MODERATOR'] },
+  { href: '/admin/reports', label: 'apNavReports', roles: ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'] },
   { href: '/admin/wholesale', label: 'apNavWholesale', roles: ['SUPER_ADMIN', 'ADMIN', 'WHOLESALE_MANAGER'] },
   { href: '/admin/vehicles', label: 'apNavVehicles', roles: ['SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER'] },
   { href: '/admin/notifications', label: 'apNavNotifications', roles: STAFF_ROLES },

@@ -5,10 +5,10 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { UpdateBusinessHourDto } from './dto/business-hour.dto';
 import { confirmationTokenMatches } from '../orders/order-token';
 
-const SLOTS = [
-  '08:00', '09:00', '10:00', '11:00', '12:00',
-  '13:00', '14:00', '15:00', '16:00', '17:00',
-];
+import { ACTIVE_BOOKING_STATUSES, BOOKING_MOVES_FROM, RELEASES_SLOT } from './booking-state';
+import { ListBookingsQueryDto } from './dto/booking-admin.dto';
+import { Prisma, BookingStatus } from '@prisma/client';
+import { DEFAULT_CLOSE_TIME, DEFAULT_OPEN_TIME, SLOT_STARTS, nowInBookingZone, slotEnd, slotHasPassed, slotsWithin } from './booking-time';
 
 @Injectable()
 export class BookingsService {
@@ -41,20 +41,20 @@ export class BookingsService {
 
     return starts.map((s) => ({
       startTime: s,
-      endTime: this.endTime(s),
-      available: !blockedSet.has(s) && !bookedSet.has(s),
+      endTime: slotEnd(s),
+      available: !blockedSet.has(s) && !bookedSet.has(s) && !slotHasPassed(dateStr, s),
     }));
   }
 
-  /** A day with no saved hours is open 08:00 to 18:00, as before hours could be edited. */
+  /** A day with no saved hours is open 10:00 to 19:00 (the booking defaults). */
   private async hoursFor(dayOfWeek: number) {
     const bh = await this.prisma.businessHour.findUnique({ where: { dayOfWeek } });
-    return { isClosed: bh?.isClosed ?? false, openTime: bh?.openTime ?? '08:00', closeTime: bh?.closeTime ?? '18:00' };
+    return { isClosed: bh?.isClosed ?? false, openTime: bh?.openTime ?? DEFAULT_OPEN_TIME, closeTime: bh?.closeTime ?? DEFAULT_CLOSE_TIME };
   }
 
-  /** The hourly slots that fall fully inside the opening hours (none on a closed day). "HH:MM" strings compare correctly as text. */
+  /** The slots that fall fully inside the opening hours (none on a closed day). */
   private openSlotStarts(h: { isClosed: boolean; openTime: string; closeTime: string }) {
-    return h.isClosed ? [] : SLOTS.filter((s) => s >= h.openTime && this.endTime(s) <= h.closeTime);
+    return h.isClosed ? [] : slotsWithin(h.openTime, h.closeTime);
   }
 
   /** The week as the workshop has set it, one entry per day (0 = Sunday). */
@@ -62,7 +62,7 @@ export class BookingsService {
     const rows = await this.prisma.businessHour.findMany();
     return Array.from({ length: 7 }, (_, dayOfWeek) => {
       const row = rows.find((r) => r.dayOfWeek === dayOfWeek);
-      return { dayOfWeek, isClosed: row?.isClosed ?? false, openTime: row?.openTime ?? '08:00', closeTime: row?.closeTime ?? '18:00' };
+      return { dayOfWeek, isClosed: row?.isClosed ?? false, openTime: row?.openTime ?? DEFAULT_OPEN_TIME, closeTime: row?.closeTime ?? DEFAULT_CLOSE_TIME };
     });
   }
 
@@ -75,11 +75,6 @@ export class BookingsService {
       create: { dayOfWeek, isClosed: dto.isClosed, openTime: dto.openTime, closeTime: dto.closeTime },
     });
     return (await this.listBusinessHours())[dayOfWeek];
-  }
-
-  private endTime(start: string) {
-    const [h] = start.split(':').map(Number);
-    return `${String(h + 1).padStart(2, '0')}:00`;
   }
 
   /**
@@ -96,11 +91,12 @@ export class BookingsService {
 
   async createBooking(userId: string | undefined, dto: any, orderToken?: string) {
     const date = new Date(dto.date);
-    if (!SLOTS.includes(dto.startTime)) throw new BadRequestException('Invalid slot');
+    if (!SLOT_STARTS.includes(dto.startTime)) throw new BadRequestException('Invalid slot');
     if (!this.openSlotStarts(await this.hoursFor(date.getUTCDay())).includes(dto.startTime)) {
       throw new BadRequestException('The workshop is closed at that time');
     }
-    const endTime = this.endTime(dto.startTime);
+    if (slotHasPassed(String(dto.date).slice(0, 10), dto.startTime)) throw new BadRequestException('That time has already passed');
+    const endTime = slotEnd(dto.startTime);
     const orderId = await this.linkableOrderId(dto.orderId, userId, orderToken);
 
     try {
@@ -175,44 +171,110 @@ export class BookingsService {
     }
   }
 
-  async listBookings(query: any) {
-    const { status, date, page = 1, limit = 50 } = query;
-    const where: any = {};
-    if (status) where.status = status;
-    if (date) where.date = new Date(date);
-    const { skip, take, page: pageNo, limit: pageSize } = pageParams(page, limit, 50);
-    const [items, total] = await Promise.all([
+  /** What the staff screens need on a booking: the service names and vehicle model, and (once done) when and by whom it was completed. */
+  private static readonly LIST_INCLUDE = {
+    services: { include: { serviceType: { include: { translations: true } } } },
+    model: true,
+    slot: true,
+    statusHistory: { where: { status: 'COMPLETED' as BookingStatus }, orderBy: { createdAt: 'desc' as const }, take: 1 },
+  } satisfies Prisma.ServiceBookingInclude;
+
+  /** Adds completedAt / completedBy (the staff member's name) taken from the status history, and drops the raw history. */
+  private async withCompletion<T extends { statusHistory: { createdAt: Date; changedBy: string | null }[] }>(rows: T[]) {
+    const ids = [...new Set(rows.flatMap((r) => r.statusHistory.map((h) => h.changedBy).filter((x): x is string => Boolean(x))))];
+    const users = ids.length ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, firstName: true, lastName: true } }) : [];
+    const nameOf = new Map(users.map((u) => [u.id, [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email.split('@')[0]]));
+    return rows.map(({ statusHistory, ...r }) => {
+      const done = statusHistory[0];
+      return { ...r, completedAt: done?.createdAt ?? null, completedBy: done?.changedBy ? nameOf.get(done.changedBy) ?? null : null };
+    });
+  }
+
+  /** The filter for a list scope. "Today" is the workshop's today (Cairo), not the server's. */
+  private listWhere(q: ListBookingsQueryDto): Prisma.ServiceBookingWhereInput {
+    const today = new Date(nowInBookingZone().date);
+    const where: Prisma.ServiceBookingWhereInput = {};
+    if (q.scope === 'today') Object.assign(where, { date: today, status: { in: [...ACTIVE_BOOKING_STATUSES] } });
+    else if (q.scope === 'upcoming') Object.assign(where, { date: { gt: today }, status: { in: [...ACTIVE_BOOKING_STATUSES] } });
+    else if (q.scope === 'completed') where.status = 'COMPLETED';
+    if (q.status) where.status = q.status;
+    if (q.date) where.date = new Date(q.date);
+    const text = q.search?.trim();
+    if (text) {
+      const digits = text.replace(/\D/g, '');
+      where.OR = [
+        { fullName: { contains: text, mode: 'insensitive' } },
+        { bookingRef: { contains: text, mode: 'insensitive' } },
+        { licenseNumber: { contains: text, mode: 'insensitive' } },
+        ...(digits.length >= 3 ? [{ phone: { contains: digits } }] : []),
+      ];
+    }
+    return where;
+  }
+
+  async listBookings(query: ListBookingsQueryDto) {
+    const { skip, take, page: pageNo, limit: pageSize } = pageParams(query.page ?? 1, query.limit ?? 50, 50);
+    const where = this.listWhere(query);
+    const upcomingFirst = query.scope === 'today' || query.scope === 'upcoming';
+    const [rows, total] = await Promise.all([
       this.prisma.serviceBooking.findMany({
         where,
-        include: { services: { include: { serviceType: { include: { translations: true } } } }, model: true, slot: true },
-        orderBy: [{ date: 'desc' }, { startTime: 'asc' }],
+        include: BookingsService.LIST_INCLUDE,
+        orderBy: upcomingFirst ? [{ date: 'asc' }, { startTime: 'asc' }] : [{ date: 'desc' }, { startTime: 'asc' }],
         skip,
         take,
       }),
       this.prisma.serviceBooking.count({ where }),
     ]);
-    return { items, total, page: pageNo, limit: pageSize };
+    return { items: await this.withCompletion(rows), total, page: pageNo, limit: pageSize };
+  }
+
+  /** The day's counts by status (default: today in Cairo), for the small summary at the top of the bookings page. */
+  async summary(dateStr?: string) {
+    const date = dateStr ?? nowInBookingZone().date;
+    const rows = await this.prisma.serviceBooking.groupBy({ by: ['status'], where: { date: new Date(date) }, _count: { _all: true } });
+    const n = (s: BookingStatus) => rows.find((r) => r.status === s)?._count._all ?? 0;
+    const cancelled = n('CANCELLED') + n('REJECTED');
+    const total = rows.reduce((sum, r) => sum + r._count._all, 0);
+    return { date, total, awaiting: n('PENDING_CONFIRMATION'), confirmed: n('CONFIRMED') + n('RESCHEDULED'), completed: n('COMPLETED'), cancelled };
   }
 
   async getBooking(id: string) {
     const b = await this.prisma.serviceBooking.findUnique({
       where: { id },
-      include: { services: { include: { serviceType: { include: { translations: true } } } }, model: true, slot: true, statusHistory: true, order: true },
+      include: { ...BookingsService.LIST_INCLUDE, statusHistory: { orderBy: { createdAt: 'asc' } }, order: { select: { id: true, orderNumber: true } } },
     });
     if (!b) throw new NotFoundException('Booking not found');
-    return b;
+    const [withDone] = await this.withCompletion([
+      { ...b, statusHistory: b.statusHistory.filter((h) => h.status === 'COMPLETED').slice(-1) },
+    ]);
+    return { ...withDone, statusHistory: b.statusHistory };
   }
 
-  async updateStatus(id: string, status: string, note?: string, userId?: string) {
-    const booking = await this.getBooking(id);
-    const updated = await this.prisma.serviceBooking.update({ where: { id }, data: { status: status as any } });
-    await this.prisma.bookingStatusHistory.create({ data: { bookingId: id, status: status as any, note, changedBy: userId } });
-    // if cancelled/rejected, release slot (delete booking? keep). Slot unique booking removed? booking still references slot. 
-    // To allow reuse, set slotId null on cancel/reject.
-    if (status === 'CANCELLED' || status === 'REJECTED') {
-      await this.prisma.serviceBooking.update({ where: { id }, data: { slotId: null } });
-    }
-    return updated;
+  /**
+   * Moves a booking to a new status in one transaction. The change only happens when the booking is currently in a
+   * status that may move there (see booking-state.ts), so a cancelled booking can never be completed and two clicks on
+   * "done" cannot both succeed: the second one gets 409. The history row records who did it and when.
+   */
+  async updateStatus(id: string, status: BookingStatus, note?: string, userId?: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const moved = await tx.serviceBooking.updateMany({
+        where: { id, status: { in: [...BOOKING_MOVES_FROM[status]] } },
+        data: { status, ...(RELEASES_SLOT(status) ? { slotId: null } : {}) },
+      });
+      if (moved.count === 0) {
+        const current = await tx.serviceBooking.findUnique({ where: { id }, select: { status: true } });
+        if (!current) throw new NotFoundException('Booking not found');
+        throw new ConflictException(`A ${current.status} booking cannot be changed to ${status}`);
+      }
+      await tx.bookingStatusHistory.create({ data: { bookingId: id, status, note, changedBy: userId } });
+    });
+    return this.getBooking(id);
+  }
+
+  /** The one-click "service done" action. */
+  complete(id: string, userId?: string, note?: string) {
+    return this.updateStatus(id, 'COMPLETED', note, userId);
   }
 
   async blockSlot(dateStr: string, startTime: string, reason?: string, userId?: string) {

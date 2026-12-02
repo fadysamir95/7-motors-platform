@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiGet } from '@/lib/api';
-import { addToCart as addToCartApi } from '@/lib/cart';
+import { addToCartWithPreview } from '@/lib/cart';
 import { showToast } from '@/lib/toast';
-import PhotoImage from '@/components/PhotoImage';
+import HoverGallery from '@/components/HoverGallery';
+import CountryOrigin from '@/components/CountryOrigin';
 import PriceTag from '@/components/PriceTag';
 import EnglishName from '@/components/EnglishName';
 import { partName } from '@/lib/part-name';
@@ -13,13 +14,28 @@ import { useLocale } from '@/components/LocaleProvider';
 import { Badge, Skeleton } from '@/components/ui/Feedback';
 import { Button } from '@/components/ui/Button';
 import VehicleImage from '@/components/VehicleImage';
+import VehicleGallery from '@/components/VehicleGallery';
+import YearRange from '@/components/YearRange';
 import PartsRequestDialog from '@/components/PartsRequestDialog';
 import PartDetailsDialog, { type PartProduct } from '@/components/PartDetailsDialog';
 import { CartIcon, CheckIcon, CloseIcon, PartsIcon, SearchIcon } from '@/components/ui/Icons';
 import CarLoader from '@/components/ui/CarLoader';
 
 type Product = PartProduct;
-type VehicleModel = { id: string; slug: string; name: string; imageUrl?: string | null };
+type VehicleModel = {
+  id: string;
+  slug: string;
+  name: string;
+  imageUrl?: string | null;
+  /** Production years of this version (yearTo empty = still produced). */
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  /** The version's photos, primary first: front, rear, side, interior, dashboard. */
+  images?: { url: string }[];
+  parent?: { id: string; name: string; slug: string } | null;
+  /** Active subcategories (Megane > Megane 3). When there are any, the shopper picks one before seeing parts. */
+  children?: { id: string; slug: string; name: string; imageUrl?: string | null; yearFrom?: number | null; yearTo?: number | null }[];
+};
 type Result = { filterKey: string; page: number; items: Product[]; total: number; failed: boolean };
 
 const PAGE_SIZE = 24;
@@ -33,6 +49,7 @@ export default function VehiclePartsPage() {
   const { t } = useLocale();
 
   const [model, setModel] = useState<VehicleModel | null>(null);
+  const [modelSettled, setModelSettled] = useState(false); // parts are only asked for once we know the model has no subcategories
   const [year, setYear] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -50,8 +67,17 @@ export default function VehiclePartsPage() {
 
   useEffect(() => {
     if (!id) return;
-    apiGet(`/vehicles/${id}`).then(setModel).catch(() => setModel(null));
+    let alive = true;
+    apiGet(`/vehicles/${id}`)
+      .then((m) => alive && setModel(m))
+      .catch(() => alive && setModel(null))
+      .finally(() => alive && setModelSettled(true));
+    return () => {
+      alive = false;
+    };
   }, [id]);
+
+  const hasChildren = (model?.children?.length ?? 0) > 0;
 
   // The search box updates instantly; the request only fires once typing pauses.
   useEffect(() => {
@@ -65,7 +91,7 @@ export default function VehiclePartsPage() {
   const filterKey = `${id}|${year}|${search}|${attempt}`;
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || !modelSettled || hasChildren) return;
     let cancelled = false;
     const qs = new URLSearchParams({ modelId: id, limit: String(PAGE_SIZE), page: String(page) });
     if (year) qs.set('year', year);
@@ -88,9 +114,9 @@ export default function VehiclePartsPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, year, search, page, attempt, filterKey]);
+  }, [id, year, search, page, attempt, filterKey, modelSettled, hasChildren]);
 
-  const loadingFirst = result?.filterKey !== filterKey;
+  const loadingFirst = result?.filterKey !== filterKey && !hasChildren;
   const loadingMore = !loadingFirst && result !== null && result.page !== page;
   const items = loadingFirst ? [] : result?.items ?? [];
   const total = loadingFirst ? 0 : result?.total ?? 0;
@@ -105,9 +131,8 @@ export default function VehiclePartsPage() {
     if (cartState[p.id] === 'adding') return;
     setCartState((s) => ({ ...s, [p.id]: 'adding' }));
     try {
-      await addToCartApi(p.id, quantity);
+      await addToCartWithPreview(p, quantity);
       setCartState((s) => ({ ...s, [p.id]: 'added' }));
-      showToast({ message: t('cartAddedToast').replace('{name}', productName(p)), href: '/cart', actionLabel: t('partsViewCart') });
       setTimeout(() => clearCartState(p.id), 2200);
     } catch {
       clearCartState(p.id);
@@ -139,16 +164,17 @@ export default function VehiclePartsPage() {
               <div className="min-w-0">
                 <p className="text-sm font-bold text-brand-lime">{t('partsEyebrow')}</p>
                 <h1 id="parts-title" className="font-display truncate text-2xl font-extrabold md:text-3xl">{vehicleName || '…'}</h1>
+                <YearRange from={model?.yearFrom} to={model?.yearTo} className="text-sm font-bold text-brand-bone/80" />
                 <Link
-                  href="/vehicles"
+                  href={model?.parent ? `/vehicles/${model.parent.id}` : '/vehicles'}
                   className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-bone/80 underline underline-offset-4 transition hover:text-brand-lime focus-visible:outline-2 focus-visible:outline-brand-lime"
                 >
-                  {t('partsChange')}
+                  {model?.parent ? t('vehChangeVersion') : t('partsChange')}
                 </Link>
               </div>
             </div>
 
-            <div className="flex w-full flex-col gap-3 sm:flex-row md:w-auto">
+            {hasChildren ? null : <div className="flex w-full flex-col gap-3 sm:flex-row md:w-auto">
               <div role="search" className="relative sm:w-72">
                 <label htmlFor="parts-search" className="sr-only">{t('partsSearchLabel')}</label>
                 <SearchIcon width={20} height={20} className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-brand-ink/60" />
@@ -188,12 +214,43 @@ export default function VehiclePartsPage() {
                   {years.map((y) => <option key={y} value={y}>{y}</option>)}
                 </select>
               </div>
-            </div>
+            </div>}
           </div>
         </div>
       </section>
 
       <div className="container-xl py-8 md:py-10">
+        {hasChildren && model ? (
+          <section aria-labelledby="version-title">
+            <h2 id="version-title" className="text-xl font-extrabold text-brand-ink md:text-2xl">{t('vehPickVersion')}</h2>
+            <p className="mt-1 text-muted">{t('vehPickVersionDesc')}</p>
+            <ul className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
+              {model.children!.map((c) => (
+                <li key={c.id}>
+                  <Link
+                    href={`/vehicles/${c.id}`}
+                    aria-label={`${t('vehSelect')}: ${c.name}`}
+                    className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+                  >
+                    <VehicleImage slug={c.slug} imageUrl={c.imageUrl} name={c.name} sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" tone="dark" className="h-full w-full" imgClassName="transition duration-700 ease-out group-hover:scale-[1.07]" />
+                    <div aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-brand-ink/90 via-brand-ink/20 to-transparent" />
+                    <span className="absolute inset-x-0 bottom-0 p-3.5 md:p-5">
+                      <span className="block text-lg font-extrabold leading-tight text-brand-bone md:text-xl">{c.name}</span>
+                      <YearRange from={c.yearFrom} to={c.yearTo} className="mt-1 text-sm font-bold text-brand-lime" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {!hasChildren && model && (model.images?.length ?? 0) > 0 ? (
+          <div className="mb-8">
+            <VehicleGallery images={model.images!} name={model.name} />
+          </div>
+        ) : null}
+
         {!loadingFirst && !result?.failed && items.length > 0 ? (
           <p className="mb-4 text-sm text-muted" aria-live="polite">{countLabel}</p>
         ) : null}
@@ -210,7 +267,7 @@ export default function VehiclePartsPage() {
           </Notice>
         ) : null}
 
-        {!loadingFirst && !result?.failed && items.length === 0 ? (
+        {!hasChildren && !loadingFirst && !result?.failed && items.length === 0 ? (
           <Notice icon={<PartsIcon width={26} height={26} />} title={t('partsEmptyTitle')} desc={t('partsEmptyDesc')}>
             <div className="flex flex-wrap justify-center gap-3">
               {filtered ? <Button variant="secondary" onClick={resetFilters}>{t('partsReset')}</Button> : null}
@@ -223,9 +280,10 @@ export default function VehiclePartsPage() {
           <>
             <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
               {items.map((p) => {
-                const stock = p.inventory?.stock ?? 0;
+                const stock = Math.max(0, (p.inventory?.stock ?? 0) - (p.inventory?.reserved ?? 0));
                 const inStock = stock > 0;
-                const photo = p.images?.[0]?.url;
+                const photos = (p.images ?? []).map((i) => i.url).filter(Boolean);
+                const photo = photos[0];
                 const state = cartState[p.id];
                 return (
                   <li key={p.id} className="flex">
@@ -235,7 +293,7 @@ export default function VehiclePartsPage() {
                     >
                       <div className="relative aspect-square bg-slate-100">
                         {photo ? (
-                          <PhotoImage url={photo} alt={productName(p)} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" className="object-cover transition duration-500 group-hover:scale-[1.04]" />
+                          <HoverGallery urls={photos} alt={productName(p)} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" className="object-cover transition duration-500 group-hover:scale-[1.04]" />
                         ) : (
                           <div className="grid h-full w-full place-items-center text-slate-400" role="img" aria-label={t('partsNoImage')}>
                             <PartsIcon width={44} height={44} strokeWidth={1.3} />
@@ -258,17 +316,12 @@ export default function VehiclePartsPage() {
                           </button>
                         </h2>
                         <EnglishName translations={p.translations} compact />
+                        <CountryOrigin value={p.countryOfOrigin} className="mt-2" />
                         <dl className="mt-2 space-y-0.5 text-sm text-muted">
                           {p.partCode ? (
                             <div className="flex gap-1.5">
                               <dt>{t('partsCode')}:</dt>
                               <dd className="font-semibold text-slate-700" dir="ltr">{p.partCode}</dd>
-                            </div>
-                          ) : null}
-                          {p.countryOfOrigin ? (
-                            <div className="flex gap-1.5">
-                              <dt>{t('countryOfOrigin')}:</dt>
-                              <dd>{p.countryOfOrigin}</dd>
                             </div>
                           ) : null}
                         </dl>
@@ -315,7 +368,7 @@ export default function VehiclePartsPage() {
           </>
         ) : null}
 
-        {!loadingFirst && !result?.failed ? (
+        {!hasChildren && !loadingFirst && !result?.failed ? (
           <aside aria-labelledby="parts-missing" className="mt-12 flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 md:flex-row md:items-center md:justify-between md:p-8">
             <div>
               <h2 id="parts-missing" className="text-lg font-extrabold text-brand-ink md:text-xl">{t('partsMissingTitle')}</h2>

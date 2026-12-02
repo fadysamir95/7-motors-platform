@@ -175,17 +175,40 @@ model VehicleModel {
   id          String   @id @default(uuid())
   slug        String   @unique
   name        String
+  /** The primary photo: always the same address as the gallery's first image (position 0), kept for older callers. */
   imageUrl    String?
+  /** Production years of this version. yearTo empty = still produced. The database also checks yearFrom <= yearTo. */
+  yearFrom    Int?
+  yearTo      Int?
   isActive    Boolean  @default(true)
   sortOrder   Int      @default(0)
+  /** A model can sit under one top-level model (Megane > Megane 3). Only one level is allowed; the service enforces it. */
+  parentId    String?
+  parent      VehicleModel?  @relation("VehicleModelTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children    VehicleModel[] @relation("VehicleModelTree")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@index([parentId])
+
+  images      VehicleModelImage[]
   generations VehicleGeneration[]
   variants    VehicleVariant[]
   products    ProductVehicleCompatibility[]
   carListings CarListing[]
   serviceBookings ServiceBooking[]
+}
+
+/** Gallery of a vehicle version. Positions 0-4 are the five required views in a fixed order; 5+ is reserved for supplementary photos. */
+model VehicleModelImage {
+  id        String       @id @default(uuid())
+  modelId   String
+  model     VehicleModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  position  Int
+  url       String
+  createdAt DateTime     @default(now())
+
+  @@unique([modelId, position])
 }
 
 model VehicleGeneration {
@@ -380,6 +403,8 @@ model Order {
   subtotal          Decimal           @db.Decimal(12, 2)
   tax               Decimal           @db.Decimal(12, 2) @default(0)
   shippingFee       Decimal           @db.Decimal(12, 2) @default(0)
+  // True while the fee has not been worked out yet (a delivery order): the total is then the goods only.
+  shippingPending   Boolean           @default(false)
   total             Decimal           @db.Decimal(12, 2)
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
@@ -577,6 +602,9 @@ model CarListing {
   description   String?
   status        CarListingStatus @default(PENDING_REVIEW)
   rejectionReason String?
+  /** Optional inspection report uploaded by the seller (stored under UPLOAD_DIR/reports). */
+  inspectionReportUrl  String?
+  inspectionReportName String?
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   publishedAt   DateTime?
@@ -613,6 +641,8 @@ model WholesaleRequest {
   whatsapp      String?
   email         String?
   city          String?
+  /** Full business or delivery address; required on the public form, empty on older requests. */
+  address       String?
   businessType  String?
   status        WholesaleStatus @default(NEW)
   notes         String?

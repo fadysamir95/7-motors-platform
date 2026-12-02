@@ -1,6 +1,7 @@
-import { Controller, Get, NotFoundException, Param, Res } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { IMAGE_FILE_RE, IMAGE_MIME, UploadKind, uploadDirFor } from './vehicle-images';
+import { REPORT_FILE_RE, REPORT_MIME } from '../marketplace/inspection-report';
 
 /** Serves the uploaded photos (vehicle models and spare parts by staff, car listings by sellers). Public on purpose: they are shown on the storefront. */
 @Controller('uploads')
@@ -18,6 +19,25 @@ export class UploadsController {
   @Get('listings/:file')
   listing(@Param('file') file: string, @Res() res: Response) {
     return this.send('listings', file, res);
+  }
+
+  /** Seller-uploaded inspection reports. `?download=1` asks the browser to save the file instead of showing it. */
+  @Get('reports/:file')
+  report(@Param('file') file: string, @Query('download') download: string | undefined, @Res() res: Response) {
+    const match = REPORT_FILE_RE.exec(file);
+    if (!match) throw new NotFoundException();
+    res.set({
+      'Content-Type': REPORT_MIME[match[1]],
+      'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="inspection-report.${match[1]}"`,
+      'X-Content-Type-Options': 'nosniff',
+      // No `sandbox` here: it would stop the browser's PDF viewer. Nothing else may load from the file.
+      'Content-Security-Policy': "default-src 'none'",
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+    res.sendFile(file, { root: uploadDirFor('reports'), dotfiles: 'deny' }, (err) => {
+      if (err && !res.headersSent) res.status(404).json({ statusCode: 404, message: 'Not Found' });
+    });
   }
 
   private send(kind: UploadKind, file: string, res: Response) {

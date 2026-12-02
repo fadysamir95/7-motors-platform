@@ -2,8 +2,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useLocale } from '@/components/LocaleProvider';
-import { MailIcon, PhoneIcon, PinIcon } from '@/components/ui/Icons';
-import { siteConfig } from '@/lib/site-config';
+import { FacebookIcon, InstagramIcon, MailIcon, PhoneIcon, PinIcon, TiktokIcon } from '@/components/ui/Icons';
+import { siteConfig, socialLinks } from '@/lib/site-config';
 import type { TranslationKey } from '@/lib/i18n';
 
 const LINKS: { href: string; label: TranslationKey }[] = [
@@ -13,6 +13,12 @@ const LINKS: { href: string; label: TranslationKey }[] = [
   { href: '/marketplace', label: 'navMarketplace' },
   { href: '/wholesale', label: 'wholesale' },
   { href: '/track', label: 'trkLink' },
+];
+
+const SOCIAL: { key: keyof typeof socialLinks; label: TranslationKey; icon: typeof FacebookIcon }[] = [
+  { key: 'facebook', label: 'socialFacebook', icon: FacebookIcon },
+  { key: 'instagram', label: 'socialInstagram', icon: InstagramIcon },
+  { key: 'tiktok', label: 'socialTiktok', icon: TiktokIcon },
 ];
 
 export default function Footer() {
@@ -30,6 +36,25 @@ export default function Footer() {
         <div>
           <Image src="/brand/logo-dark-bg.png" alt="SEVEN MOTORS" width={3122} height={676} sizes="190px" className="h-10 w-auto" />
           <p className="mt-3 max-w-sm text-sm leading-relaxed">{t('footerAbout')}</p>
+          <div className="mt-5">
+            <p className="mb-2 text-sm font-bold text-brand-bone">{t('footerFollow')}</p>
+            <ul className="flex gap-3">
+              {SOCIAL.map((x) => (
+                <li key={x.key}>
+                  <a
+                    href={socialLinks[x.key]}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={t(x.label)}
+                    title={t(x.label)}
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 transition hover:border-brand-lime hover:text-brand-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
+                  >
+                    <x.icon />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
         <nav aria-label={t('footerLinks')}>
@@ -61,8 +86,18 @@ export default function Footer() {
           </div>
         ) : null}
       </div>
-      <div className="border-t border-white/10 py-5 text-center text-xs text-slate-400">
-        © 7 MOTORS. {t('footerRights')}.
+      <div className="border-t border-white/10 py-5 text-xs text-slate-400">
+        <div className="container-xl flex flex-col items-center justify-between gap-3 sm:flex-row">
+          <p>© 7 MOTORS. {t('footerRights')}.</p>
+          <ul className="flex items-center gap-4">
+            <li><Link href="/terms" className="transition hover:text-brand-lime">{t('footerTerms')}</Link></li>
+            <li><Link href="/privacy" className="transition hover:text-brand-lime">{t('footerPrivacy')}</Link></li>
+          </ul>
+          <p>
+            {t('footerDesignedBy')}{' '}
+            <a href="https://fady-samir.me/" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-300 underline-offset-4 transition hover:text-brand-lime hover:underline">Fady Samir</a>
+          </p>
+        </div>
       </div>
     </footer>
   );

@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiGet } from '@/lib/api';
-import { addToCart } from '@/lib/cart';
+import { addToCartWithPreview } from '@/lib/cart';
 import { partName } from '@/lib/part-name';
 import { showToast } from '@/lib/toast';
 import PhotoImage from '@/components/PhotoImage';
@@ -41,9 +41,8 @@ export default function RelatedParts({ ids }: { ids: string[] }) {
     if (state[p.id] === 'adding') return;
     setState((s) => ({ ...s, [p.id]: 'adding' }));
     try {
-      await addToCart(p.id, 1);
+      await addToCartWithPreview(p, 1);
       setState((s) => ({ ...s, [p.id]: 'added' }));
-      showToast({ message: t('cartAddedToast').replace('{name}', partName(p.translations, p.sku)), href: '/cart', actionLabel: t('partsViewCart') });
     } catch {
       setState((s) => Object.fromEntries(Object.entries(s).filter(([id]) => id !== p.id)));
       showToast({ message: t('partsAddFailed'), tone: 'error' });

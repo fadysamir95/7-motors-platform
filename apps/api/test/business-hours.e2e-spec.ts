@@ -70,13 +70,13 @@ describe('Business hours (e2e)', () => {
     await app.close();
   });
 
-  it('lists the whole week publicly, defaulting to open 08:00-18:00 for a day with no saved hours', async () => {
+  it('lists the whole week publicly, defaulting to open 10:00-19:00 for a day with no saved hours', async () => {
     await prisma.businessHour.deleteMany({});
     const res = await http().get('/bookings/business-hours');
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(7);
     expect(res.body.map((d: { dayOfWeek: number }) => d.dayOfWeek)).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(res.body[MONDAY_NUM]).toEqual({ dayOfWeek: MONDAY_NUM, ...week(false) });
+    expect(res.body[MONDAY_NUM]).toEqual({ dayOfWeek: MONDAY_NUM, ...week(false, '10:00', '19:00') });
   });
 
   it('closing a weekday empties its slots and stops bookings on it, reopening restores both', async () => {

@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { apiPost } from '@/lib/api';
+import { api } from '@/lib/api';
+import { classifyCheckoutError, type CheckoutFailure, type Problem } from '@/lib/checkout-errors';
+import { normalizeEgyptMobile } from '@/lib/phone';
 import { fetchCart, notifyCartChanged, type CartItem } from '@/lib/cart';
 import { newId } from '@/lib/uuid';
 import { formatPrice } from '@/lib/format';
@@ -26,7 +28,7 @@ type Form = {
 type CartState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; items: CartItem[] };
 
 const CONTACT_KEY = 'checkoutContact';
-const PHONE_RE = /^[0-9+\-\s()]{7,20}$/;
+const ORDER_TIMEOUT_MS = 20_000;
 
 const input =
   'mt-1.5 w-full rounded-xl border bg-card px-4 text-base text-brand-ink placeholder:text-brand-ink/40 focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40';
@@ -56,6 +58,8 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [remembered, setRemembered] = useState(false);
+  const [failure, setFailure] = useState<CheckoutFailure | null>(null);
+  const [priceWas, setPriceWas] = useState<number | null>(null);
   // One key per page visit: a double click or a retry can never create two orders.
   const idempotencyKey = useRef<string>('');
   const placed = useRef(false);
@@ -96,6 +100,16 @@ export default function CheckoutPage() {
   const total = items.reduce((s, i) => s + unitPrice(i.product) * i.quantity, 0);
   const units = items.reduce((s, i) => s + i.quantity, 0);
   const itemName = (i: CartItem) => partName(i.product.translations, i.product.sku);
+  // Parts the cart still holds but that cannot be bought as chosen. The server checks again when the order is placed.
+  const gone = items.filter((i) => i.product.isActive === false || i.product.isPublished === false || !i.product.inventory);
+  const short = items.filter((i) => !gone.includes(i) && i.product.inventory && i.product.inventory.stock - (i.product.inventory.reserved ?? 0) < i.quantity);
+  const blocked = gone.length + short.length > 0;
+  const delivery = form.fulfillmentMethod === 'DELIVERY';
+  const nameOf = (p: Problem) => {
+    const item = items.find((i) => i.product.id === p.productId);
+    return item ? itemName(item) : p.sku;
+  };
+  const lineStock = (i: CartItem) => Math.max(0, (i.product.inventory?.stock ?? 0) - (i.product.inventory?.reserved ?? 0));
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -104,8 +118,9 @@ export default function CheckoutPage() {
 
   const validate = () => {
     const next: typeof errors = {};
-    if (form.guestName.trim().length < 2) next.guestName = t('prRequired');
-    if (!PHONE_RE.test(form.guestPhone.trim())) next.guestPhone = t('prPhoneInvalid');
+    if (form.guestName.trim().length < 2) next.guestName = t('coErrName');
+    if (!form.guestPhone.trim()) next.guestPhone = t('prRequired');
+    else if (!normalizeEgyptMobile(form.guestPhone)) next.guestPhone = t('prPhoneInvalid');
     if (form.fulfillmentMethod === 'DELIVERY' && form.deliveryAddress.trim().length < 5) next.deliveryAddress = t('coErrAddress');
     setErrors(next);
     const first = Object.keys(next)[0];
@@ -115,18 +130,27 @@ export default function CheckoutPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || !validate()) return;
+    if (submitting || blocked || !validate()) return;
     setSubmitting(true);
     setServerError(null);
+    setFailure(null);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ORDER_TIMEOUT_MS);
     try {
-      const order = await apiPost('/orders/checkout', {
-        paymentMethod: form.paymentMethod,
-        fulfillmentMethod: form.fulfillmentMethod,
-        guestName: form.guestName.trim(),
-        guestPhone: form.guestPhone.trim(),
-        ...(form.fulfillmentMethod === 'DELIVERY' ? { deliveryAddress: form.deliveryAddress.trim() } : {}),
-        ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
-        idempotencyKey: idempotencyKey.current,
+      const order = await api('/orders/checkout', {
+        method: 'POST',
+        signal: controller.signal,
+        body: JSON.stringify({
+          paymentMethod: form.paymentMethod,
+          fulfillmentMethod: form.fulfillmentMethod,
+          guestName: form.guestName.trim(),
+          guestPhone: form.guestPhone.trim(),
+          ...(delivery ? { deliveryAddress: form.deliveryAddress.trim() } : {}),
+          ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
+          idempotencyKey: idempotencyKey.current,
+          // The total the customer is looking at. The server never charges it: it refuses if the real total differs.
+          expectedSubtotal: (Math.round(total * 100) / 100).toFixed(2),
+        }),
       });
       try {
         localStorage.setItem(CONTACT_KEY, JSON.stringify({ guestName: form.guestName.trim(), guestPhone: form.guestPhone.trim() }));
@@ -137,6 +161,8 @@ export default function CheckoutPage() {
             id: order.id,
             orderNumber: order.orderNumber,
             total: order.total,
+            shippingFee: order.shippingFee,
+            shippingPending: order.shippingPending,
             paymentMethod: order.paymentMethod,
             paymentStatus: order.paymentStatus,
             fulfillmentMethod: order.fulfillmentMethod,
@@ -151,10 +177,33 @@ export default function CheckoutPage() {
       // The token lets a guest reopen the confirmation. It travels in the #fragment, which browsers never send to servers.
       router.push(`/orders/success/${order.id}${order.confirmationToken ? `#t=${order.confirmationToken}` : ''}`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : '';
-      setServerError(/insufficient stock/i.test(message) ? t('coErrStock') : t('coErrGeneric'));
+      const result = classifyCheckoutError(err instanceof DOMException && err.name === 'AbortError' ? new TypeError('timeout') : err);
+      setFailure(result);
+      if (result.kind === 'fields') {
+        setErrors((prev) => ({
+          ...prev,
+          ...(result.fields.guestName ? { guestName: t('coErrName') } : {}),
+          ...(result.fields.guestPhone ? { guestPhone: t('prPhoneInvalid') } : {}),
+          ...(result.fields.deliveryAddress ? { deliveryAddress: t('coErrAddress') } : {}),
+        }));
+      }
+      if (result.kind === 'price') setPriceWas(total);
+      // Whatever changed on the server, show the customer the cart as it is now (their entries stay as typed).
+      if (result.kind === 'price' || result.kind === 'stock' || result.kind === 'unavailable') {
+        fetchCart().then((c) => setCart({ status: 'ready', items: c?.items ?? [] })).catch(() => undefined);
+      }
       setSubmitting(false);
+    } finally {
+      clearTimeout(timer);
     }
+  };
+
+  const failureText: Record<'rate' | 'network' | 'server' | 'empty' | 'fields', string> = {
+    rate: t('coRate'),
+    network: t('coNetwork'),
+    server: t('coServer'),
+    empty: t('coEmptyCart'),
+    fields: t('coFieldsFix'),
   };
 
   return (
@@ -216,14 +265,14 @@ export default function CheckoutPage() {
                 {remembered ? <p className="mt-2 text-sm text-muted">{t('coRemembered')}</p> : null}
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="co-guestName" className="text-sm font-bold text-brand-ink">{t('fullName')}</label>
+                    <label htmlFor="co-guestName" className="text-sm font-bold text-brand-ink">{t('fullName')} <span aria-hidden="true" className="text-red-700">*</span><span className="sr-only">({t('coReq')})</span></label>
                     <input suppressHydrationWarning id="co-guestName" autoComplete="name" maxLength={80} value={form.guestName} onChange={(e) => set('guestName', e.target.value)} aria-invalid={Boolean(errors.guestName)} aria-describedby={errors.guestName ? 'co-guestName-err' : undefined} className={`${input} h-12 ${errors.guestName ? 'border-red-600' : 'border-border'}`} />
                     {errors.guestName ? <p id="co-guestName-err" className="mt-1 text-sm font-semibold text-red-700">{errors.guestName}</p> : null}
                   </div>
                   <div>
-                    <label htmlFor="co-guestPhone" className="text-sm font-bold text-brand-ink">{t('mobile')}</label>
-                    <input suppressHydrationWarning id="co-guestPhone" type="tel" dir="ltr" autoComplete="tel" inputMode="tel" maxLength={20} value={form.guestPhone} onChange={(e) => set('guestPhone', e.target.value)} aria-invalid={Boolean(errors.guestPhone)} aria-describedby={errors.guestPhone ? 'co-guestPhone-err' : undefined} className={`${input} h-12 text-start ${errors.guestPhone ? 'border-red-600' : 'border-border'}`} />
-                    {errors.guestPhone ? <p id="co-guestPhone-err" className="mt-1 text-sm font-semibold text-red-700">{errors.guestPhone}</p> : null}
+                    <label htmlFor="co-guestPhone" className="text-sm font-bold text-brand-ink">{t('mobile')} <span aria-hidden="true" className="text-red-700">*</span><span className="sr-only">({t('coReq')})</span></label>
+                    <input suppressHydrationWarning id="co-guestPhone" type="tel" dir="ltr" autoComplete="tel" inputMode="tel" maxLength={20} value={form.guestPhone} onChange={(e) => set('guestPhone', e.target.value)} aria-invalid={Boolean(errors.guestPhone)} placeholder="01012345678" aria-describedby={errors.guestPhone ? 'co-guestPhone-err' : 'co-guestPhone-hint'} className={`${input} h-12 text-start ${errors.guestPhone ? 'border-red-600' : 'border-border'}`} />
+                    {errors.guestPhone ? <p id="co-guestPhone-err" className="mt-1 text-sm font-semibold text-red-700">{errors.guestPhone}</p> : <p id="co-guestPhone-hint" className="mt-1 text-xs text-muted">{t('coPhoneHint')}</p>}
                   </div>
                 </div>
               </fieldset>
@@ -241,7 +290,7 @@ export default function CheckoutPage() {
                 </div>
                 {form.fulfillmentMethod === 'DELIVERY' ? (
                   <div className="mt-4">
-                    <label htmlFor="co-deliveryAddress" className="text-sm font-bold text-brand-ink">{t('coAddress')}</label>
+                    <label htmlFor="co-deliveryAddress" className="text-sm font-bold text-brand-ink">{t('coAddress')} <span aria-hidden="true" className="text-red-700">*</span><span className="sr-only">({t('coReq')})</span></label>
                     <textarea suppressHydrationWarning id="co-deliveryAddress" rows={3} maxLength={300} value={form.deliveryAddress} onChange={(e) => set('deliveryAddress', e.target.value)} placeholder={t('coAddressPlaceholder')} aria-invalid={Boolean(errors.deliveryAddress)} aria-describedby={errors.deliveryAddress ? 'co-deliveryAddress-err' : undefined} className={`${input} py-3 ${errors.deliveryAddress ? 'border-red-600' : 'border-border'}`} />
                     {errors.deliveryAddress ? <p id="co-deliveryAddress-err" className="mt-1 text-sm font-semibold text-red-700">{errors.deliveryAddress}</p> : null}
                   </div>
@@ -285,20 +334,61 @@ export default function CheckoutPage() {
                         )}
                         <span className="absolute -end-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand-ink px-1 text-[0.7rem] font-extrabold text-brand-bone">{i.quantity}</span>
                       </div>
-                      <p className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold leading-snug text-brand-ink">{itemName(i)}</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-sm font-semibold leading-snug text-brand-ink">{itemName(i)}</p>
+                        {gone.includes(i) ? <p className="text-xs font-bold text-red-700">{t('coGoneTitle')}</p> : short.includes(i) ? <p className="text-xs font-bold text-red-700">{t('coStockLeft').replace('{available}', String(lineStock(i)))}</p> : null}
+                      </div>
                       <p className="shrink-0 text-sm font-bold text-brand-ink" dir="ltr">{formatPrice(unitPrice(i.product) * i.quantity, locale)}</p>
                     </li>
                   );
                 })}
               </ul>
               <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-4 text-sm text-muted">
-                <span>{t('cartItemsTotal')} ({units === 1 ? t('cartCountOne') : t('cartCount').replace('{n}', String(units))})</span>
+                <span>{t('cartSubtotal')} ({units === 1 ? t('cartCountOne') : t('cartCount').replace('{n}', String(units))})</span>
                 <span className="font-semibold text-brand-ink" dir="ltr">{formatPrice(total, locale)}</span>
               </div>
-              <div className="mt-3 flex items-end justify-between gap-3">
-                <span className="font-bold text-brand-ink">{t('total')}</span>
-                <span className="text-3xl text-brand-ink" dir="ltr"><PriceText value={formatPrice(total, locale)} /></span>
+              <div className="mt-2 flex items-start justify-between gap-3 text-sm text-muted">
+                <span>{t('cartShipping')}</span>
+                <span className="text-end font-semibold text-brand-ink">{delivery ? t('coShipLater') : t('coPickupNoShip')}</span>
               </div>
+              <div className="mt-3 flex items-end justify-between gap-3">
+                <span className="font-bold text-brand-ink">{delivery ? t('coProductsTotal') : t('cartEstimatedTotal')}</span>
+                <span className="text-end">
+                  <span className="block text-3xl text-brand-ink" dir="ltr"><PriceText value={formatPrice(total, locale)} /></span>
+                  {delivery ? <span className="block text-xs font-semibold text-muted">{t('coNotFinal')}</span> : null}
+                </span>
+              </div>
+
+              {failure && failure.kind === 'price' ? (
+                <div role="alert" className="mt-4 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-950">
+                  <p className="font-extrabold">{t('coPriceTitle')}</p>
+                  <p className="mt-1 font-semibold">{t('coPriceChanged').replace('{now}', formatPrice(total, locale)).replace('{was}', formatPrice(priceWas ?? total, locale))}</p>
+                </div>
+              ) : null}
+              {failure && (failure.kind === 'stock' || failure.kind === 'unavailable') ? (
+                <div role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-900">
+                  <p className="font-extrabold">{t(failure.kind === 'stock' ? 'coStockTitle' : 'coGoneTitle')}</p>
+                  <ul className="mt-1 list-disc ps-5 font-semibold">
+                    {failure.items.map((p) => (
+                      <li key={p.productId}>{failure.kind === 'stock' ? t('coStockLine').replace('{name}', nameOf(p)).replace('{available}', String(p.available ?? 0)).replace('{requested}', String(p.requested ?? 0)) : nameOf(p)}</li>
+                    ))}
+                  </ul>
+                  {failure.kind === 'unavailable' ? <p className="mt-1">{t('coGoneHint')}</p> : null}
+                  <Link href="/cart" className="mt-2 inline-block font-bold underline underline-offset-4">{t('coFixCart')}</Link>
+                </div>
+              ) : null}
+              {failure && (failure.kind === 'rate' || failure.kind === 'network' || failure.kind === 'server' || failure.kind === 'empty' || failure.kind === 'fields') ? (
+                <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-800">
+                  {failureText[failure.kind]}{' '}
+                  {failure.kind === 'empty' ? <Link href="/cart" className="underline underline-offset-4">{t('coBackToCart')}</Link> : null}
+                </p>
+              ) : null}
+              {blocked && !failure ? (
+                <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-800">
+                  {t(gone.length ? 'coGoneTitle' : 'coStockTitle')}.{' '}
+                  <Link href="/cart" className="underline underline-offset-4">{t('coFixCart')}</Link>
+                </p>
+              ) : null}
 
               {serverError ? (
                 <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-800">
@@ -309,7 +399,7 @@ export default function CheckoutPage() {
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || blocked}
                 aria-busy={submitting}
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-lime px-6 py-3.5 text-base font-semibold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-70"
               >

@@ -4,6 +4,7 @@ import { RoleName } from '@prisma/client';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './create-test-app';
+import { versionExtras } from './vehicle-helper';
 
 /** Supporting API behaviour of the staff dashboard: overview counts, capped lists, wholesale kinds, vehicle models. */
 describe('Admin dashboard API (e2e)', () => {
@@ -95,7 +96,7 @@ describe('Admin dashboard API (e2e)', () => {
 
   describe('wholesale list kinds', () => {
     it('separates shoppers\' part requests from wholesale requests', async () => {
-      const base = { contactPerson: 'Omar', phone: '01012345678' };
+      const base = { contactPerson: 'Omar', phone: '01012345678', address: '12 Test St, Cairo' };
       await http().post('/wholesale/requests').send({ ...base, businessName: `DASH-${run} Garage`, items: [{ productName: 'Pads', quantity: 3 }] }).expect(201);
       await http().post('/wholesale/parts-requests').send({ fullName: `DASH-${run} Shopper`, phone: '01012345678', partName: 'Mirror' }).expect(201);
       const names = async (type: string) => ((await http().get(`/wholesale/requests?type=${type}&limit=100`).set(authed(adminToken))).body.items as { businessName: string }[]).map((r) => r.businessName).filter((n) => n.startsWith(`DASH-${run}`)).sort();
@@ -106,7 +107,7 @@ describe('Admin dashboard API (e2e)', () => {
   });
 
   describe('vehicle models', () => {
-    const create = (token: string, body: Record<string, unknown>) => http().post('/vehicles').set(authed(token)).send(body);
+    const create = async (token: string, body: Record<string, unknown>) => http().post('/vehicles').set(authed(token)).send({ ...(await versionExtras(app.getHttpServer(), token)), ...body });
 
     it('lets inventory managers add a model and answers 409 for a taken short name', async () => {
       const slug = `dash-${run}-model`;

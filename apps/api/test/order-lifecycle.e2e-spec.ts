@@ -4,6 +4,7 @@ import { RoleName } from '@prisma/client';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './create-test-app';
+import { checkoutBody } from './checkout-helper';
 
 /** P0-5 regression tests: order status changes follow the state machine and move stock exactly once. */
 describe('Order lifecycle (e2e)', () => {
@@ -46,7 +47,7 @@ describe('Order lifecycle (e2e)', () => {
     const res = await http()
       .post('/orders/checkout')
       .set('x-session-id', sessionId)
-      .send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Guest', guestPhone: '01000000000' });
+      .send(await checkoutBody(app.getHttpServer(), { 'x-session-id': sessionId }));
     expect(res.status).toBe(201);
     return { orderId: res.body.id as string, productId: p.id };
   }

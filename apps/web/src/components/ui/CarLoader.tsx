@@ -24,7 +24,7 @@ export default function CarLoader({
   const body = onLight ? '#1e1f1c' : '#f4f2ec';
   const accent = onLight ? '#c6f53f' : '#1e1f1c';
   const beam = onLight ? '#7fa21f' : '#c6f53f';
-  const width = size === 'xs' ? 'w-12' : size === 'lg' ? 'w-72' : 'w-48';
+  const width = size === 'xs' ? 'w-12' : size === 'lg' ? 'w-40 sm:w-72' : 'w-32 sm:w-48';
 
   return (
     <div role="status" aria-live="polite" className={`car-loader ${still ? 'car-still' : ''} inline-flex flex-col items-center gap-3 ${className}`}>

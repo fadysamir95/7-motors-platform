@@ -1,5 +1,5 @@
 import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, Req, UploadedFiles, UseInterceptors } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { MarketplaceService } from './marketplace.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -7,7 +7,7 @@ import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { MAX_IMAGE_BYTES } from '../vehicles/vehicle-images';
+import { MAX_REPORT_BYTES } from './inspection-report';
 import { CreateListingDto } from './dto/create-listing.dto';
 import { LISTING_PHOTO_COUNT } from './listing-images';
 
@@ -28,9 +28,13 @@ export class MarketplaceController {
   @Post('listings')
   @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
   @UseGuards(OptionalJwtAuthGuard)
-  @UseInterceptors(FilesInterceptor('photos', LISTING_PHOTO_COUNT, { limits: { fileSize: MAX_IMAGE_BYTES, files: LISTING_PHOTO_COUNT, fields: 12 } }))
-  create(@Req() req: any, @Body() dto: CreateListingDto, @UploadedFiles() photos?: { buffer: Buffer }[]) {
-    return this.service.createListing(req.user?.id, dto, photos ?? []);
+  @UseInterceptors(
+    FileFieldsInterceptor([{ name: 'photos', maxCount: LISTING_PHOTO_COUNT }, { name: 'report', maxCount: 1 }], {
+      limits: { fileSize: MAX_REPORT_BYTES, files: LISTING_PHOTO_COUNT + 1, fields: 12 },
+    }),
+  )
+  create(@Req() req: any, @Body() dto: CreateListingDto, @UploadedFiles() files?: { photos?: { buffer: Buffer }[]; report?: { buffer: Buffer; originalname?: string }[] }) {
+    return this.service.createListing(req.user?.id, dto, files?.photos ?? [], files?.report?.[0]);
   }
 
   @Get('admin/listings')

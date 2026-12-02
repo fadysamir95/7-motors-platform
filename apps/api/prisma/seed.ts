@@ -97,7 +97,7 @@ async function main() {
     await prisma.businessHour.upsert({
       where: { dayOfWeek: d },
       update: {},
-      create: { dayOfWeek: d, openTime: '08:00', closeTime: '18:00', isClosed: d === 0 },
+      create: { dayOfWeek: d, openTime: '08:00', closeTime: '19:00', isClosed: d === 0 },
     });
   }
 

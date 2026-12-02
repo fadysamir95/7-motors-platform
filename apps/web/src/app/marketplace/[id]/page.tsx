@@ -5,13 +5,18 @@ import { useParams } from 'next/navigation';
 import { apiGet } from '@/lib/api';
 import { formatDateTime, formatNumber, formatPrice } from '@/lib/format';
 import { siteConfig } from '@/lib/site-config';
+import { listingUrl } from '@/lib/site-url';
+import { whatsappLink } from '@/lib/whatsapp';
+import { showToast } from '@/lib/toast';
 import type { TranslationKey } from '@/lib/i18n';
 import { useLocale } from '@/components/LocaleProvider';
 import PhotoImage from '@/components/PhotoImage';
 import PhotoLightbox from '@/components/PhotoLightbox';
 import PriceText from '@/components/PriceText';
+import InspectionBadge from '@/components/InspectionBadge';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Feedback';
+import CarInterest from '@/components/CarInterest';
 import { ArrowIcon, CarIcon, FuelIcon, GaugeIcon, MailIcon, PhoneIcon, TransmissionIcon } from '@/components/ui/Icons';
 
 type Listing = {
@@ -25,6 +30,7 @@ type Listing = {
   description?: string | null;
   status: string;
   publishedAt?: string | null;
+  inspectionReportUrl?: string | null;
   model?: { name: string } | null;
   images: { id: string; url: string }[];
 };
@@ -42,6 +48,14 @@ const VALUE_LABELS: Record<string, TranslationKey> = {
   good: 'mkCondGood',
   fair: 'mkCondFair',
 };
+
+function WhatsAppGlyph() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.6.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.1 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.900 11.900 0 0 0 4.600 4c1.700.7 2.400.8 3.200.7a2.700 2.700 0 0 0 1.800-1.300 2.200 2.200 0 0 0 .2-1.300c-.1-.1-.3-.2-.6-.3z" />
+    </svg>
+  );
+}
 
 function MarketplaceDetail() {
   const { t, locale } = useLocale();
@@ -126,6 +140,17 @@ function MarketplaceDetail() {
     { icon: CarIcon, name: t('year'), value: String(listing.year) },
   ].filter((s) => s.value);
   const reference = listing.id.slice(0, 8).toUpperCase();
+  const url = listingUrl(listing.id);
+  const priceText = formatPrice(listing.price, locale);
+  const reportUrl = listing.inspectionReportUrl || null; // same-origin: /uploads/* is rewritten to the API (next.config.ts)
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast({ message: t('mkLinkCopied') });
+    } catch {
+      showToast({ message: t('mkLinkCopyFailed'), tone: 'error' });
+    }
+  };
   const phone = siteConfig.phone;
   const email = siteConfig.email;
   const lightbox = images.map((img, i) => ({ url: img.url, alt: `${title} (${i + 1}/${images.length})` }));
@@ -184,8 +209,24 @@ function MarketplaceDetail() {
             {listing.publishedAt ? <> · {t('ldListed').replace('{date}', formatDateTime(listing.publishedAt, locale, false))}</> : null}
           </p>
           <p className="mt-4 text-4xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
-            <PriceText value={formatPrice(listing.price, locale)} />
+            <PriceText value={priceText} />
           </p>
+          <InspectionBadge available={Boolean(reportUrl)} className="mt-3" />
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <a
+              href={whatsappLink(t('mkShareMsg').replace('{name}', title).replace('{price}', priceText).replace('{url}', url))}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink"
+            >
+              <WhatsAppGlyph />{t('mkShareWhatsapp')}
+            </a>
+            <button type="button" onClick={() => void copyLink()} className="inline-flex h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>
+              {t('mkCopyLink')}
+            </button>
+          </div>
 
           <section aria-labelledby="ld-specs" className="mt-6">
             <h2 id="ld-specs" className="text-sm font-bold text-brand-ink">{t('ldSpecs')}</h2>
@@ -203,6 +244,31 @@ function MarketplaceDetail() {
             <section aria-labelledby="ld-desc" className="mt-6">
               <h2 id="ld-desc" className="text-sm font-bold text-brand-ink">{t('description')}</h2>
               <p className="mt-2 whitespace-pre-line text-base leading-relaxed text-slate-700">{listing.description}</p>
+            </section>
+          ) : null}
+
+          <section aria-labelledby="ld-report" className="mt-6">
+            <h2 id="ld-report" className="text-sm font-bold text-brand-ink">{t('irTitle')}</h2>
+            {reportUrl ? (
+              <div className="mt-2 rounded-xl border border-border bg-card p-4">
+                <div className="flex flex-wrap gap-2">
+                  <a href={reportUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-lg bg-brand-ink px-4 text-sm font-bold text-brand-bone transition hover:bg-brand-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">{t('irView')}</a>
+                  <a href={`${reportUrl}?download=1`} className="inline-flex h-10 items-center rounded-lg border border-border px-4 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">{t('irDownload')}</a>
+                </div>
+                <p className="mt-3 text-xs text-muted">{t('irDisclaimer')}</p>
+              </div>
+            ) : (
+              <p className="mt-2 rounded-xl border border-dashed border-border bg-slate-50 p-4 text-sm text-muted">{t('irMissingNote')}</p>
+            )}
+          </section>
+
+          {!sold ? (
+            <section aria-labelledby="ld-interested" className="mt-6 rounded-2xl border-2 border-brand-lime bg-brand-lime/15 p-5">
+              <h2 id="ld-interested" className="text-lg font-extrabold text-brand-ink">{t('mkInterested')}</h2>
+              <p className="mt-1 text-sm text-muted">{t('mkInterestedDesc')}</p>
+              <div className="mt-4">
+                <CarInterest listingId={listing.id} carName={title} priceText={priceText} />
+              </div>
             </section>
           ) : null}
 

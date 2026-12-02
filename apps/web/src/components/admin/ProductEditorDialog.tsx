@@ -53,7 +53,7 @@ const empty: Form = {
   categoryId: '', price: '', salePrice: '', stock: '0', isPublished: true, isActive: true, images: [], compat: [],
 };
 
-const MAX_IMAGES = 10;
+const MAX_IMAGES = 3;
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
@@ -155,6 +155,9 @@ export default function ProductEditorDialog({
     if (!/^\d{1,8}(\.\d{1,2})?$/.test(form.price.trim())) next.price = t('apErrPrice');
     const sale = form.salePrice.trim();
     if (sale && !(/^\d{1,8}(\.\d{1,2})?$/.test(sale) && Number(sale) > 0 && Number(sale) < Number(form.price))) next.salePrice = t('apErrSale');
+    const photoCount = form.images.map((u) => u.trim()).filter(Boolean).length;
+    if (photoCount < 1) next.images = t('apErrImages');
+    else if (photoCount > MAX_IMAGES) next.images = t('apImgLimit');
     const seen = new Set<string>();
     for (const row of form.compat) {
       if (!row.modelId) next.compat = t('apErrModelChoose');
@@ -346,18 +349,28 @@ export default function ProductEditorDialog({
           <section className={section}>
             <h3 className={heading}>{t('apSecImages')}</h3>
             <p className="mt-1 text-sm text-muted">{t('apImagesHint')}</p>
-            <ul className="mt-3 space-y-2">
+            <ul id="pe-images" tabIndex={-1} className="mt-3 grid gap-3 sm:grid-cols-3">
               {form.images.map((url, i) => (
-                <li key={i} className="flex items-center gap-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {url.trim() ? <img src={url.trim()} alt="" referrerPolicy="no-referrer" className="h-11 w-11 shrink-0 rounded-lg bg-slate-100 object-cover" /> : <span className="h-11 w-11 shrink-0 rounded-lg bg-slate-100" aria-hidden="true" />}
-                  <input suppressHydrationWarning dir="ltr" aria-label={`${t('apSecImages')} ${i + 1}`} value={url} maxLength={500} placeholder="https://… / /images/…" onChange={(e) => set('images', form.images.map((u, j) => (j === i ? e.target.value : u)))} className={`${input} mt-0 border-border text-start`} />
-                  <button type="button" onClick={() => set('images', form.images.filter((_, j) => j !== i))} aria-label={t('apRemove')} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-brand-ink/60 transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-brand-ink">
-                    <CloseIcon width={18} height={18} />
-                  </button>
+                <li key={i} className={`flex flex-col gap-2 rounded-xl border-2 p-2 ${i === 0 ? 'border-brand-ink' : 'border-border'}`}>
+                  <div className="relative aspect-square overflow-hidden rounded-lg bg-slate-100">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {url.trim() ? <img src={url.trim()} alt={`${t('apSecImages')} ${i + 1}`} referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : null}
+                    {i === 0 ? <span className="absolute start-1.5 top-1.5 rounded-full bg-brand-ink px-2 py-0.5 text-xs font-bold text-brand-bone">{t('apPrimary')}</span> : null}
+                    <button type="button" onClick={() => set('images', form.images.filter((_, j) => j !== i))} aria-label={t('apRemove')} className="absolute end-1.5 top-1.5 grid h-8 w-8 place-items-center rounded-full bg-brand-bone/90 text-brand-ink transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                      <CloseIcon width={16} height={16} />
+                    </button>
+                  </div>
+                  <input suppressHydrationWarning dir="ltr" aria-label={`${t('apSecImages')} ${i + 1}`} value={url} maxLength={500} placeholder="https://… / /uploads/…" onChange={(e) => set('images', form.images.map((u, j) => (j === i ? e.target.value : u)))} className={`${input} mt-0 border-border text-start text-xs`} />
+                  {i > 0 ? (
+                    <button type="button" onClick={() => set('images', [url, ...form.images.filter((_, j) => j !== i)])} className="h-9 rounded-lg border border-border text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                      {t('apMakePrimary')}
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ul>
+            {errors.images ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{errors.images}</p> : null}
+            {form.images.length >= MAX_IMAGES ? <p className="mt-2 text-sm text-muted">{t('apImgLimit')}</p> : null}
             {form.images.length < MAX_IMAGES ? (
               <label className="mt-3 me-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-brand-ink px-4 text-sm font-bold text-brand-bone transition hover:bg-brand-ink-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-ink aria-disabled:opacity-60" aria-disabled={uploading}>
                 {uploading ? <CarLoader size="xs" className="[&>svg]:w-8" /> : null}

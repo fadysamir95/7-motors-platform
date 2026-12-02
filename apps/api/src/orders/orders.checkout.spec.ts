@@ -2,12 +2,13 @@ import { BadRequestException } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { CheckoutDto } from './dto/checkout.dto';
 
-const dto = { paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Guest', guestPhone: '01000000000' } as CheckoutDto;
+const dto = { paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Guest', guestPhone: '01000000000', idempotencyKey: '3f1c2b4e-9d3a-4a37-8e0b-2f5d1a6c7b90', expectedSubtotal: '100' } as CheckoutDto;
 
 describe('OrdersService.checkout cart lookup', () => {
   const build = () => {
     const prisma = { cart: { findFirst: jest.fn().mockResolvedValue(null) }, payment: { findUnique: jest.fn() } };
-    return { prisma, service: new OrdersService(prisma as never, {} as never, { notifyStaff: jest.fn() } as never) };
+    const customers = { ensureProfile: jest.fn().mockResolvedValue({ id: 'profile-1' }) };
+    return { prisma, service: new OrdersService(prisma as never, customers as never, { notifyStaff: jest.fn() } as never) };
   };
 
   // An undefined filter in Prisma means "no filter": it would hand back the first cart in the table, somebody else's.

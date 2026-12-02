@@ -7,8 +7,10 @@ import type { TranslationKey } from '@/lib/i18n';
 import { useLocale } from '@/components/LocaleProvider';
 import PhotoImage from '@/components/PhotoImage';
 import PriceText from '@/components/PriceText';
+import InspectionBadge from '@/components/InspectionBadge';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Feedback';
+import CarInterest from '@/components/CarInterest';
 import { ArrowIcon, CarIcon, CloseIcon, FuelIcon, GaugeIcon, TransmissionIcon } from '@/components/ui/Icons';
 
 type Listing = {
@@ -21,6 +23,7 @@ type Listing = {
   condition: string;
   model?: { name: string } | null;
   images?: { url: string }[];
+  inspectionReportUrl?: string | null;
 };
 type Model = { id: string; name: string };
 type Filters = { modelId: string; year: string; transmission: string; fuelType: string; minPrice: string; maxPrice: string; mileage: string };
@@ -267,7 +270,7 @@ export default function MarketplacePage() {
               { icon: FuelIcon, text: label(l.fuelType) },
             ].filter((s) => s.text);
             return (
-              <li key={l.id}>
+              <li key={l.id} className="relative">
                 <Link
                   href={`/marketplace/${l.id}`}
                   className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgb(30_31_28/0.06),0_12px_28px_-14px_rgb(30_31_28/0.25)] transition duration-300 hover:-translate-y-1.5 hover:shadow-[0_2px_4px_rgb(30_31_28/0.08),0_24px_44px_-18px_rgb(30_31_28/0.4)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
@@ -284,6 +287,7 @@ export default function MarketplacePage() {
                   </div>
                   <div className="flex flex-1 flex-col p-5">
                     <h3 className="text-lg font-bold leading-snug text-brand-ink">{title}</h3>
+                    <InspectionBadge available={Boolean(l.inspectionReportUrl)} className="mt-2 self-start" />
                     <p className="mt-2 text-2xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
                       <PriceText value={formatPrice(l.price, locale)} />
                     </p>
@@ -299,8 +303,13 @@ export default function MarketplacePage() {
                       {t('carsViewDetails')}
                       <ArrowIcon width={16} height={16} />
                     </span>
+                    {/* Room for the interest button, which sits outside the link (a button cannot live inside a link). */}
+                    <span className="mt-3 block h-11" aria-hidden="true" />
                   </div>
                 </Link>
+                <div className="absolute inset-x-5 bottom-5">
+                  <CarInterest listingId={l.id} carName={`${title} ${l.year}`} priceText={formatPrice(l.price, locale)} compact />
+                </div>
               </li>
             );
           })}

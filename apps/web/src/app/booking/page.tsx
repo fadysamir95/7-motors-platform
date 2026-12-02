@@ -280,7 +280,7 @@ function BookingContent() {
                     {years.map((y) => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </Field>
-                <Field id="bk-vin" label={`${t('vin')} (${t('bkOptional')})`}>
+                <Field id="bk-vin" label={t('vin')}>
                   <input suppressHydrationWarning id="bk-vin" dir="ltr" maxLength={24} value={form.vin} onChange={(e) => set('vin', e.target.value.toUpperCase())} className={`${input} border-border text-start`} />
                 </Field>
               </div>

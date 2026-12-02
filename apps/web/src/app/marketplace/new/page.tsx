@@ -12,6 +12,8 @@ import { CheckIcon, CloseIcon } from '@/components/ui/Icons';
 const PHOTOS = 5;
 const MAX_SIDE = 1600;
 const MAX_BYTES = 3 * 1024 * 1024; // the API's limit per photo
+const MAX_REPORT_BYTES = 5 * 1024 * 1024; // the API's limit for the optional inspection report
+const REPORT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 
 const field =
   'mt-1.5 h-12 w-full rounded-xl border border-border bg-card px-4 text-base text-brand-ink placeholder:text-brand-ink/40 focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40 aria-[invalid=true]:border-red-600';
@@ -65,6 +67,8 @@ export default function NewListingPage() {
   const [models, setModels] = useState<Model[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [photoNote, setPhotoNote] = useState('');
+  const [report, setReport] = useState<File | null>(null);
+  const [reportProblem, setReportProblem] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState('');
@@ -156,6 +160,7 @@ export default function NewListingPage() {
       (['modelId', 'year', 'price', 'mileage', 'transmission', 'fuelType', 'condition'] as const).forEach((k) => body.append(k, form[k]));
       if (form.description.trim()) body.append('description', form.description.trim());
       photos.forEach((p, i) => body.append('photos', p.blob, `photo-${i + 1}.jpg`));
+      if (report) body.append('report', report, report.name);
       const res = await apiPostForm<{ id: string }>('/marketplace/listings', body);
       setReference(String(res.id).slice(0, 8).toUpperCase());
       window.scrollTo({ top: 0 });
@@ -173,6 +178,8 @@ export default function NewListingPage() {
     setForm(BLANK);
     setPhotos([]);
     setPhotoNote('');
+    setReport(null);
+    setReportProblem('');
     setErrors({});
     setProblem('');
     setReference(null);
@@ -305,6 +312,39 @@ export default function NewListingPage() {
             </div>
             {photoNote ? <p role="status" className="mt-2 text-sm font-semibold text-amber-800">{photoNote}</p> : null}
             {errors.photos ? <p id="nl-photos-err" className={errorText}>{errors.photos}</p> : null}
+          </section>
+
+          <section aria-labelledby="nl-report-title" className="rounded-2xl border border-border bg-card p-5 shadow-sm md:p-6">
+            <h2 id="nl-report-title" className="text-lg font-extrabold text-brand-ink">{t('nlReportTitle')}</h2>
+            <p className="mt-1 text-sm text-muted">{t('nlReportHint')}</p>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <label htmlFor="nl-report" className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border px-5 text-sm font-bold text-brand-ink transition hover:bg-slate-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink">
+                <span aria-hidden="true" className="text-lg leading-none">+</span>{t('nlReportAdd')}
+                <input
+                  id="nl-report"
+                  type="file"
+                  accept="application/pdf,image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  aria-describedby={reportProblem ? 'nl-report-err' : undefined}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    e.target.value = '';
+                    if (!file) return;
+                    if (!REPORT_TYPES.includes(file.type)) { setReportProblem(t('nlReportBad')); return; }
+                    if (file.size > MAX_REPORT_BYTES) { setReportProblem(t('nlReportBig')); return; }
+                    setReportProblem('');
+                    setReport(file);
+                  }}
+                />
+              </label>
+              {report ? (
+                <span className="inline-flex max-w-full items-center gap-2 rounded-lg bg-brand-lime/30 px-3 py-2 text-sm font-semibold text-brand-ink">
+                  <span className="truncate" dir="auto">{report.name}</span>
+                  <button type="button" onClick={() => setReport(null)} aria-label={t('nlReportRemove')} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-brand-ink/10 focus-visible:outline-2 focus-visible:outline-brand-ink">×</button>
+                </span>
+              ) : null}
+            </div>
+            {reportProblem ? <p id="nl-report-err" role="alert" className={errorText}>{reportProblem}</p> : null}
           </section>
 
           {Object.keys(errors).length > 0 ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{t('nlFix')}</p> : null}

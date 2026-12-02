@@ -14,6 +14,8 @@ type Summary = {
   id: string;
   orderNumber?: string;
   total?: string | number;
+  shippingFee?: string | number;
+  shippingPending?: boolean;
   paymentMethod?: 'CASH' | 'CARD';
   paymentStatus?: string;
   fulfillmentMethod?: 'PICKUP' | 'DELIVERY';
@@ -61,7 +63,8 @@ export default function OrderSuccessPage() {
   const pickup = order?.fulfillmentMethod === 'PICKUP';
   const rows: { label: string; value: React.ReactNode }[] = [
     { label: t('orderNumber'), value: <span className="font-mono font-bold" dir="ltr">{reference}</span> },
-    ...(order?.total !== undefined ? [{ label: t('total'), value: <span className="text-xl" dir="ltr"><PriceText value={formatPrice(order.total, locale)} /></span> }] : []),
+    ...(order?.total !== undefined ? [{ label: order.shippingPending ? t('okGoodsTotal') : t('total'), value: <span className="text-xl" dir="ltr"><PriceText value={formatPrice(order.total, locale)} /></span> }] : []),
+    ...(order?.shippingPending ? [{ label: t('okShipPending'), value: <span className="text-sm">{t('okShipPendingValue')}</span> }] : Number(order?.shippingFee) > 0 ? [{ label: t('okShipping'), value: <span dir="ltr">{formatPrice(order!.shippingFee!, locale)}</span> }] : []),
     ...(order?.paymentMethod ? [{ label: t('okPayment'), value: `${order.paymentMethod === 'CASH' ? t('cash') : t('card')} · ${order.paymentStatus === 'PAID' ? t('okPaid') : t('okPending')}` }] : []),
     ...(order?.fulfillmentMethod ? [{ label: t('okFulfillment'), value: pickup ? t('branchPickup') : t('homeDelivery') }] : []),
   ];
@@ -117,6 +120,12 @@ export default function OrderSuccessPage() {
                   );
                 })}
               </ul>
+            </div>
+          ) : null}
+          {order?.fulfillmentMethod ? (
+            <div className="mt-4 rounded-2xl border border-border bg-card px-5 py-4 text-start shadow-sm">
+              <h2 className="text-sm font-bold text-brand-ink">{t('okNextTitle')}</h2>
+              <p className="mt-1 text-sm text-brand-ink/80">{pickup ? t('okNextPickup') : t('okNextDelivery')}</p>
             </div>
           ) : null}
           <p className="mt-3 text-sm text-muted">{t('okKeep')}</p>

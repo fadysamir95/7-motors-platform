@@ -1,9 +1,10 @@
-import { Controller, Get, Post, Patch, Put, Body, Headers, Param, ParseIntPipe, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Body, Headers, Param, ParseIntPipe, ParseUUIDPipe, Query, UseGuards, Req } from '@nestjs/common';
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { Throttle } from '@nestjs/throttler';
 import { SlotsQueryDto } from './dto/slots-query.dto';
 import { UpdateBusinessHourDto } from './dto/business-hour.dto';
+import { BookingSummaryQueryDto, CompleteBookingDto, ListBookingsQueryDto, UpdateBookingStatusDto } from './dto/booking-admin.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -47,8 +48,16 @@ export class BookingsController {
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
-  list(@Query() query: any) {
+  list(@Query() query: ListBookingsQueryDto) {
     return this.service.listBookings(query);
+  }
+
+  /** Counts by status for one day (default today, Cairo time). Declared before :id so it is not read as an id. */
+  @Get('summary')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  summary(@Query() query: BookingSummaryQueryDto) {
+    return this.service.summary(query.date);
   }
 
   @Get(':id')
@@ -61,8 +70,16 @@ export class BookingsController {
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
-  updateStatus(@Param('id') id: string, @Body() body: { status: string; note?: string }, @CurrentUser() user: any) {
+  updateStatus(@Param('id', ParseUUIDPipe) id: string, @Body() body: UpdateBookingStatusDto, @CurrentUser() user: any) {
     return this.service.updateStatus(id, body.status, body.note, user?.id);
+  }
+
+  /** One click: the service was done. A cancelled, rejected or already completed booking answers 409. */
+  @Post(':id/complete')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  complete(@Param('id', ParseUUIDPipe) id: string, @Body() body: CompleteBookingDto, @CurrentUser() user: any) {
+    return this.service.complete(id, user?.id, body.note);
   }
 
   @Post('block-slot')

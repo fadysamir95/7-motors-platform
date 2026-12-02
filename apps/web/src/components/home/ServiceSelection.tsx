@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLocale } from '@/components/LocaleProvider';
 import { ButtonLink } from '@/components/ui/Button';
@@ -107,19 +108,23 @@ export default function ServiceSelection() {
           {SERVICES.map((s, i) => (
             <article key={s.slot} className="svc-card group relative flex cursor-pointer flex-col" style={delay(i * 150)}>
               <div className="svc-media relative">
-                <HomeImage
-                  slot={s.slot}
-                  className="aspect-[16/10] w-full"
-                  imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.08] group-focus-within:scale-[1.08]"
-                />
+                <Link href={s.href} tabIndex={-1} aria-hidden="true" className="block">
+                  <HomeImage
+                    slot={s.slot}
+                    className="aspect-[16/10] w-full"
+                    imgClassName="transition-transform duration-700 ease-out group-hover:scale-[1.08] group-focus-within:scale-[1.08]"
+                  />
+                </Link>
                 <span className="svc-badge absolute -bottom-7 start-6 grid h-14 w-14 place-items-center rounded-2xl bg-brand-lime text-brand-ink">
                   <s.icon width={26} height={26} />
                 </span>
               </div>
               <div className="flex flex-1 flex-col px-6 pb-7 pt-11">
-                <h3 className="text-2xl font-bold text-brand-bone">{t(s.title)}</h3>
+                <h3 className="text-2xl font-bold text-brand-bone">
+                  <Link href={s.href} className="after:absolute after:inset-0 after:z-10 after:content-[''] focus-visible:outline-2 focus-visible:outline-brand-lime">{t(s.title)}</Link>
+                </h3>
                 <p className="mt-3 flex-1 text-base leading-relaxed text-slate-300">{t(s.desc)}</p>
-                <ButtonLink href={s.href} variant="onDark" size="lg" className="svc-cta mt-7 w-full self-center after:absolute after:inset-0 after:content-[''] sm:w-auto sm:min-w-[13rem]">
+                <ButtonLink href={s.href} variant="onDark" size="lg" className="svc-cta relative z-20 mt-7 w-full self-center sm:w-auto sm:min-w-[13rem]">
                   {t(s.cta)}
                   <ArrowIcon className="svc-cta-icon" width={16} height={16} />
                 </ButtonLink>

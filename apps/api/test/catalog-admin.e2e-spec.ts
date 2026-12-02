@@ -39,6 +39,7 @@ describe('Catalog administration (e2e)', () => {
     sku: `CA-${run}-${suffix}`,
     price: 250,
     translations: [{ locale: 'ar', name: `قطعة ${suffix}` }, { locale: 'en', name: `Part ${suffix}` }],
+    images: ['/uploads/parts/test.png'],
     ...extra,
   });
 
@@ -373,6 +374,32 @@ describe('Catalog administration (e2e)', () => {
       expect((await csv(Array.from({ length: 501 }, (_, i) => ({ sku: `x${i}` })))).status).toBe(400);
       expect((await http().post('/products/import').set(admin()).send({ rows: ['not an object'] })).status).toBe(400);
       expect((await http().post('/products/import').set(admin()).send({ rows: [{}], extra: 1 })).status).toBe(400);
+    });
+  });
+
+  describe('part photos: one to three', () => {
+    it('refuses a new part with no photo, or with more than three', async () => {
+      expect((await http().post('/products').set(admin()).send(valid('ph-none', { images: [] }))).status).toBe(400);
+      const missing: Record<string, unknown> = valid('ph-missing');
+      delete missing.images;
+      expect((await http().post('/products').set(admin()).send(missing)).status).toBe(400);
+      expect((await http().post('/products').set(admin()).send(valid('ph-four', { images: ['/a.png', '/b.png', '/c.png', '/d.png'] }))).status).toBe(400);
+    });
+
+    it('accepts one to three photos, keeps their order, and applies the same limits on edit', async () => {
+      const res = await http().post('/products').set(admin()).send(valid('ph-three', { images: ['/a.png', '/b.png', '/c.png'] }));
+      expect(res.status).toBe(201);
+      const urls = async () => (await prisma.productImage.findMany({ where: { productId: res.body.id }, orderBy: { sortOrder: 'asc' } })).map((i) => i.url);
+      expect(await urls()).toEqual(['/a.png', '/b.png', '/c.png']);
+      expect((await http().patch(`/products/${res.body.id}`).set(admin()).send({ images: [] })).status).toBe(400);
+      expect((await http().patch(`/products/${res.body.id}`).set(admin()).send({ images: ['/a.png', '/b.png', '/c.png', '/d.png'] })).status).toBe(400);
+      expect((await http().patch(`/products/${res.body.id}`).set(admin()).send({ images: ['/c.png', '/a.png'] })).status).toBe(200);
+      expect(await urls()).toEqual(['/c.png', '/a.png']);
+    });
+
+    it('an edit that does not mention photos leaves an older part that has none alone', async () => {
+      const p = await prisma.product.create({ data: { sku: `CA-${run}-ph-legacy`, price: 10 } });
+      expect((await http().patch(`/products/${p.id}`).set(admin()).send({ brand: 'X' })).status).toBe(200);
     });
   });
 });

@@ -1,0 +1,20 @@
+import { BookingStatus } from '@prisma/client';
+
+/** A booking still needs the workshop's attention while it is in one of these. */
+export const ACTIVE_BOOKING_STATUSES: readonly BookingStatus[] = ['PENDING_CONFIRMATION', 'CONFIRMED', 'RESCHEDULED'];
+
+/**
+ * Which statuses a booking may be in when it moves to a given status. COMPLETED, CANCELLED and REJECTED are final:
+ * a cancelled booking can never be completed, and a completed one can never be completed twice.
+ */
+export const BOOKING_MOVES_FROM: Record<BookingStatus, readonly BookingStatus[]> = {
+  PENDING_CONFIRMATION: [],
+  CONFIRMED: ['PENDING_CONFIRMATION', 'RESCHEDULED'],
+  RESCHEDULED: ['PENDING_CONFIRMATION', 'CONFIRMED'],
+  COMPLETED: ['PENDING_CONFIRMATION', 'CONFIRMED', 'RESCHEDULED'],
+  CANCELLED: ['PENDING_CONFIRMATION', 'CONFIRMED', 'RESCHEDULED'],
+  REJECTED: ['PENDING_CONFIRMATION'],
+};
+
+/** A cancelled or rejected booking gives its time slot back. */
+export const RELEASES_SLOT = (to: BookingStatus) => to === 'CANCELLED' || to === 'REJECTED';

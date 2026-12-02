@@ -1,6 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiGet } from '@/lib/api';
+import { apiGet, apiPatch } from '@/lib/api';
+import { showToast } from '@/lib/toast';
+import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
+import { Button } from '@/components/ui/Button';
 import { formatDateTime, formatPrice } from '@/lib/format';
 import { partName } from '@/lib/part-name';
 import { useLocale } from '@/components/LocaleProvider';
@@ -17,6 +20,7 @@ type Order = {
   fulfillmentMethod: 'PICKUP' | 'DELIVERY';
   subtotal: string | number;
   shippingFee: string | number;
+  shippingPending?: boolean;
   tax: string | number;
   total: string | number;
   guestName?: string | null;
@@ -34,6 +38,10 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
   const { t, locale } = useLocale();
   const [order, setOrder] = useState<Order | null>(null);
   const [failed, setFailed] = useState(false);
+  const roles = useAdminRoles();
+  const [fee, setFee] = useState('');
+  const [savingFee, setSavingFee] = useState(false);
+  const [feeError, setFeeError] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -46,6 +54,24 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
   }, [orderId]);
 
   const money = (v: string | number) => formatPrice(v, locale);
+  const canSetShipping = Boolean(order && order.fulfillmentMethod === 'DELIVERY' && order.status === 'PENDING_PAYMENT' && order.paymentStatus !== 'PAID' && canUse(roles, ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER']));
+  const saveFee = async () => {
+    if (!order || savingFee || !/^\d{1,6}(\.\d{1,2})?$/.test(fee.trim())) {
+      setFeeError(true);
+      return;
+    }
+    setSavingFee(true);
+    setFeeError(false);
+    try {
+      setOrder(await apiPatch(`/orders/${order.id}/shipping`, { shippingFee: fee.trim() }));
+      setFee('');
+      showToast({ message: t('admShipSaved') });
+    } catch {
+      setFeeError(true);
+    } finally {
+      setSavingFee(false);
+    }
+  };
   const itemName = (i: Order['items'][number]) => partName(i.product?.translations, i.product?.sku ?? '');
   const name = order ? order.customer?.fullName || order.guestName || t('admGuest') : '';
   const phone = order ? order.customer?.phone || order.guestPhone : '';
@@ -94,6 +120,18 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
                 ))}
               </tbody>
               <tfoot>
+                <tr>
+                  <td colSpan={2} className="px-4 py-2 text-muted">{t('admSubtotal')}</td>
+                  <td className="px-4 py-2 font-semibold text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>{money(order.subtotal)}</td>
+                </tr>
+                {order.fulfillmentMethod === 'DELIVERY' ? (
+                  <tr>
+                    <td colSpan={2} className="px-4 py-2 text-muted">{t('admShipRow')}</td>
+                    <td className="px-4 py-2 font-semibold text-brand-ink" style={{ textAlign: 'start' }}>
+                      {order.shippingPending ? <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">{t('admShipPending')}</span> : <span dir="ltr">{money(order.shippingFee)}</span>}
+                    </td>
+                  </tr>
+                ) : null}
                 <tr className="bg-slate-50">
                   <td colSpan={2} className="px-4 py-3 font-extrabold text-brand-ink">{t('admTotal')}</td>
                   <td className="px-4 py-3 text-base font-extrabold text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>{money(order.total)}</td>
@@ -101,6 +139,18 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
               </tfoot>
             </table>
           </div>
+
+          {canSetShipping ? (
+            <div className="rounded-2xl border border-border bg-slate-50 p-4">
+              <label htmlFor="od-ship" className="text-sm font-bold text-brand-ink">{t('admShipSet')}</label>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input suppressHydrationWarning id="od-ship" inputMode="decimal" dir="ltr" value={fee} onChange={(e) => { setFee(e.target.value); setFeeError(false); }} aria-invalid={feeError} className="h-11 w-36 rounded-xl border border-border bg-card px-3 text-start text-base text-brand-ink focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40" />
+                <Button onClick={() => void saveFee()} disabled={savingFee}>{t('admShipSave')}</Button>
+              </div>
+              <p className="mt-2 text-xs text-muted">{t('admShipHint')}</p>
+              {feeError ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{t('admShipFail')}</p> : null}
+            </div>
+          ) : null}
 
           {order.statusHistory?.length ? (
             <div>

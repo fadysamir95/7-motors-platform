@@ -5,5 +5,8 @@
  */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/+$/, '');
 
+/** The address of one car listing's own page. */
+export const listingUrl = (id: string) => `${SITE_URL}/marketplace/${id}`;
+
 /** The address of one part's own page. */
 export const partUrl = (id: string) => `${SITE_URL}/parts/${id}`;

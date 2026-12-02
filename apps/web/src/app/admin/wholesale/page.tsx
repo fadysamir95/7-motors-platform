@@ -15,6 +15,7 @@ type Request = {
   businessName: string;
   contactPerson: string;
   phone: string;
+  address?: string | null;
   businessType?: string | null;
   status: string;
   createdAt: string;
@@ -62,11 +63,12 @@ function WholesaleContent() {
         <span className="block">
           <span className="block font-extrabold text-brand-ink">{r.businessName}</span>
           <span className="block text-xs text-muted">{r.contactPerson}</span>
+          {r.address ? <span className="mt-0.5 block max-w-xs text-xs text-muted">{r.address}</span> : null}
         </span>
       ),
     },
     { key: 'phone', header: t('admPhone'), cell: (r) => <span dir="ltr" style={{ textAlign: 'start' }} className="block">{r.phone}</span> },
-    { key: 'type', header: t('admType'), cell: (r) => <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${r.businessType === 'PARTS_REQUEST' || r.businessType === 'STOCK_ALERT' ? 'bg-brand-lime/40 text-brand-ink' : 'bg-slate-200 text-brand-ink/70'}`}>{r.businessType === 'PARTS_REQUEST' ? t('admTypeParts') : r.businessType === 'STOCK_ALERT' ? t('admTypeAlert') : t('admTypeWholesale')}</span> },
+    { key: 'type', header: t('admType'), cell: (r) => <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${r.businessType === 'PARTS_REQUEST' || r.businessType === 'STOCK_ALERT' || r.businessType === 'CAR_INTEREST' ? 'bg-brand-lime/40 text-brand-ink' : 'bg-slate-200 text-brand-ink/70'}`}>{r.businessType === 'PARTS_REQUEST' ? t('admTypeParts') : r.businessType === 'STOCK_ALERT' ? t('admTypeAlert') : r.businessType === 'CAR_INTEREST' ? t('admTypeCar') : t('admTypeWholesale')}</span> },
     {
       key: 'items', header: t('admRequested'),
       cell: (r) => (
@@ -100,6 +102,7 @@ function WholesaleContent() {
           <option value="">{t('admType')}: {t('admAll')}</option>
           <option value="parts">{t('admTypeParts')}</option>
           <option value="alerts">{t('admTypeAlert')}</option>
+          <option value="cars">{t('admTypeCar')}</option>
           <option value="wholesale">{t('admTypeWholesale')}</option>
         </select>
         {filtered ? (

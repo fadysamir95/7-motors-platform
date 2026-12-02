@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './create-test-app';
+import { placeCheckout } from './checkout-helper';
 
 /** P0-6 regression tests: cart quantities are validated, and a guest cart is reachable only with the secret the server issued. */
 describe('Cart (e2e)', () => {
@@ -148,6 +149,25 @@ describe('Cart (e2e)', () => {
     });
   });
 
+  describe('a part with nothing available', () => {
+    it('cannot be added: stock 0, everything reserved, or no inventory row answer 409 OUT_OF_STOCK and the cart stays empty', async () => {
+      const zero = await prisma.product.create({ data: { sku: `CT-${run}-${seq++}`, price: 10, inventory: { create: { stock: 0 } } } });
+      const held = await prisma.product.create({ data: { sku: `CT-${run}-${seq++}`, price: 10, inventory: { create: { stock: 3, reserved: 3 } } } });
+      const none = await prisma.product.create({ data: { sku: `CT-${run}-${seq++}`, price: 10 } });
+      const last = await prisma.product.create({ data: { sku: `CT-${run}-${seq++}`, price: 10, inventory: { create: { stock: 4, reserved: 3 } } } });
+      productIds.push(zero.id, held.id, none.id, last.id);
+      const sid = await mint();
+      for (const p of [zero, held, none]) {
+        const res = await add(sid, { productId: p.id, quantity: 1 });
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe('OUT_OF_STOCK');
+      }
+      expect(await lines(sid)).toHaveLength(0);
+      // One unit still available: allowed.
+      expect((await add(sid, { productId: last.id, quantity: 1 })).status).toBe(201);
+    });
+  });
+
   describe('signed-in carts', () => {
     it('belong to the account and ignore any session header', async () => {
       const email = `cart-${run}@example.test`;
@@ -187,7 +207,7 @@ describe('Cart (e2e)', () => {
     it('works with the header', async () => {
       const sid = await mint();
       await add(sid, { productId, quantity: 2 });
-      const res = await http().post('/orders/checkout').set(withSession(sid)).send(body);
+      const res = await placeCheckout(app.getHttpServer(), withSession(sid));
       expect(res.status).toBe(201);
       expect(await lines(sid)).toHaveLength(0);
       await prisma.order.deleteMany({ where: { id: res.body.id } });

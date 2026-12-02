@@ -140,9 +140,9 @@ describe('Part photos (e2e)', () => {
 
   it('never deletes links to other sites or files it did not make', async () => {
     const id = await newPart(['https://example.test/photo.jpg', '/images/own-static.png']);
-    const res = await http().patch(`/products/${id}`).set(authed(inventoryToken)).send({ images: [] });
+    const res = await http().patch(`/products/${id}`).set(authed(inventoryToken)).send({ images: ['/images/other-static.png'] });
     expect(res.status).toBe(200);
-    expect((await http().get(`/products/${id}`)).body.images).toEqual([]);
+    expect((await http().get(`/products/${id}`)).body.images.map((i: { url: string }) => i.url)).toEqual(['/images/other-static.png']);
   });
 
   it('leaves the photos alone when a part is changed without touching its images, and when it is deleted', async () => {

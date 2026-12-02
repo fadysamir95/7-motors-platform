@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MAX_CART_QUANTITY } from './dto/cart-item.dto';
 
@@ -43,9 +43,11 @@ export class CartService {
 
   async addItem(userId: string | undefined, sessionId: string | undefined, productId: string, quantity: number) {
     const cart = await this.getOrCreateCart(userId, sessionId);
-    const product = await this.prisma.product.findUnique({ where: { id: productId } });
+    const product = await this.prisma.product.findUnique({ where: { id: productId }, include: { inventory: true } });
     if (!product || !product.isActive || !product.isPublished) throw new NotFoundException('Product not found');
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CART_QUANTITY) throw new BadRequestException('Invalid quantity');
+    // A part with nothing available cannot be put in the cart (the shop shows it as unavailable; checkout re-checks the quantity).
+    if (!product.inventory || product.inventory.stock - product.inventory.reserved <= 0) throw new ConflictException({ statusCode: 409, error: 'Conflict', message: 'This part is out of stock', code: 'OUT_OF_STOCK' });
     // One atomic statement adds to an existing line (no read-then-write), then a line is held at the cap.
     const item = await this.prisma.cartItem.upsert({
       where: { cartId_productId: { cartId: cart.id, productId } },

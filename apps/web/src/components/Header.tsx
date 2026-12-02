@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/components/LocaleProvider';
 import { useCartCount } from '@/lib/cart';
+import HeaderSearch from '@/components/HeaderSearch';
 import { apiGet } from '@/lib/api';
 import { STAFF_ROLES } from '@/components/admin/AdminContext';
 import { CartIcon, CloseIcon, MenuIcon } from '@/components/ui/Icons';
@@ -133,9 +134,9 @@ export default function Header() {
       >
         {t('skipToContent')}
       </a>
-      <div className="container-xl flex h-16 items-center justify-between gap-4">
+      <div className="container-xl flex h-16 items-center justify-between gap-2 sm:gap-4">
         <Link href="/" className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-lime" aria-label="SEVEN MOTORS">
-          <Image src="/brand/logo-dark-bg.png" alt="" width={3122} height={676} priority sizes="150px" className="h-8 w-auto" />
+          <Image src="/brand/logo-dark-bg.png" alt="" width={3122} height={676} priority sizes="150px" className="h-7 w-auto sm:h-8" />
         </Link>
 
         <nav aria-label={t('navMain')} className="hidden items-center gap-6 lg:flex xl:gap-8">
@@ -154,7 +155,7 @@ export default function Header() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-0.5 sm:gap-2">
           {isStaff ? (
             <Link
               href="/admin/notifications"
@@ -188,6 +189,7 @@ export default function Header() {
               <span className="hidden sm:inline">{t('hdAdminBadge')}</span>
             </Link>
           ) : null}
+          <HeaderSearch />
           <Link
             href="/cart"
             aria-label={cartCount > 0 ? `${t('cart')} (${cartCount})` : t('cart')}

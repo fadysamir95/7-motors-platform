@@ -21,6 +21,7 @@ export type ListingCard = {
   fuelType?: string;
   model?: { name?: string } | null;
   images?: { url: string; blur?: string }[];
+  inspectionReportUrl?: string | null;
 };
 
 export const mockListings: ListingCard[] = [

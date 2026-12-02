@@ -8,14 +8,14 @@ import CarLoader from '@/components/ui/CarLoader';
 
 type Day = { dayOfWeek: number; isClosed: boolean; openTime: string; closeTime: string };
 
-const HOURS = Array.from({ length: 11 }, (_, i) => `${String(8 + i).padStart(2, '0')}:00`); // 08:00 ... 18:00
+const HOURS = Array.from({ length: 12 }, (_, i) => `${String(8 + i).padStart(2, '0')}:00`); // 08:00 ... 19:00
 // The Egyptian week starts on Saturday.
 const ORDER = [6, 0, 1, 2, 3, 4, 5];
 
 const select = 'h-10 rounded-lg border border-border bg-card px-2 text-sm font-semibold text-brand-ink focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40 disabled:opacity-40';
 
 /**
- * The workshop's weekly opening hours. Appointments are hourly, so times are whole hours from 08:00 to 18:00.
+ * The workshop's weekly opening hours. Appointments are hourly, so times are whole hours from 08:00 to 19:00.
  * Mount it only while it should be open.
  */
 export default function BusinessHoursDialog({ onClose }: { onClose: () => void }) {

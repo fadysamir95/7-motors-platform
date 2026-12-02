@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Body, Headers, Param, ParseUUIDPipe, Query, UseGuards, Req } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { Throttle } from '@nestjs/throttler';
-import { CheckoutDto } from './dto/checkout.dto';
+import { CheckoutDto, SetShippingDto } from './dto/checkout.dto';
 import { MarkPaymentDto, UpdateOrderStatusDto } from './dto/update-order.dto';
 import { TrackOrderDto } from './dto/track-order.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -62,6 +62,14 @@ export class OrdersController {
   @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
   updateStatus(@Param('id') id: string, @Body() body: UpdateOrderStatusDto, @CurrentUser() user: any) {
     return this.service.updateStatus(id, body.status, body.note, user?.id);
+  }
+
+  /** Staff enter the delivery fee when it is known; the server recomputes the total. */
+  @Patch(':id/shipping')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
+  setShipping(@Param('id', ParseUUIDPipe) id: string, @Body() body: SetShippingDto, @CurrentUser() user: any) {
+    return this.service.setShipping(id, body.shippingFee, user?.id);
   }
 
   @Post(':id/payment')

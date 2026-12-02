@@ -4,6 +4,7 @@ import { RoleName } from '@prisma/client';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './create-test-app';
+import { checkoutBody, placeCheckout } from './checkout-helper';
 
 /** Order tracking for customers without an account: order number plus the phone used when ordering. */
 describe('Order tracking (e2e)', () => {
@@ -45,7 +46,7 @@ describe('Order tracking (e2e)', () => {
     const res = await http()
       .post('/orders/checkout')
       .set('x-session-id', sid)
-      .send({ paymentMethod: 'CASH', fulfillmentMethod: 'DELIVERY', deliveryAddress: 'Secret Street 1', notes: 'internal-note-xyz', guestName: 'Track Buyer', guestPhone });
+      .send(await checkoutBody(app.getHttpServer(), { 'x-session-id': sid }, { fulfillmentMethod: 'DELIVERY', deliveryAddress: 'Secret Street 1', notes: 'internal-note-xyz', guestName: 'Track Buyer', guestPhone }));
     expect(res.status).toBe(201);
     return res.body as { id: string; orderNumber: string };
   }
@@ -94,7 +95,7 @@ describe('Order tracking (e2e)', () => {
 
     const res = await track(order.orderNumber, p);
     expect(res.status).toBe(201);
-    expect(Object.keys(res.body).sort()).toEqual(['createdAt', 'fulfillmentMethod', 'history', 'items', 'orderNumber', 'paymentMethod', 'paymentStatus', 'status', 'total'].sort());
+    expect(Object.keys(res.body).sort()).toEqual(['createdAt', 'fulfillmentMethod', 'history', 'items', 'orderNumber', 'paymentMethod', 'paymentStatus', 'shippingFee', 'shippingPending', 'status', 'total'].sort());
     expect(res.body).toMatchObject({ status: 'PROCESSING', paymentStatus: 'PAID', fulfillmentMethod: 'DELIVERY' });
     expect(Number(res.body.total)).toBe(100);
     expect(res.body.items).toEqual([{ sku: `TR-${run}`, translations: [{ locale: 'en', name: 'Tracked part' }], quantity: 2 }]);
@@ -135,12 +136,12 @@ describe('Order tracking (e2e)', () => {
     const buyer = await user('buyer');
     await http().post('/cart/items').set(authed(buyer.token)).send({ productId, quantity: 1 });
     const p = phone();
-    const order = (await http().post('/orders/checkout').set(authed(buyer.token)).send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestPhone: p })).body as { orderNumber: string };
+    const order = (await placeCheckout(app.getHttpServer(), authed(buyer.token), { guestPhone: p })).body as { orderNumber: string };
     expect((await track(order.orderNumber, p)).status).toBe(201);
 
     const q = phone();
     await http().post('/cart/items').set(authed(buyer.token)).send({ productId, quantity: 1 });
-    const second = (await http().post('/orders/checkout').set(authed(buyer.token)).send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP' })).body as { orderNumber: string };
+    const second = (await placeCheckout(app.getHttpServer(), authed(buyer.token))).body as { orderNumber: string };
     expect((await track(second.orderNumber, q)).status).toBe(404); // no phone on the order or the profile yet
     await prisma.customerProfile.update({ where: { userId: buyer.id }, data: { phone: q } });
     expect((await track(second.orderNumber, q)).status).toBe(201);

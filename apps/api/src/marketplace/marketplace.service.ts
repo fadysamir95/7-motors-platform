@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateListingDto } from './dto/create-listing.dto';
 import { removeListingImages, saveListingImages } from './listing-images';
+import { cleanReportName, removeInspectionReport, saveInspectionReport } from './inspection-report';
 
 /**
  * What a visitor may see of a listing. Never the seller, the account that created it, the rejection reason or the
@@ -21,6 +22,8 @@ const PUBLIC_LISTING_SELECT = {
   description: true,
   status: true,
   publishedAt: true,
+  /** The seller's own document; the page says so and never calls the car "inspected". The file name is not exposed. */
+  inspectionReportUrl: true,
   model: { select: { id: true, name: true, slug: true } },
   images: { orderBy: { sortOrder: 'asc' as const }, select: { id: true, url: true, sortOrder: true } },
 } satisfies Prisma.CarListingSelect;
@@ -34,11 +37,18 @@ export class MarketplaceService {
    * anything is written, the photos are stored under generated names, and they are removed again if the row cannot be saved.
    * Only the reference is returned: the caller is usually an anonymous seller.
    */
-  async createListing(userId: string | undefined, dto: CreateListingDto, files: { buffer: Buffer }[] = []) {
+  async createListing(userId: string | undefined, dto: CreateListingDto, files: { buffer: Buffer }[] = [], report?: { buffer: Buffer; originalname?: string }) {
     if (dto.year > new Date().getFullYear() + 1) throw new BadRequestException('year is in the future');
     const model = await this.prisma.vehicleModel.findUnique({ where: { id: dto.modelId }, select: { id: true } });
     if (!model) throw new BadRequestException('Unknown vehicle model');
     const urls = await saveListingImages(files.map((f) => f.buffer));
+    let reportUrl: string | undefined;
+    try {
+      if (report) reportUrl = await saveInspectionReport(report.buffer);
+    } catch (e) {
+      await removeListingImages(urls);
+      throw e;
+    }
 
     let sellerId: string | undefined;
     if (userId) {
@@ -60,12 +70,15 @@ export class MarketplaceService {
           condition: dto.condition,
           description: dto.description,
           status: 'PENDING_REVIEW',
+          inspectionReportUrl: reportUrl,
+          inspectionReportName: reportUrl ? cleanReportName(report?.originalname) : undefined,
           images: { create: urls.map((url, i) => ({ url, sortOrder: i })) },
         },
         select: { id: true, status: true, createdAt: true, year: true, price: true },
       });
     } catch (e) {
       await removeListingImages(urls);
+      await removeInspectionReport(reportUrl);
       throw e;
     }
     await this.notifications.notifyStaff({

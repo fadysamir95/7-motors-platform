@@ -166,4 +166,21 @@ describe('Part search (e2e)', () => {
     expect((await search(`_ ${run} %`)).sort()).toEqual(plain);
     expect(await prisma.product.count({ where: { id: { in: productIds } } })).toBe(productIds.length);
   });
+
+  it('also searches the brand and the vehicles a part fits', async () => {
+    const brand = `Valeo${run}`;
+    await prisma.product.update({ where: { id: ids.pads }, data: { brand } });
+    expect(await search(brand.toLowerCase())).toEqual(['pads']);
+    expect(await search(`${run} ${brand} brake`)).toEqual(['pads']);
+    const model = await prisma.vehicleModel.create({ data: { slug: `ps-${run}`, name: `Renault Zorbax${run}` } });
+    try {
+      await prisma.productVehicleCompatibility.create({ data: { productId: ids.battery, modelId: model.id } });
+      expect(await search(`zorbax${run}`)).toEqual(['battery']);
+      expect(await search(`${run} battery zorbax${run}`)).toEqual(['battery']);
+      expect(await search(`${run} brake zorbax${run}`)).toEqual([]);
+    } finally {
+      await prisma.productVehicleCompatibility.deleteMany({ where: { modelId: model.id } });
+      await prisma.vehicleModel.delete({ where: { id: model.id } });
+    }
+  });
 });

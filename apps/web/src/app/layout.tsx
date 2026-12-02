@@ -9,6 +9,7 @@ import type { Locale } from '@/lib/i18n';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ToastHost from '@/components/ToastHost';
+import CartPreviewHost from '@/components/CartPreviewHost';
 import { SITE_URL } from '@/lib/site-url';
 
 /*
@@ -90,6 +91,7 @@ async function LocaleShell({ children }: { children: React.ReactNode }) {
         <main id="main" className="min-h-screen">{children}</main>
         <Footer />
         <ToastHost />
+        <CartPreviewHost />
       </LocaleFrame>
     </LocaleProvider>
   );

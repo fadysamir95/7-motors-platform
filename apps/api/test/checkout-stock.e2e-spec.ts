@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './create-test-app';
+import { checkoutBody } from './checkout-helper';
 
 /**
  * P0-4 regression tests: checkout must reserve stock atomically. A read-then-write reservation loses updates
@@ -39,11 +40,11 @@ describe('Checkout stock reservation (e2e)', () => {
     return sessionId;
   }
 
-  const checkout = (sessionId: string) =>
+  const checkout = async (sessionId: string) =>
     http()
       .post('/orders/checkout')
       .set('x-session-id', sessionId)
-      .send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Guest', guestPhone: '01000000000' });
+      .send(await checkoutBody(app.getHttpServer(), { 'x-session-id': sessionId }));
 
   const inventoryOf = (productId: string) => prisma.inventory.findUniqueOrThrow({ where: { productId } });
   const ordersFor = (productId: string) => prisma.order.count({ where: { items: { some: { productId } } } });
@@ -68,7 +69,7 @@ describe('Checkout stock reservation (e2e)', () => {
     const results = await Promise.all(sessions.map((s) => checkout(s)));
 
     expect(results.filter((r) => r.status === 201)).toHaveLength(3);
-    expect(results.filter((r) => r.status === 400)).toHaveLength(12);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(12);
     expect(results.filter((r) => r.status >= 500)).toHaveLength(0);
     expect(await ordersFor(productId)).toBe(3);
     expect(await inventoryOf(productId)).toMatchObject({ stock: 3, reserved: 3 });
@@ -76,12 +77,15 @@ describe('Checkout stock reservation (e2e)', () => {
 
   it('reserves the exact remaining stock and rejects the next buyer', async () => {
     const productId = await newProduct(2);
+    // The second buyer put the part in the cart while it was still available (the cart refuses it once nothing is left).
+    const cartB = await guestCart('exact-b', [[productId, 1]]);
     const first = await checkout(await guestCart('exact-a', [[productId, 2]]));
     expect(first.status).toBe(201);
     expect(await inventoryOf(productId)).toMatchObject({ stock: 2, reserved: 2 });
 
-    const second = await checkout(await guestCart('exact-b', [[productId, 1]]));
-    expect(second.status).toBe(400);
+    const second = await checkout(cartB);
+    expect(second.status).toBe(409);
+    expect(second.body).toMatchObject({ code: 'STOCK_CHANGED', items: [{ requested: 1, available: 0 }] });
     expect(await inventoryOf(productId)).toMatchObject({ stock: 2, reserved: 2 });
     expect(await ordersFor(productId)).toBe(1);
   });
@@ -92,7 +96,7 @@ describe('Checkout stock reservation (e2e)', () => {
 
     const res = await checkout(sessionId);
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
     expect(await inventoryOf(productId)).toMatchObject({ stock: 3, reserved: 0 });
     expect(await ordersFor(productId)).toBe(0);
     const cart = await prisma.cart.findUniqueOrThrow({ where: { sessionId }, include: { items: true } });

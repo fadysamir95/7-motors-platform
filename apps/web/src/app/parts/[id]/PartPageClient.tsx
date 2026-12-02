@@ -1,21 +1,19 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { addToCart } from '@/lib/cart';
+import { addToCartWithPreview } from '@/lib/cart';
 import { showToast } from '@/lib/toast';
 import { useLocale } from '@/components/LocaleProvider';
 import PartDetails from '@/components/PartDetails';
 import RelatedParts from '@/components/RelatedParts';
 import type { PublicPart } from '@/lib/server-api';
 import { ArrowIcon } from '@/components/ui/Icons';
-import { partName } from '@/lib/part-name';
 
 /** The interactive part of a part's page: the shared details with add to cart. The server renders it too, so the content is in the HTML. */
 export default function PartPageClient({ part }: { part: PublicPart }) {
   const { t, locale } = useLocale();
   const [state, setState] = useState<'idle' | 'adding' | 'added'>('idle');
 
-  const name = partName(part.translations, part.sku);
   const categories = part.category?.translations;
   const category = categories?.find((x) => x.locale === locale)?.name ?? categories?.[0]?.name ?? null;
 
@@ -23,9 +21,8 @@ export default function PartPageClient({ part }: { part: PublicPart }) {
     if (state === 'adding') return;
     setState('adding');
     try {
-      await addToCart(part.id, quantity);
+      await addToCartWithPreview(part, quantity);
       setState('added');
-      showToast({ message: t('cartAddedToast').replace('{name}', name), href: '/cart', actionLabel: t('partsViewCart') });
       window.setTimeout(() => setState('idle'), 2500);
     } catch {
       setState('idle');

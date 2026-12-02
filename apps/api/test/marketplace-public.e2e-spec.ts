@@ -5,7 +5,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './create-test-app';
 
-const SAFE_KEYS = ['condition', 'description', 'fuelType', 'id', 'images', 'mileage', 'model', 'price', 'publishedAt', 'status', 'transmission', 'year'];
+const SAFE_KEYS = ['condition', 'description', 'fuelType', 'id', 'images', 'inspectionReportUrl', 'mileage', 'model', 'price', 'publishedAt', 'status', 'transmission', 'year'];
 
 /** What a visitor can read of a car listing: only published or sold ones, and never anything internal. */
 describe('Marketplace: public listing data (e2e)', () => {

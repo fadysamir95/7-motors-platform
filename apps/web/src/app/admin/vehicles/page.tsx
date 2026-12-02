@@ -1,19 +1,20 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { apiDelete, apiPatch, apiPost, apiUpload } from '@/lib/api';
+import { useState } from 'react';
+import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
+import YearRange from '@/components/YearRange';
 import { showToast } from '@/lib/toast';
 import { useAdminList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import Modal from '@/components/ui/Modal';
 import VehicleImage from '@/components/VehicleImage';
+import VehicleGalleryField, { GALLERY_SIZE, emptySlots, type GallerySlots } from '@/components/admin/VehicleGalleryField';
 import { Button } from '@/components/ui/Button';
 import { ListState, PageHeader } from '@/components/admin/kit';
 import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
 
-type Model = { id: string; slug: string; name: string; imageUrl?: string | null; isActive: boolean };
+type Model = { id: string; slug: string; name: string; imageUrl?: string | null; yearFrom?: number | null; yearTo?: number | null; isActive: boolean; parentId?: string | null; childCount?: number };
 
-const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
-const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const MIN_YEAR = 1950;
 
 const DELETE_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 
@@ -33,8 +34,14 @@ export default function AdminVehiclesPage() {
   const [removing, setRemoving] = useState(false);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
-  const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
-  const [dropPhoto, setDropPhoto] = useState(false);
+  const [parentId, setParentId] = useState('');
+  const [yearFrom, setYearFrom] = useState('');
+  const [yearTo, setYearTo] = useState('');
+  const [stillProduced, setStillProduced] = useState(false);
+  const [slots, setSlots] = useState<GallerySlots>(emptySlots);
+  const [hadGallery, setHadGallery] = useState(false); // the saved version already has its five photos
+  const [uploading, setUploading] = useState(false);
+  const [loadingEdit, setLoadingEdit] = useState(false);
   const [slugEdited, setSlugEdited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -46,8 +53,14 @@ export default function AdminVehiclesPage() {
     setEditing(null);
     setName('');
     setSlug('');
-    setPhoto(null);
-    setDropPhoto(false);
+    setParentId('');
+    setYearFrom('');
+    setYearTo('');
+    setStillProduced(false);
+    setSlots(emptySlots());
+    setHadGallery(false);
+    setUploading(false);
+    setLoadingEdit(false);
     setSlugEdited(false);
     setProblem(null);
   };
@@ -56,40 +69,67 @@ export default function AdminVehiclesPage() {
     setEditing(m);
     setName(m.name);
     setSlug(m.slug);
-    setPhoto(null);
-    setDropPhoto(false);
+    setParentId(m.parentId ?? '');
+    setYearFrom(m.yearFrom ? String(m.yearFrom) : '');
+    setYearTo(m.yearTo ? String(m.yearTo) : '');
+    setStillProduced(Boolean(m.yearFrom) && !m.yearTo);
+    setSlots(emptySlots());
+    setHadGallery(false);
     setSlugEdited(true);
     setProblem(null);
+    // The list does not carry the photos; the version's own record does.
+    setLoadingEdit(true);
+    apiGet<{ images?: { url: string }[] }>(`/vehicles/${m.id}`)
+      .then((full) => {
+        const urls = (full.images ?? []).map((i) => i.url);
+        if (urls.length === GALLERY_SIZE) {
+          setSlots(urls);
+          setHadGallery(true);
+        }
+      })
+      .catch(() => setProblem(t('admLoadError')))
+      .finally(() => setLoadingEdit(false));
   };
 
-  // The local preview of a chosen file is released when the choice changes or the page goes away.
-  useEffect(() => (photo ? () => URL.revokeObjectURL(photo.url) : undefined), [photo]);
-
-  const choose = (picked: File | undefined) => {
-    if (!picked) return;
-    if (!IMAGE_TYPES.includes(picked.type)) return setProblem(t('admVehicleImageType'));
-    if (picked.size > MAX_IMAGE_BYTES) return setProblem(t('admVehicleImageTooBig'));
-    setProblem(null);
-    setDropPhoto(false);
-    setPhoto({ file: picked, url: URL.createObjectURL(picked) });
+  /** The message for the first thing wrong with the form, or null. The server checks the same rules again. */
+  const validate = (): string | null => {
+    const next = new Date().getFullYear() + 1;
+    const from = Number(yearFrom);
+    if (!/^\d{4}$/.test(yearFrom.trim()) || from < MIN_YEAR || from > next) return t('admVehicleYearInvalid');
+    if (!stillProduced) {
+      const to = Number(yearTo);
+      if (!/^\d{4}$/.test(yearTo.trim()) || to < MIN_YEAR || to > next) return t('admVehicleYearToInvalid');
+      if (from > to) return t('admVehicleYearOrder');
+    }
+    if (uploading) return t('admVehicleWaitUpload');
+    const filled = slots.filter(Boolean).length;
+    // A new version, or one that already has its photos, needs all five. An older version without any may be saved as it is.
+    const mayStayEmpty = Boolean(editing) && !hadGallery && filled === 0;
+    if (!mayStayEmpty && filled !== GALLERY_SIZE) return t('admVehicleNeedFive');
+    return null;
   };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || loadingEdit) return;
+    const invalid = validate();
+    if (invalid) return setProblem(invalid);
     setSaving(true);
     setProblem(null);
     try {
-      const body = { name: name.trim(), slug: slug.trim() };
-      const saved = editing ? await apiPatch(`/vehicles/${editing.id}`, body) : await apiPost('/vehicles', body);
-      let photoFailed = false;
-      try {
-        if (photo) await apiUpload(`/vehicles/${saved.id}/image`, photo.file);
-        else if (dropPhoto && editing) await apiDelete(`/vehicles/${editing.id}/image`);
-      } catch {
-        photoFailed = true;
-      }
-      showToast(photoFailed ? { message: t('admVehicleImageFailed'), tone: 'error' } : { message: t(editing ? 'admVehicleUpdated' : 'admVehicleSaved') });
+      // An empty parent sends null, which takes a model out from under its parent; no last year means still produced.
+      const images = slots.filter((u): u is string => Boolean(u));
+      const body = {
+        name: name.trim(),
+        slug: slug.trim(),
+        parentId: parentId || null,
+        yearFrom: Number(yearFrom),
+        yearTo: stillProduced ? null : Number(yearTo),
+        ...(images.length === GALLERY_SIZE ? { images } : {}),
+      };
+      if (editing) await apiPatch(`/vehicles/${editing.id}`, body);
+      else await apiPost('/vehicles', body);
+      showToast({ message: t(editing ? 'admVehicleUpdated' : 'admVehicleSaved') });
       close();
       list.reload();
     } catch (err) {
@@ -145,6 +185,9 @@ export default function AdminVehiclesPage() {
               <div className="p-3.5">
                 <h2 className="truncate font-extrabold text-brand-ink">{m.name}</h2>
                 <p className="truncate text-xs text-muted" dir="ltr" style={{ textAlign: 'start' }}>{m.slug}</p>
+                <YearRange from={m.yearFrom} to={m.yearTo} className="mt-0.5 text-sm font-bold text-brand-ink" />
+                {m.parentId ? <p className="mt-1 truncate text-xs font-bold text-brand-ink">{t('admVehicleUnder').replace('{name}', list.items.find((x) => x.id === m.parentId)?.name ?? '')}</p> : null}
+                {m.childCount ? <p className="mt-1 text-xs font-bold text-brand-ink">{t('vehVersions').replace('{n}', String(m.childCount))}</p> : null}
                 <label className="mt-3 flex cursor-pointer items-center justify-between gap-3 text-sm font-bold text-brand-ink">
                   <span>{m.isActive ? t('admVehicleOn') : t('admVehicleOff')}</span>
                   <span className="relative inline-flex">
@@ -178,32 +221,41 @@ export default function AdminVehiclesPage() {
               <p className="mt-1.5 text-xs text-muted">{t('admSlugHint')}</p>
             </div>
             <div>
-              <span className="text-sm font-bold text-brand-ink">{t('admVehicleImage')}</span>
-              <div className="mt-1.5 overflow-hidden rounded-xl border border-border">
-                <VehicleImage
-                  key={photo?.url ?? (dropPhoto ? 'none' : editing?.imageUrl ?? 'none')}
-                  imageUrl={photo?.url ?? (dropPhoto ? null : editing?.imageUrl ?? null)}
-                  slug={dropPhoto || !editing ? null : editing.slug}
-                  name={name || slug}
-                  sizes="400px"
-                  className="aspect-[3/2]"
-                />
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <label className="inline-flex h-10 cursor-pointer items-center rounded-lg border border-border px-4 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-within:outline-2 focus-within:outline-brand-ink">
-                  {photo || editing?.imageUrl ? t('admVehicleImageChange') : t('admVehicleImageChoose')}
-                  <input suppressHydrationWarning type="file" accept={IMAGE_TYPES.join(',')} className="sr-only" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ''; }} />
-                </label>
-                {photo || (editing?.imageUrl && !dropPhoto) ? (
-                  <button type="button" onClick={() => { setPhoto(null); setDropPhoto(Boolean(editing?.imageUrl)); }} className="inline-flex h-10 items-center rounded-lg px-3 text-sm font-bold text-red-700 transition hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700">
-                    {t('admVehicleImageRemove')}
-                  </button>
-                ) : null}
-              </div>
-              <p className="mt-1.5 text-xs text-muted">{t('admVehicleImageHint')}</p>
+              <label htmlFor="vm-parent" className="text-sm font-bold text-brand-ink">{t('admVehicleParent')}</label>
+              <select
+                suppressHydrationWarning
+                id="vm-parent"
+                value={parentId}
+                onChange={(e) => setParentId(e.target.value)}
+                disabled={Boolean(editing?.childCount)}
+                className={`${field} border-border`}
+              >
+                <option value="">{t('admVehicleParentNone')}</option>
+                {list.items.filter((x) => !x.parentId && x.id !== editing?.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+              <p className="mt-1.5 text-xs text-muted">{editing?.childCount ? t('admVehicleHasChildren') : t('admVehicleParentHint')}</p>
             </div>
+            <div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="vm-from" className="text-sm font-bold text-brand-ink">{t('admVehicleYearFrom')}</label>
+                  <input suppressHydrationWarning id="vm-from" dir="ltr" inputMode="numeric" maxLength={4} value={yearFrom} placeholder="2008" onChange={(e) => setYearFrom(e.target.value.replace(/\D/g, ''))} className={`${field} border-border text-start`} />
+                </div>
+                <div>
+                  <label htmlFor="vm-to" className="text-sm font-bold text-brand-ink">{t('admVehicleYearTo')}</label>
+                  <input suppressHydrationWarning id="vm-to" dir="ltr" inputMode="numeric" maxLength={4} value={stillProduced ? '' : yearTo} placeholder="2016" disabled={stillProduced} onChange={(e) => setYearTo(e.target.value.replace(/\D/g, ''))} className={`${field} border-border text-start disabled:bg-slate-100`} />
+                </div>
+              </div>
+              <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-brand-ink">
+                <input suppressHydrationWarning type="checkbox" checked={stillProduced} onChange={(e) => setStillProduced(e.target.checked)} className="h-4 w-4 accent-brand-ink" />
+                {t('admVehicleStillProduced')}
+              </label>
+              <p className="mt-1.5 text-xs text-muted">{t('admVehicleYearsHint')}</p>
+            </div>
+            <VehicleGalleryField slots={slots} onChange={setSlots} onBusyChange={setUploading} />
+            {editing && !hadGallery && !loadingEdit ? <p className="text-xs font-semibold text-amber-900">{t('admVehicleLegacyNote')}</p> : null}
             {problem ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{problem}</p> : null}
-            <button type="submit" disabled={saving || !name.trim() || !slug.trim()} className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-brand-lime font-semibold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">
+            <button type="submit" disabled={saving || uploading || loadingEdit || !name.trim() || !slug.trim()} className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-brand-lime font-semibold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">
               {saving ? t('apSaving') : t('admSave')}
             </button>
           </form>

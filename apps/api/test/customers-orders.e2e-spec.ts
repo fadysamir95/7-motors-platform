@@ -4,6 +4,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CustomersService } from '../src/customers/customers.service';
 import { createTestApp } from './create-test-app';
+import { checkoutBody } from './checkout-helper';
 
 /**
  * P0-1 regression tests: customer profiles are created at registration, "my orders" only ever returns the
@@ -44,7 +45,7 @@ describe('Customer profiles and order ownership (e2e)', () => {
     const res = await http()
       .post('/orders/checkout')
       .set(authed(token))
-      .send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP' });
+      .send(await checkoutBody(app.getHttpServer(), authed(token)));
     expect(res.status).toBe(201);
     return res.body as { id: string; customerId: string | null };
   }
@@ -189,7 +190,7 @@ describe('Customer profiles and order ownership (e2e)', () => {
       const guest = await http()
         .post('/orders/checkout')
         .set('x-session-id', sessionId)
-        .send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Guest', guestPhone: '01000000000' });
+        .send(await checkoutBody(app.getHttpServer(), { 'x-session-id': sessionId }));
       expect(guest.status).toBe(201);
       expect(guest.body.customerId).toBeNull();
 

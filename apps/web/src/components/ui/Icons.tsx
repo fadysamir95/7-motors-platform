@@ -79,3 +79,21 @@ export const FuelIcon = (p: IconProps) => (
 export const TransmissionIcon = (p: IconProps) => (
   <Svg {...p}><circle cx="6" cy="5.5" r="1.8" /><circle cx="12" cy="5.5" r="1.8" /><circle cx="18" cy="5.5" r="1.8" /><circle cx="6" cy="18.5" r="1.8" /><circle cx="12" cy="18.5" r="1.8" /><path d="M6 7.3v9.4M12 7.3v9.4M18 7.3V12H6" /></Svg>
 );
+
+/** Brand glyphs for the footer (filled, single colour, follow the text colour). */
+function Glyph({ children, ...props }: IconProps & { children: React.ReactNode }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" {...props}>
+      {children}
+    </svg>
+  );
+}
+export const FacebookIcon = (p: IconProps) => (
+  <Glyph {...p}><path d="M13.5 21v-8h2.7l.4-3.1h-3.1V7.9c0-.9.3-1.5 1.6-1.5h1.7V3.6c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1v2.3H7.7V13h2.7v8h3.1z" /></Glyph>
+);
+export const InstagramIcon = (p: IconProps) => (
+  <Glyph {...p}><path d="M7.5 3h9A4.5 4.5 0 0 1 21 7.5v9a4.5 4.5 0 0 1-4.5 4.5h-9A4.5 4.5 0 0 1 3 16.5v-9A4.5 4.5 0 0 1 7.5 3zm0 1.8A2.7 2.7 0 0 0 4.8 7.5v9a2.7 2.7 0 0 0 2.7 2.7h9a2.7 2.7 0 0 0 2.7-2.7v-9a2.7 2.7 0 0 0-2.7-2.7h-9zM12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 1.8a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4zm5-2.6a1.05 1.05 0 1 1 0 2.1 1.05 1.05 0 0 1 0-2.1z" /></Glyph>
+);
+export const TiktokIcon = (p: IconProps) => (
+  <Glyph {...p}><path d="M16.6 3c.3 2.4 1.7 3.9 4 4.1v3a7 7 0 0 1-4-1.3v6.1A5.9 5.9 0 1 1 10.7 9v3.1a2.9 2.9 0 1 0 2.1 2.8V3h3.8z" /></Glyph>
+);

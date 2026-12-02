@@ -5,6 +5,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { effectivePrice } from '../src/catalog/pricing';
 import { createTestApp } from './create-test-app';
+import { placeCheckout } from './checkout-helper';
 
 /** Sale prices: entered by staff, validated, and used by checkout (decided by the server, in exact decimals). */
 describe('Sale prices (e2e)', () => {
@@ -37,7 +38,7 @@ describe('Sale prices (e2e)', () => {
     http()
       .post('/products')
       .set(authed())
-      .send({ sku: `SP-${run}-${seq++}`, price: 100, stock: 50, translations: [{ locale: 'ar', name: `قطعة خصم ${run}` }, { locale: 'en', name: `Sale part ${run}` }], ...extra });
+      .send({ sku: `SP-${run}-${seq++}`, price: 100, stock: 50, images: ['/uploads/parts/sale.png'], translations: [{ locale: 'ar', name: `قطعة خصم ${run}` }, { locale: 'en', name: `Sale part ${run}` }], ...extra });
   const make = async (extra: Record<string, unknown> = {}) => {
     const res = await create(extra);
     expect(res.status).toBe(201);
@@ -51,7 +52,7 @@ describe('Sale prices (e2e)', () => {
     const sid = (await http().post('/cart/session')).body.sessionId as string;
     sessionIds.push(sid);
     await http().post('/cart/items').set('x-session-id', sid).send({ productId, quantity });
-    const res = await http().post('/orders/checkout').set('x-session-id', sid).send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Sale Buyer', guestPhone: '01011112222' });
+    const res = await placeCheckout(app.getHttpServer(), { 'x-session-id': sid }, { guestName: 'Sale Buyer', guestPhone: '01011112222' });
     expect(res.status).toBe(201);
     return prisma.order.findUniqueOrThrow({ where: { id: res.body.id }, include: { items: true, payments: true } });
   }

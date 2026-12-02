@@ -4,6 +4,7 @@ import { RoleName } from '@prisma/client';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './create-test-app';
+import { placeCheckout } from './checkout-helper';
 
 /** New orders, bookings, requests, listings and low stock alert the staff; the alerts carry no contact details. */
 describe('Staff alerts (e2e)', () => {
@@ -51,7 +52,7 @@ describe('Staff alerts (e2e)', () => {
     const sid = (await http().post('/cart/session')).body.sessionId as string;
     sessionIds.push(sid);
     await http().post('/cart/items').set('x-session-id', sid).send({ productId, quantity });
-    const res = await http().post('/orders/checkout').set('x-session-id', sid).send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Alert Buyer', guestPhone: PHONE });
+    const res = await placeCheckout(app.getHttpServer(), { 'x-session-id': sid }, { guestName: 'Alert Buyer', guestPhone: PHONE });
     expect(res.status).toBe(201);
     return res.body as { id: string; orderNumber: string };
   }
@@ -113,7 +114,7 @@ describe('Staff alerts (e2e)', () => {
   });
 
   it('a wholesale request, a parts request, a car listing and a booking each alert the staff', async () => {
-    const wholesale = await http().post('/wholesale/requests').send({ businessName: `Alert Biz ${run}`, contactPerson: 'Contact', phone: PHONE, city: 'Cairo', items: [{ productName: 'Pads', quantity: 4 }] });
+    const wholesale = await http().post('/wholesale/requests').send({ businessName: `Alert Biz ${run}`, contactPerson: 'Contact', phone: PHONE, city: 'Cairo', address: '12 Test St, Cairo', items: [{ productName: 'Pads', quantity: 4 }] });
     expect(wholesale.status).toBe(201);
     const w = await alertsWith('WHOLESALE_REQUEST', `Alert Biz ${run}`);
     expect(w).toHaveLength(1);

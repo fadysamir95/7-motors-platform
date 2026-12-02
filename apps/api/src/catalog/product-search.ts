@@ -3,7 +3,8 @@ import { PrismaService } from '../prisma/prisma.service';
 
 /**
  * Part search that forgives how people type.
- *  - Words are matched in any order: every word must appear somewhere in the name or the part numbers.
+ *  - Words are matched in any order: every word must appear somewhere in the name, the part numbers, the brand or a
+ *    vehicle model the part fits.
  *  - Part numbers match however they are written ("7700 274 177", "7700-274-177", "7700274177").
  *  - Arabic spelling variants count as the same letter (أ إ آ ا, ة ه, ى ي, ؤ و, ئ ي), diacritics are ignored, and
  *    Arabic-Indic digits equal ordinary digits.
@@ -34,6 +35,10 @@ export const codeKey = (text: string) => normalizeText(text).replace(/[^a-z0-9]/
 
 // The same normalisation, done by the database on the stored values.
 const NAME = Prisma.raw(`translate(regexp_replace(lower(tr."name"), '[ً-ٰٟـ]', '', 'g'), '${FROM}', '${TO}')`);
+/** The same normalisation for any text column (used for the brand and the vehicle model names). */
+export const normalized = (expr: string) => Prisma.raw(`translate(regexp_replace(lower(coalesce(${expr}, '')), '[ً-ٰٟـ]', '', 'g'), '${FROM}', '${TO}')`);
+const BRAND = normalized('p."brand"');
+const MODEL_NAME = normalized('m."name"');
 const strip = (column: string) => Prisma.raw(`regexp_replace(lower(coalesce(p."${column}", '')), '[^a-z0-9]', '', 'g')`);
 const CODES = [strip('sku'), strip('partCode'), strip('oemReference')];
 
@@ -57,6 +62,9 @@ export async function rankedProductIds(prisma: PrismaService, search: string): P
     const like = `%${term}%`;
     const asCode = codeKey(term);
     const options: Prisma.Sql[] = [Prisma.sql`EXISTS (SELECT 1 FROM "ProductTranslation" tr WHERE tr."productId" = p."id" AND ${NAME} LIKE ${like})`];
+    // The brand, and the vehicles the part fits ("logan" finds parts compatible with a Logan).
+    options.push(Prisma.sql`${BRAND} LIKE ${like}`);
+    options.push(Prisma.sql`EXISTS (SELECT 1 FROM "ProductVehicleCompatibility" c JOIN "VehicleModel" m ON m."id" = c."modelId" WHERE c."productId" = p."id" AND ${MODEL_NAME} LIKE ${like})`);
     if (asCode.length >= 2) for (const code of CODES) options.push(Prisma.sql`${code} LIKE ${`%${asCode}%`}`);
     return Prisma.sql`(${Prisma.join(options, ' OR ')})`;
   });

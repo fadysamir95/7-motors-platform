@@ -13,8 +13,19 @@ export class VehiclesController {
   constructor(private service: VehiclesService) {}
 
   @Get()
-  list(@Query('active') active?: string) {
-    return this.service.list(active === 'true');
+  list(@Query('active') active?: string, @Query('topLevel') topLevel?: string) {
+    return this.service.list(active === 'true', topLevel === 'true');
+  }
+
+  /** Staff upload one photo (multipart field "file"); the answer is its address, which the version form then saves. Declared before ':id' routes. */
+  @Post('images')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 0 } }))
+  uploadGalleryImage(@UploadedFile() file?: { buffer: Buffer }) {
+    if (!file) throw new BadRequestException('Send the photo in a "file" field');
+    return this.service.uploadImage(file);
   }
 
   @Get(':id')

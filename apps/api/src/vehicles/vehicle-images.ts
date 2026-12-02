@@ -15,7 +15,7 @@ export const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpg: 'imag
 const uploadRoot = () => process.env.UPLOAD_DIR || (process.env.NODE_ENV === 'test' ? join(tmpdir(), 'motors-test-uploads') : join(process.cwd(), 'uploads'));
 
 /** What staff can upload; each kind has its own folder and its own public address (/uploads/<kind>/<file>). */
-export type UploadKind = 'vehicles' | 'parts' | 'listings';
+export type UploadKind = 'vehicles' | 'parts' | 'listings' | 'reports';
 export const uploadDirFor = (kind: UploadKind) => join(uploadRoot(), kind);
 export const uploadDir = () => uploadDirFor('vehicles');
 

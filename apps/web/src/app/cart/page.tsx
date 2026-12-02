@@ -47,11 +47,17 @@ export default function CartPage() {
 
   useEffect(() => {
     let alive = true;
-    fetchCart()
-      .then((cart) => alive && setState({ status: 'ready', cart: { items: cart?.items ?? [] } }))
-      .catch(() => alive && setState({ status: 'error' }));
+    const load = () =>
+      fetchCart()
+        .then((cart) => alive && setState({ status: 'ready', cart: { items: cart?.items ?? [] } }))
+        .catch(() => alive && setState({ status: 'error' }));
+    load();
+    // Something added from "parts you may also need" shows up here without a reload.
+    const onChanged = () => void load();
+    window.addEventListener('cart:changed', onChanged);
     return () => {
       alive = false;
+      window.removeEventListener('cart:changed', onChanged);
     };
   }, [attempt]);
 
@@ -211,13 +217,20 @@ export default function CartPage() {
               <h2 id="cart-summary" className="text-lg font-extrabold text-brand-ink">{t('cartSummary')}</h2>
               <dl className="mt-4 space-y-2.5 text-sm">
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-muted">{t('cartItemsTotal')} ({countLabel})</dt>
+                  <dt className="text-muted">{t('cartSubtotal')} ({countLabel})</dt>
                   <dd className="font-semibold text-brand-ink" dir="ltr">{formatPrice(total, locale)}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted">{t('cartShipping')}</dt>
+                  <dd className="font-semibold text-brand-ink">{t('cartShippingLater')}</dd>
                 </div>
               </dl>
               <div className="mt-4 flex items-end justify-between gap-3 border-t border-border pt-4">
-                <span className="font-bold text-brand-ink">{t('total')}</span>
-                <span className="text-3xl text-brand-ink" dir="ltr"><PriceText value={formatPrice(total, locale)} /></span>
+                <span className="font-bold text-brand-ink">{t('cartEstimatedTotal')}</span>
+                <span className="text-end">
+                  <span className="block text-3xl text-brand-ink" dir="ltr"><PriceText value={formatPrice(total, locale)} /></span>
+                  <span className="block text-xs font-semibold text-muted">{t('cartPlusShipping')}</span>
+                </span>
               </div>
 
               {hasProblem ? (

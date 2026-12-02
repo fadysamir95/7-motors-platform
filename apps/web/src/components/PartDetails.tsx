@@ -10,8 +10,9 @@ import { Button } from '@/components/ui/Button';
 import CarLoader from '@/components/ui/CarLoader';
 import PriceTag from '@/components/PriceTag';
 import EnglishName from '@/components/EnglishName';
+import CountryOrigin from '@/components/CountryOrigin';
 import { partName } from '@/lib/part-name';
-import { CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
+import { ArrowIcon, CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
 
 export type PartProduct = {
   id: string;
@@ -105,6 +106,7 @@ export default function PartDetails({
   const available = product.inventory ? Math.max(0, product.inventory.stock - (product.inventory.reserved ?? 0)) : 0;
   const inStock = available > 0;
   const maxQty = Math.min(MAX_QTY, Math.max(1, available));
+  const go = (step: number) => setPhoto((i) => (i + step + images.length) % images.length);
 
   const specs: { label: string; value: React.ReactNode }[] = [
     ...(product.brand ? [{ label: t('pdBrand'), value: product.brand }] : []),
@@ -112,7 +114,6 @@ export default function PartDetails({
     ...(product.partCode ? [{ label: t('partsCode'), value: <span dir="ltr">{product.partCode}</span> }] : []),
     ...(product.oemReference ? [{ label: t('pdOem'), value: <span dir="ltr">{product.oemReference}</span> }] : []),
     { label: t('pdSku'), value: <span dir="ltr">{product.sku}</span> },
-    ...(product.countryOfOrigin ? [{ label: t('countryOfOrigin'), value: product.countryOfOrigin }] : []),
   ];
 
   // Models that fit for the same years are listed together, so a part that fits everything reads as one line.
@@ -132,7 +133,18 @@ export default function PartDetails({
 
       {/* gallery */}
       <div className="bg-slate-100 p-4 md:p-5">
-        <div className="relative aspect-square overflow-hidden rounded-2xl bg-card">
+        <div
+          className="relative aspect-square overflow-hidden rounded-2xl bg-card"
+          tabIndex={images.length > 1 ? 0 : undefined}
+          onKeyDown={(e) => {
+            if (images.length < 2) return;
+            // Arrow keys follow the reading direction: in Arabic the right arrow goes back.
+            const forward = document.documentElement.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+            const back = forward === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+            if (e.key === forward) { e.preventDefault(); go(1); }
+            if (e.key === back) { e.preventDefault(); go(-1); }
+          }}
+        >
           {images[photo]?.url ? (
             <PhotoImage url={images[photo].url} alt={name} sizes="(min-width: 768px) 45vw, 100vw" className="object-contain" />
           ) : (
@@ -140,6 +152,22 @@ export default function PartDetails({
               <PartsIcon width={72} height={72} strokeWidth={1.1} />
             </div>
           )}
+          {images.length > 1 ? (
+            <>
+              {[-1, 1].map((step) => (
+                <button
+                  key={step}
+                  type="button"
+                  onClick={() => go(step)}
+                  aria-label={step === 1 ? t('pdNextPhoto') : t('pdPrevPhoto')}
+                  className={`absolute top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-brand-bone/90 text-brand-ink shadow transition hover:bg-brand-bone focus-visible:outline-2 focus-visible:outline-brand-ink ${step === 1 ? 'end-2' : 'start-2'}`}
+                >
+                  <ArrowIcon width={16} height={16} className={step === 1 ? '' : 'rotate-180'} />
+                </button>
+              ))}
+              <span className="absolute bottom-2 end-2 rounded-full bg-brand-ink/70 px-2.5 py-0.5 text-xs font-bold text-brand-bone" dir="ltr">{photo + 1} / {images.length}</span>
+            </>
+          ) : null}
         </div>
         {images.length > 1 ? (
           <ul className="mt-3 grid grid-cols-5 gap-2">
@@ -168,7 +196,8 @@ export default function PartDetails({
         </div>
         <Title id={titleId} className="mt-3 text-2xl font-extrabold leading-snug text-brand-ink">{name}</Title>
         <EnglishName translations={product.translations} />
-        <p className="mt-2 text-3xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
+        <CountryOrigin value={product.countryOfOrigin} size="md" className="mt-3" />
+        <p className="mt-3 text-3xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
           <PriceTag product={product} />
         </p>
 

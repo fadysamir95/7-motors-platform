@@ -18,11 +18,11 @@ const errorText = 'mt-1 text-sm font-semibold text-red-700';
 
 type Model = { id: string; name: string };
 type Item = { uid: string; productName: string; partCode: string; modelId: string; quantity: string };
-type Form = { businessName: string; contactPerson: string; phone: string; whatsapp: string; email: string; city: string; businessType: string; notes: string };
+type Form = { businessName: string; contactPerson: string; phone: string; whatsapp: string; email: string; city: string; address: string; businessType: string; notes: string };
 
 /** The first line has a fixed id: a random one would differ between the server HTML and the first client render (hydration error). Lines added later are created in the browser only. */
 const blankItem = (uid: string = newId()): Item => ({ uid, productName: '', partCode: '', modelId: '', quantity: '1' });
-const BLANK: Form = { businessName: '', contactPerson: '', phone: '', whatsapp: '', email: '', city: '', businessType: '', notes: '' };
+const BLANK: Form = { businessName: '', contactPerson: '', phone: '', whatsapp: '', email: '', city: '', address: '', businessType: '', notes: '' };
 
 /** Business types offered in the list (stored as the label the shopper saw, which is what the sales team reads). */
 const TYPES = ['wzTypeWorkshop', 'wzTypeShop', 'wzTypeFleet', 'wzTypeDealer', 'wzTypeOther'] as const;
@@ -91,6 +91,7 @@ export default function WholesalePage() {
     if (form.contactPerson.trim().length < 2) next.contactPerson = t('prRequired');
     if (!PHONE_RE.test(form.phone.trim())) next.phone = t('prPhoneInvalid');
     if (whatsappValue.trim() && !PHONE_RE.test(whatsappValue.trim())) next.whatsapp = t('prPhoneInvalid');
+    if (form.address.trim().length < 5) next.address = t('prRequired');
     if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) next.email = t('wzEmailInvalid');
     for (const i of items) {
       if (!i.productName.trim() && !i.partCode.trim()) next[`item-${i.uid}`] = t('wzItemNeed');
@@ -115,6 +116,7 @@ export default function WholesalePage() {
         whatsapp: whatsappValue.trim(),
         email: form.email.trim(),
         city: form.city.trim(),
+        address: form.address.trim(),
         businessType: form.businessType,
         notes: form.notes.trim(),
         items: items.map((i) => ({
@@ -242,6 +244,23 @@ export default function WholesalePage() {
               </div>
               {text('ws-email', 'email', 'email', { type: 'email', ltr: true, max: 120, auto: 'email' })}
               {text('ws-city', 'city', 'city', { max: 80, auto: 'address-level2' })}
+              <div className="sm:col-span-2">
+                <label htmlFor="ws-address" className={label}>{t('wzAddress')}</label>
+                <textarea
+                  id="ws-address"
+                  rows={2}
+                  className={field}
+                  value={form.address}
+                  onChange={set('address')}
+                  maxLength={300}
+                  placeholder={t('wzAddressHint')}
+                  autoComplete="street-address"
+                  aria-required="true"
+                  aria-invalid={Boolean(errors.address)}
+                  aria-describedby={errors.address ? 'ws-address-err' : undefined}
+                />
+                {errors.address ? <p id="ws-address-err" className={errorText}>{errors.address}</p> : null}
+              </div>
               <div className="sm:col-span-2">
                 <label htmlFor="ws-type" className={label}>
                   {t('businessType')}<span className="ms-1 font-normal text-muted">({t('wzOptional')})</span>

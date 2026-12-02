@@ -5,6 +5,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { confirmationToken } from '../src/orders/order-token';
 import { createTestApp } from './create-test-app';
+import { placeCheckout } from './checkout-helper';
 
 /** P0-7 regression tests: the buyer (account owner or guest with the token) can read a safe order summary, nobody else can. */
 describe('Order confirmation (e2e)', () => {
@@ -45,14 +46,14 @@ describe('Order confirmation (e2e)', () => {
     const sessionId = await mint();
     sessionIds.push(sessionId);
     await http().post('/cart/items').set('x-session-id', sessionId).send({ productId, quantity: 2 });
-    const res = await http().post('/orders/checkout').set('x-session-id', sessionId).send(body);
+    const res = await placeCheckout(app.getHttpServer(), { 'x-session-id': sessionId }, body);
     expect(res.status).toBe(201);
     return res.body as { id: string; confirmationToken: string };
   }
 
   async function userOrder(token: string) {
     await http().post('/cart/items').set(authed(token)).send({ productId, quantity: 1 });
-    const res = await http().post('/orders/checkout').set(authed(token)).send(body);
+    const res = await placeCheckout(app.getHttpServer(), authed(token), body);
     expect(res.status).toBe(201);
     return res.body as { id: string; confirmationToken: string };
   }
@@ -120,8 +121,8 @@ describe('Order confirmation (e2e)', () => {
       sessionIds.push(sessionId);
       await http().post('/cart/items').set('x-session-id', sessionId).send({ productId, quantity: 1 });
       const idempotencyKey = randomUUID();
-      const first = await http().post('/orders/checkout').set('x-session-id', sessionId).send({ ...body, idempotencyKey });
-      const again = await http().post('/orders/checkout').set('x-session-id', sessionId).send({ ...body, idempotencyKey });
+      const first = await placeCheckout(app.getHttpServer(), { 'x-session-id': sessionId }, { ...body, idempotencyKey });
+      const again = await placeCheckout(app.getHttpServer(), { 'x-session-id': sessionId }, { ...body, idempotencyKey });
       expect(again.body.id).toBe(first.body.id);
       expect(again.body.confirmationToken).toBe(first.body.confirmationToken);
     });
@@ -157,7 +158,7 @@ describe('Order confirmation (e2e)', () => {
     const order = await guestOrder();
     const res = await confirmation(order.id).set('x-order-token', order.confirmationToken);
     expect(Object.keys(res.body).sort()).toEqual(
-      ['createdAt', 'deliveryAddress', 'fulfillmentMethod', 'id', 'items', 'orderNumber', 'paymentMethod', 'paymentStatus', 'shippingFee', 'status', 'subtotal', 'tax', 'total'].sort(),
+      ['createdAt', 'deliveryAddress', 'fulfillmentMethod', 'id', 'items', 'orderNumber', 'paymentMethod', 'paymentStatus', 'shippingFee', 'shippingPending', 'status', 'subtotal', 'tax', 'total'].sort(),
     );
     const text = JSON.stringify(res.body);
     for (const secret of ['internal-note', '01012345678', 'Guest Buyer', order.confirmationToken, 'providerRef', 'idempotencyKey']) {

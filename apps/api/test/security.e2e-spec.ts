@@ -79,6 +79,7 @@ describe('Staff area security (e2e)', () => {
     sku: `SEC-${run}-${suffix}`,
     price: 100,
     translations: [{ locale: 'ar', name: `قطعة أمان ${suffix}` }, { locale: 'en', name: `Sec part ${suffix}` }],
+    images: ['/uploads/parts/sec.png'],
     ...extra,
   });
 
@@ -136,6 +137,7 @@ describe('Staff area security (e2e)', () => {
         'public POST /wholesale/parts-requests',
         'public POST /wholesale/requests',
         'public POST /wholesale/stock-alerts',
+        'public POST /wholesale/car-interest',
       ].sort((a, b) => a.split(' ').slice(1).join(' ').localeCompare(b.split(' ').slice(1).join(' '))));
     });
 
@@ -159,6 +161,7 @@ describe('Staff area security (e2e)', () => {
         'public GET /products/related',
         'public GET /uploads/listings/:file',
         'public GET /uploads/parts/:file',
+        'public GET /uploads/reports/:file',
         'public GET /uploads/vehicles/:file',
         'public GET /vehicles',
         'public GET /vehicles/:id',
@@ -344,7 +347,7 @@ describe('Staff area security (e2e)', () => {
 
   describe('public wholesale form', () => {
     const form = (extra: Record<string, unknown> = {}) => ({
-      businessName: `SEC-${run} Garage`, contactPerson: 'Omar', phone: '01012345678', items: [{ productName: 'Brake pads', quantity: 2 }], ...extra,
+      businessName: `SEC-${run} Garage`, contactPerson: 'Omar', phone: '01012345678', address: '12 Test St, Cairo', items: [{ productName: 'Brake pads', quantity: 2 }], ...extra,
     });
 
     it('accepts the web form (blank optional fields included) and stores it as NEW', async () => {
@@ -353,10 +356,22 @@ describe('Staff area security (e2e)', () => {
       expect(res.body.status).toBe('NEW');
     });
 
+    it('stores the address (trimmed) and the staff list shows it', async () => {
+      const res = await http().post('/wholesale/requests').send(form({ address: '  45 Nile Rd, Giza  ' }));
+      expect(res.status).toBe(201);
+      const list = await http().get('/wholesale/requests?limit=100').set(authed(adminToken));
+      const mine = (list.body.items ?? list.body).find((r: { id: string }) => r.id === res.body.id);
+      expect(mine.address).toBe('45 Nile Rd, Giza');
+    });
+
     it.each([
       ['no items', { items: [] }],
       ['too many items', { items: Array.from({ length: 51 }, () => ({ productName: 'x', quantity: 1 })) }],
       ['a bad phone', { phone: 'call me' }],
+      ['no address', { address: undefined }],
+      ['a blank address', { address: '   ' }],
+      ['a too short address', { address: 'abc' }],
+      ['a huge address', { address: 'x'.repeat(301) }],
       ['a negative quantity', { items: [{ productName: 'x', quantity: -1 }] }],
       ['an absurd quantity', { items: [{ productName: 'x', quantity: 10 ** 9 }] }],
       ['a status of the caller\'s choosing', { status: 'APPROVED' }],

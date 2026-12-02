@@ -10,6 +10,8 @@ import { effectivePrice } from '../catalog/pricing';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
 import { CustomersService } from '../customers/customers.service';
+import { CheckoutConflict } from './checkout-errors';
+import { randomInt } from 'crypto';
 
 @Injectable()
 export class OrdersService {
@@ -19,104 +21,172 @@ export class OrdersService {
     private notifications: NotificationsService,
   ) {}
 
+  /**
+   * Places an order from the caller's cart.
+   *
+   *  - Money is decided here. The browser sends only the idempotency key, the contact details and the products total
+   *    it showed the customer (`expectedSubtotal`); that figure is never charged, only compared: if the real total is
+   *    different the order is refused with PRICE_CHANGED and the new figures, so nobody pays an amount they did not review.
+   *  - The whole decision runs in one transaction that first locks the cart row. A second checkout of the same cart
+   *    (another tab, a retry with a new key) waits, then finds the cart empty, so one cart can never become two orders.
+   *  - Stock is reserved with one conditional UPDATE per product (see reserveStock).
+   *  - The idempotency key is stored on the payment (unique). Repeating a request returns the original order; two
+   *    simultaneous requests with the same key end in one order (the loser hits the unique index and gets the winner's).
+   *  - A delivery order is created with the shipping fee pending: its total is the goods only until staff set the fee.
+   */
   async checkout(userId: string | undefined, dto: CheckoutDto, sessionId?: string) {
-    // idempotency
-    if (dto.idempotencyKey) {
-      const existing = await this.prisma.payment.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
-      if (existing) {
-        const order = await this.prisma.order.findFirst({ where: { payments: { some: { id: existing.id } } }, include: { items: true } });
-        return order && { ...order, confirmationToken: confirmationToken(order.id) };
-      }
-    }
+    const customerId = userId ? await this.getCustomerId(userId) : undefined;
 
-    // get cart
+    const replay = await this.replayCheckout(dto.idempotencyKey, customerId);
+    if (replay) return replay;
+
     // The cart belongs to the account, or to the guest session sent in the header. With neither there is no cart:
     // an undefined filter would match somebody else's.
     if (!userId && !(typeof sessionId === 'string' && sessionId.length > 0)) throw new BadRequestException('Cart is empty');
-    const cart = await this.prisma.cart.findFirst({
-      where: userId ? { userId } : { sessionId },
-      include: { items: { include: { product: { include: { inventory: true } } } } },
-    });
-    if (!cart || cart.items.length === 0) throw new BadRequestException('Cart is empty');
+    const cart = await this.prisma.cart.findFirst({ where: userId ? { userId } : { sessionId }, select: { id: true } });
+    if (!cart) throw new BadRequestException('Cart is empty');
 
-    // validate stock & prices
-    for (const item of cart.items) {
-      const inv = item.product.inventory;
-      if (!inv || inv.stock - inv.reserved < item.quantity) {
-        throw new BadRequestException(`Insufficient stock for ${item.product.sku}`);
+    for (let attempt = 0; ; attempt++) {
+      // Order numbers are time based plus a random part; on the rare clash a new number is drawn.
+      const orderNumber = `ORD-${Date.now()}-${randomInt(1000, 10_000)}`;
+      try {
+        const placed = await this.prisma.$transaction((tx) => this.placeOrder(tx, cart.id, customerId, dto, orderNumber));
+        if (!placed) {
+          // The same request was placed by a simultaneous one while this one waited for the cart: return that order.
+          const winner = await this.replayCheckout(dto.idempotencyKey, customerId);
+          if (winner) return winner;
+          throw new BadRequestException('Cart is empty');
+        }
+        const order = placed;
+        await this.notifications.notifyStaff({
+          type: 'ORDER_CREATED',
+          title: 'New order',
+          body: `${order.orderNumber} · ${order.total} EGP`,
+          data: { orderId: order.id },
+        });
+        return { ...order, confirmationToken: confirmationToken(order.id) };
+      } catch (e) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+          const target = JSON.stringify(e.meta?.target ?? '');
+          if (target.includes('idempotencyKey')) {
+            // A simultaneous request with the same key won: hand back its order.
+            const winner = await this.replayCheckout(dto.idempotencyKey, customerId);
+            if (winner) return winner;
+          }
+          if (target.includes('orderNumber') && attempt < 3) continue;
+        }
+        throw e;
       }
+    }
+  }
+
+  /** The order a repeated request (same idempotency key) already produced, or null when the key is new. */
+  private async replayCheckout(idempotencyKey: string, customerId: string | undefined) {
+    const payment = await this.prisma.payment.findUnique({ where: { idempotencyKey } });
+    if (!payment) return null;
+    const order = await this.prisma.order.findUnique({ where: { id: payment.orderId }, include: { items: true } });
+    if (!order) return null;
+    // A key only gives the order back to the same buyer: the same account, or a guest order to a guest.
+    if ((order.customerId ?? null) !== (customerId ?? null)) throw new CheckoutConflict({ code: 'IDEMPOTENCY_KEY_REUSED' });
+    return { ...order, confirmationToken: confirmationToken(order.id) };
+  }
+
+  private async placeOrder(tx: Prisma.TransactionClient, cartId: string, customerId: string | undefined, dto: CheckoutDto, orderNumber: string) {
+    // Lock the cart: concurrent checkouts of the same cart take turns.
+    await tx.$queryRaw`SELECT "id" FROM "Cart" WHERE "id" = ${cartId} FOR UPDATE`;
+    // Having waited for the lock, a repeat of a request that has meanwhile been placed is answered with that order.
+    if (await tx.payment.findUnique({ where: { idempotencyKey: dto.idempotencyKey }, select: { id: true } })) return null;
+    const items = await tx.cartItem.findMany({
+      where: { cartId },
+      include: { product: { include: { inventory: true } } },
+      orderBy: { productId: 'asc' }, // a stable order, so two checkouts always take stock rows in the same sequence
+    });
+    if (items.length === 0) throw new BadRequestException('Cart is empty');
+
+    // Parts that were taken off sale after they were added.
+    const gone = items.filter((i) => !i.product.isActive || !i.product.isPublished || !i.product.inventory);
+    if (gone.length) throw new CheckoutConflict({ code: 'ITEMS_UNAVAILABLE', items: gone.map((i) => ({ productId: i.productId, sku: i.product.sku })) });
+
+    // Quantities that are no longer in stock (all of them are reported, not just the first).
+    const short = items.filter((i) => i.product.inventory!.stock - i.product.inventory!.reserved < i.quantity);
+    if (short.length) {
+      throw new CheckoutConflict({
+        code: 'STOCK_CHANGED',
+        items: short.map((i) => ({ productId: i.productId, sku: i.product.sku, requested: i.quantity, available: Math.max(0, i.product.inventory!.stock - i.product.inventory!.reserved) })),
+      });
     }
 
     // The price is decided here, from the catalog: the sale price when there is a valid one. Exact decimal arithmetic.
-    const lines = cart.items.map((i) => {
+    const lines = items.map((i) => {
       const unit = effectivePrice(i.product.price, i.product.salePrice);
-      return { productId: i.productId, quantity: i.quantity, unit, amount: unit.times(i.quantity) };
+      return { productId: i.productId, sku: i.product.sku, quantity: i.quantity, unit, amount: unit.times(i.quantity) };
     });
     const subtotal = lines.reduce((sum, l) => sum.plus(l.amount), new Prisma.Decimal(0));
+    if (!subtotal.equals(new Prisma.Decimal(dto.expectedSubtotal))) {
+      throw new CheckoutConflict({ code: 'PRICE_CHANGED', subtotal: subtotal.toString(), items: lines.map((l) => ({ productId: l.productId, sku: l.sku, unitPrice: l.unit.toString() })) });
+    }
     const tax = new Prisma.Decimal(0);
     const shippingFee = new Prisma.Decimal(0);
+    const shippingPending = dto.fulfillmentMethod === 'DELIVERY';
     const total = subtotal.plus(tax).plus(shippingFee);
 
-    const orderNumber = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-
-    const order = await this.prisma.$transaction(async (tx) => {
-      // Reserve stock atomically. Items are processed in a stable order so that two checkouts touching the
-      // same products always take row locks in the same sequence (no deadlocks).
-      const items = [...cart.items].sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
-      for (const item of items) {
-        await this.reserveStock(tx, item.productId, item.quantity, item.product.sku);
+    for (const line of lines) {
+      try {
+        await this.reserveStock(tx, line.productId, line.quantity, line.sku);
+      } catch (e) {
+        if (!(e instanceof BadRequestException)) throw e;
+        const inv = await tx.inventory.findUnique({ where: { productId: line.productId } });
+        throw new CheckoutConflict({ code: 'STOCK_CHANGED', items: [{ productId: line.productId, sku: line.sku, requested: line.quantity, available: inv ? Math.max(0, inv.stock - inv.reserved) : 0 }] });
       }
+    }
 
-      const createdOrder = await tx.order.create({
-        data: {
-          orderNumber,
-          customerId: userId ? (await this.getCustomerId(userId)) : undefined,
-          guestName: dto.guestName,
-          guestPhone: dto.guestPhone,
-          status: 'PENDING_PAYMENT',
-          paymentStatus: 'PENDING',
-          paymentMethod: dto.paymentMethod as any,
-          fulfillmentMethod: dto.fulfillmentMethod as any,
-          deliveryAddress: dto.deliveryAddress,
-          notes: dto.notes,
-          subtotal,
-          tax,
-          shippingFee,
-          total,
-          items: {
-            create: lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unit, subtotal: l.amount })),
-          },
-        },
-        include: { items: true },
-      });
-
-      await tx.payment.create({
-        data: {
-          orderId: createdOrder.id,
-          method: dto.paymentMethod as any,
-          status: 'PENDING',
-          amount: total,
-          idempotencyKey: dto.idempotencyKey,
-        },
-      });
-
-      await tx.orderStatusHistory.create({
-        data: { orderId: createdOrder.id, status: 'PENDING_PAYMENT', note: 'Order created' },
-      });
-
-      // clear cart
-      await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
-
-      return createdOrder;
+    const createdOrder = await tx.order.create({
+      data: {
+        orderNumber,
+        customerId,
+        guestName: dto.guestName,
+        guestPhone: dto.guestPhone,
+        status: 'PENDING_PAYMENT',
+        paymentStatus: 'PENDING',
+        paymentMethod: dto.paymentMethod,
+        fulfillmentMethod: dto.fulfillmentMethod,
+        deliveryAddress: dto.fulfillmentMethod === 'DELIVERY' ? dto.deliveryAddress : undefined,
+        notes: dto.notes || undefined,
+        subtotal,
+        tax,
+        shippingFee,
+        shippingPending,
+        total,
+        items: { create: lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unit, subtotal: l.amount })) },
+      },
+      include: { items: true },
     });
+    await tx.payment.create({ data: { orderId: createdOrder.id, method: dto.paymentMethod, status: 'PENDING', amount: total, idempotencyKey: dto.idempotencyKey } });
+    await tx.orderStatusHistory.create({ data: { orderId: createdOrder.id, status: 'PENDING_PAYMENT', note: 'Order created' } });
+    await tx.cartItem.deleteMany({ where: { cartId } }); // only after everything above succeeded
+    return createdOrder;
+  }
 
-    await this.notifications.notifyStaff({
-      type: 'ORDER_CREATED',
-      title: 'New order',
-      body: `${order.orderNumber} · ${order.total} EGP`,
-      data: { orderId: order.id },
+  /**
+   * Staff set the delivery fee once it is known. The total is recomputed here (subtotal + tax + fee), the customer's
+   * pending payment amount follows it, and the change is written to the history. Only while nothing has been paid.
+   */
+  async setShipping(id: string, shippingFee: string, userId?: string) {
+    const fee = new Prisma.Decimal(shippingFee);
+    await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id } });
+      if (!order) throw new NotFoundException('Order not found');
+      if (order.fulfillmentMethod !== 'DELIVERY') throw new ConflictException('Only a delivery order has a shipping fee');
+      const total = order.subtotal.plus(order.tax).plus(fee);
+      const claimed = await tx.order.updateMany({
+        where: { id, status: 'PENDING_PAYMENT', paymentStatus: { in: ['PENDING', 'FAILED'] }, total: order.total, shippingFee: order.shippingFee },
+        data: { shippingFee: fee, shippingPending: false, total },
+      });
+      if (claimed.count !== 1) throw new ConflictException('The shipping fee can only be set while the order is unpaid; reload and try again');
+      await tx.payment.updateMany({ where: { orderId: id, status: { in: ['PENDING', 'FAILED'] } }, data: { amount: total } });
+      await tx.orderStatusHistory.create({ data: { orderId: id, status: 'PENDING_PAYMENT', note: `Shipping fee set to ${fee.toString()}`, changedBy: userId } });
     });
-    return { ...order, confirmationToken: confirmationToken(order.id) };
+    return this.getOrder(id);
   }
 
   /**
@@ -196,6 +266,7 @@ export class OrdersService {
       subtotal: order.subtotal,
       tax: order.tax,
       shippingFee: order.shippingFee,
+      shippingPending: order.shippingPending,
       total: order.total,
       createdAt: order.createdAt,
       items: order.items.map((i) => ({
@@ -234,6 +305,8 @@ export class OrdersService {
       paymentStatus: order.paymentStatus,
       paymentMethod: order.paymentMethod,
       fulfillmentMethod: order.fulfillmentMethod,
+      shippingFee: order.shippingFee,
+      shippingPending: order.shippingPending,
       total: order.total,
       createdAt: order.createdAt,
       items: order.items.map((i) => ({ sku: i.product.sku, translations: i.product.translations, quantity: i.quantity })),

@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './create-test-app';
+import { placeCheckout } from './checkout-helper';
 
 /** A service booking may be linked to an order only by that order's owner (account) or the holder of its confirmation token. */
 describe('Booking order link (e2e)', () => {
@@ -49,13 +50,13 @@ describe('Booking order link (e2e)', () => {
     const sid = (await http().post('/cart/session')).body.sessionId as string;
     sessionIds.push(sid);
     await http().post('/cart/items').set('x-session-id', sid).send({ productId, quantity: 1 });
-    const res = await http().post('/orders/checkout').set('x-session-id', sid).send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'G', guestPhone: '01000000000' });
+    const res = await placeCheckout(app.getHttpServer(), { 'x-session-id': sid }, { guestName: 'Guest' });
     return res.body as { id: string; confirmationToken: string };
   }
 
   async function ownedOrder(token: string) {
     await http().post('/cart/items').set(authed(token)).send({ productId, quantity: 1 });
-    return (await http().post('/orders/checkout').set(authed(token)).send({ paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP' })).body as { id: string };
+    return (await placeCheckout(app.getHttpServer(), authed(token))).body as { id: string };
   }
 
   beforeAll(async () => {

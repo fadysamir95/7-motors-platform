@@ -6,6 +6,24 @@ export const SESSION_KEY = 'sessionId';
 /** Only cart and checkout calls carry the guest secret, in a header so it never appears in a URL or a server log. */
 const usesSession = (path: string) => path === '/cart' || path.startsWith('/cart/') || path.startsWith('/cart?') || path === '/orders/checkout';
 
+/** A failed API call. `message` is the response text (as before); `status` and `body` let a screen react to the exact reason. */
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, text: string) {
+    super(text);
+    this.status = status;
+  }
+  /** The JSON body of the error, or null when the response was not JSON. */
+  get body(): Record<string, unknown> | null {
+    try {
+      const parsed = JSON.parse(this.message);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
 export async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   const headers: Record<string, string> = {
@@ -24,7 +42,7 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   const res = await fetch(`${API_URL}${path}`, { ...options, headers });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(text || res.statusText);
+    throw new ApiError(res.status, text || res.statusText);
   }
   return res.json();
 }

@@ -5,9 +5,11 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { MAX_IMAGE_BYTES, uploadDirFor } from '../src/vehicles/vehicle-images';
+import { MAX_REPORT_BYTES } from '../src/marketplace/inspection-report';
 import { createTestApp } from './create-test-app';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n');
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
 
 /** A seller submits a car with exactly five photos. Everything is checked before a file is written, and only a reference comes back. */
@@ -21,10 +23,11 @@ describe('Marketplace: submitting a listing (e2e)', () => {
   const fields = (over: Record<string, string | undefined> = {}) => ({
     modelId, year: '2019', price: '350000', mileage: '82000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', description: `ml-${run}`, ...over,
   });
-  const submit = (over: Record<string, string | undefined> = {}, photos: Buffer[] = [PNG, PNG, JPEG, PNG, PNG], name = 'photo.png') => {
+  const submit = (over: Record<string, string | undefined> = {}, photos: Buffer[] = [PNG, PNG, JPEG, PNG, PNG], name = 'photo.png', report?: { data: Buffer; filename: string; contentType: string }) => {
     let req = http().post('/marketplace/listings');
     for (const [k, v] of Object.entries(fields(over))) if (v !== undefined) req = req.field(k, v);
     photos.forEach((p, i) => (req = req.attach('photos', p, { filename: `${i}-${name}`, contentType: 'image/png' })));
+    if (report) req = req.attach('report', report.data, { filename: report.filename, contentType: report.contentType });
     return req;
   };
   const files = () => (existsSync(uploadDirFor('listings')) ? readdirSync(uploadDirFor('listings')).length : 0);
@@ -128,6 +131,77 @@ describe('Marketplace: submitting a listing (e2e)', () => {
     const res = await http().post('/marketplace/listings').send({ ...fields(), year: 2019, price: 350000, mileage: 1000, images: Array.from({ length: 5 }, () => 'https://example.test/a.jpg') });
     expect(res.status).toBe(400);
     expect(await rows()).toBe(before);
+  });
+
+  describe('optional inspection report', () => {
+    const reportFiles = () => (existsSync(uploadDirFor('reports')) ? readdirSync(uploadDirFor('reports')).length : 0);
+    const pdf = { data: PDF, filename: '../../Inspection Report.pdf', contentType: 'application/pdf' };
+
+    it('is optional: a listing without one has no report', async () => {
+      const res = await submit();
+      expect(res.status).toBe(201);
+      const row = await prisma.carListing.findUniqueOrThrow({ where: { id: res.body.id } });
+      expect(row.inspectionReportUrl).toBeNull();
+    });
+
+    it('stores a PDF under a generated name, keeps a clean display name and still returns only a reference', async () => {
+      const res = await submit({}, undefined, 'photo.png', pdf);
+      expect(res.status).toBe(201);
+      expect(Object.keys(res.body).sort()).toEqual(['createdAt', 'id', 'status']);
+      const row = await prisma.carListing.findUniqueOrThrow({ where: { id: res.body.id } });
+      expect(row.inspectionReportUrl).toMatch(/^\/uploads\/reports\/[0-9a-f-]{36}\.pdf$/);
+      expect(row.inspectionReportName).toBe('Inspection Report.pdf');
+      expect(existsSync(join(uploadDirFor('reports'), row.inspectionReportUrl!.split('/').pop() as string))).toBe(true);
+    });
+
+    it('accepts a scanned report as an image, deciding the type from the bytes', async () => {
+      const res = await submit({}, undefined, 'photo.png', { data: JPEG, filename: 'scan.pdf', contentType: 'application/pdf' });
+      expect(res.status).toBe(201);
+      const row = await prisma.carListing.findUniqueOrThrow({ where: { id: res.body.id } });
+      expect(row.inspectionReportUrl).toMatch(/\.jpg$/);
+    });
+
+    it('refuses a file that is not a PDF or an image, even when it claims to be one, and writes nothing', async () => {
+      const before = { rows: await rows(), photos: files(), reports: reportFiles() };
+      const res = await submit({}, undefined, 'photo.png', { data: Buffer.from('<html><script>alert(1)</script></html>'), filename: 'report.pdf', contentType: 'application/pdf' });
+      expect(res.status).toBe(400);
+      expect({ rows: await rows(), photos: files(), reports: reportFiles() }).toEqual(before);
+    });
+
+    it('refuses a report over 5 MB and writes nothing', async () => {
+      const before = { rows: await rows(), photos: files(), reports: reportFiles() };
+      const res = await submit({}, undefined, 'photo.png', { data: Buffer.concat([PDF, Buffer.alloc(MAX_REPORT_BYTES)]), filename: 'big.pdf', contentType: 'application/pdf' });
+      expect([400, 413]).toContain(res.status);
+      expect({ rows: await rows(), photos: files(), reports: reportFiles() }).toEqual(before);
+    });
+
+    it('serves the report publicly (inline or as a download) and only files it generated', async () => {
+      const created = await submit({}, undefined, 'photo.png', pdf);
+      const url = (await prisma.carListing.findUniqueOrThrow({ where: { id: created.body.id } })).inspectionReportUrl!;
+      const view = await http().get(url);
+      expect(view.status).toBe(200);
+      expect(view.headers['content-type']).toMatch(/application\/pdf/);
+      expect(view.headers['content-disposition']).toMatch(/^inline/);
+      expect(view.headers['x-content-type-options']).toBe('nosniff');
+      const save = await http().get(`${url}?download=1`);
+      expect(save.headers['content-disposition']).toMatch(/^attachment/);
+      expect((await http().get('/uploads/reports/..%2Fsecret.pdf')).status).toBe(404);
+      expect((await http().get('/uploads/reports/not-a-generated-name.pdf')).status).toBe(404);
+    });
+
+    it('shows the report address, not the file name, on the public listing', async () => {
+      const created = await submit({}, undefined, 'photo.png', pdf);
+      const plain = await submit();
+      await prisma.carListing.updateMany({ where: { id: { in: [created.body.id, plain.body.id] } }, data: { status: 'PUBLISHED', publishedAt: new Date() } });
+      const withReport = (await http().get(`/marketplace/listings/${created.body.id}`)).body;
+      const without = (await http().get(`/marketplace/listings/${plain.body.id}`)).body;
+      expect(withReport.inspectionReportUrl).toMatch(/^\/uploads\/reports\//);
+      expect(withReport.inspectionReportName).toBeUndefined();
+      expect(without.inspectionReportUrl).toBeNull();
+      const list = (await http().get('/marketplace/listings?limit=50')).body.items as { id: string; inspectionReportUrl: string | null }[];
+      expect(list.find((l) => l.id === created.body.id)?.inspectionReportUrl).toBeTruthy();
+      expect(list.find((l) => l.id === plain.body.id)?.inspectionReportUrl).toBeNull();
+    });
   });
 
   it('accepts a listing without a description', async () => {

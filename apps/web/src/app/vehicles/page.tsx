@@ -8,7 +8,7 @@ import { ArrowIcon, CheckIcon, CloseIcon, SearchIcon } from '@/components/ui/Ico
 import VehicleImage from '@/components/VehicleImage';
 
 type Generation = { startYear: number; endYear?: number | null };
-type VehicleModel = { id: string; slug: string; name: string; imageUrl?: string | null; sortOrder?: number; generations?: Generation[] };
+type VehicleModel = { id: string; slug: string; name: string; imageUrl?: string | null; sortOrder?: number; generations?: Generation[]; childCount?: number };
 
 const RECENT_KEY = 'recentVehicle';
 const SIZES = '(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw';
@@ -65,7 +65,7 @@ export default function VehiclesPage() {
   }, []);
 
   useEffect(() => {
-    apiGet('/vehicles?active=true')
+    apiGet('/vehicles?active=true&topLevel=true')
       .then((d) => setModels(Array.isArray(d) ? d : d.items || []))
       .catch(() => setModels([]))
       .finally(() => {
@@ -276,6 +276,10 @@ export default function VehiclesPage() {
                     {/* Legibility scrim: deeper at the bottom where the name sits, and a touch deeper on hover. */}
                     <div aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-brand-ink/90 via-brand-ink/20 to-transparent transition-opacity duration-300 group-hover:opacity-100" />
                     <div aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-1 origin-center bg-brand-lime transition-transform duration-300 ${isSelected ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'}`} />
+
+                    {m.childCount ? (
+                      <span className="absolute start-3 top-3 rounded-full bg-brand-lime px-2.5 py-1 text-xs font-bold text-brand-ink shadow">{t('vehVersions').replace('{n}', String(m.childCount))}</span>
+                    ) : null}
 
                     {isSelected ? (
                       <span className="absolute end-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-brand-lime text-brand-ink shadow">

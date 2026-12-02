@@ -7,6 +7,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Throttle } from '@nestjs/throttler';
 import { CreatePartsRequestDto } from './dto/create-parts-request.dto';
 import { CreateStockAlertDto } from './dto/create-stock-alert.dto';
+import { CreateCarInterestDto } from './dto/create-car-interest.dto';
 import { AddWholesaleNoteDto, AddWholesaleQuotationDto, CreateWholesaleRequestDto, UpdateWholesaleStatusDto } from './dto/create-wholesale-request.dto';
 
 @Controller('wholesale')
@@ -32,6 +33,13 @@ export class WholesaleController {
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
   createStockAlert(@Body() dto: CreateStockAlertDto) {
     return this.service.createStockAlert(dto);
+  }
+
+  /** Public: "I am interested in this car". Only for a published listing; rate limited like the other public forms. */
+  @Post('car-interest')
+  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  createCarInterest(@Body() dto: CreateCarInterestDto) {
+    return this.service.createCarInterest(dto);
   }
 
   /** Staff: number of shoppers waiting for each part (counts only, so inventory staff can see it too). */

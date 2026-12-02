@@ -1,6 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { apiGet, apiPost, SESSION_KEY } from '@/lib/api';
+import { showCartPreview } from '@/lib/cart-preview';
+import { partName } from '@/lib/part-name';
+import { unitPrice } from '@/lib/pricing';
 
 const CHANGED_EVENT = 'cart:changed';
 
@@ -92,6 +95,8 @@ export type CartItem = {
     partCode?: string | null;
     price: string | number;
     salePrice?: string | number | null;
+    isActive?: boolean;
+    isPublished?: boolean;
     translations?: { locale: string; name: string }[];
     images?: { url: string }[];
     inventory?: { stock: number; reserved?: number } | null;
@@ -106,5 +111,20 @@ export function fetchCart(): Promise<{ items: CartItem[] }> {
     if (!isStaleSession(e)) throw e;
     forgetSession();
     return { items: [] };
+  });
+}
+
+/** What the cart preview needs to know about a part. */
+type PreviewPart = { id: string; sku: string; price: string | number; salePrice?: string | number | null; translations?: { locale: string; name: string }[]; images?: { url: string }[] };
+
+/** Adds to the cart (the same call as everywhere) and opens the centered cart preview for the part. */
+export async function addToCartWithPreview(part: PreviewPart, quantity = 1) {
+  await addToCart(part.id, quantity);
+  showCartPreview({
+    productId: part.id,
+    name: partName(part.translations, part.sku),
+    image: part.images?.[0]?.url ?? null,
+    unitPrice: unitPrice(part),
+    added: Math.min(99, Math.max(1, Math.round(quantity) || 1)),
   });
 }

@@ -1,5 +1,5 @@
 import {
-  ArrayMaxSize,
+  ArrayMaxSize, ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -52,7 +52,8 @@ export class CreateProductDto {
   @IsOptional() @IsBoolean() isPublished?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(2) @ValidateNested({ each: true }) @Type(() => ProductTranslationDto) translations?: ProductTranslationDto[];
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CompatibilityDto) compatibility?: CompatibilityDto[];
-  @IsOptional() @IsArray() @ArrayMaxSize(10) @Matches(IMAGE_URL_PATTERN, { each: true, message: 'each image must be an http(s) URL or a /path' }) @MaxLength(500, { each: true }) images?: string[];
+  /** Every part has one to three photos; the first is the cover photo. */
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(3) @Matches(IMAGE_URL_PATTERN, { each: true, message: 'each image must be an http(s) URL or a /path' }) @MaxLength(500, { each: true }) images?: string[];
   /** Opening stock for a new product. Later changes go through POST /inventory/:productId/adjust. */
   @IsOptional() @IsInt() @Min(0) @Max(1_000_000) stock?: number;
 }
@@ -72,7 +73,7 @@ export class UpdateProductDto {
   @IsOptional() @IsBoolean() isPublished?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(2) @ValidateNested({ each: true }) @Type(() => ProductTranslationDto) translations?: ProductTranslationDto[];
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CompatibilityDto) compatibility?: CompatibilityDto[];
-  @IsOptional() @IsArray() @ArrayMaxSize(10) @Matches(IMAGE_URL_PATTERN, { each: true, message: 'each image must be an http(s) URL or a /path' }) @MaxLength(500, { each: true }) images?: string[];
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(3) @Matches(IMAGE_URL_PATTERN, { each: true, message: 'each image must be an http(s) URL or a /path' }) @MaxLength(500, { each: true }) images?: string[];
 }
 
 export class AdminProductsQueryDto {

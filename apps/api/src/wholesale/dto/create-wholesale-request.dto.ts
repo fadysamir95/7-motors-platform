@@ -20,6 +20,8 @@ export class CreateWholesaleRequestDto {
   @blankToUndefined() @IsOptional() @Matches(/^[0-9+\-\s()]{7,20}$/, { message: 'whatsapp must be a valid phone number' }) whatsapp?: string;
   @blankToUndefined() @IsOptional() @IsEmail() @MaxLength(120) email?: string;
   @blankToUndefined() @IsOptional() @IsString() @MaxLength(80) city?: string;
+  /** The full business or delivery address. Required. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)) @IsString() @MinLength(5) @MaxLength(300) address: string;
   @blankToUndefined() @IsOptional() @IsString() @MaxLength(80) businessType?: string;
   @blankToUndefined() @IsOptional() @IsString() @MaxLength(1000) notes?: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => WholesaleItemDto) items: WholesaleItemDto[];

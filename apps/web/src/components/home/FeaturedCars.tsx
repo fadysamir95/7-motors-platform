@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { apiGet } from '@/lib/api';
 import { formatNumber, formatPrice } from '@/lib/format';
+import InspectionBadge from '@/components/InspectionBadge';
 import type { ListingCard } from '@/lib/mock-listings'; // type only: erased at build, the data file is not bundled
 import { useLocale } from '@/components/LocaleProvider';
 import { ButtonLink, Button } from '@/components/ui/Button';
@@ -177,6 +178,7 @@ export default function FeaturedCars() {
                     </div>
                     <div className="flex flex-1 flex-col p-5">
                       <h3 className="text-lg font-bold leading-snug text-brand-ink">{title}</h3>
+                      {l.id.startsWith('sample-') ? null : <InspectionBadge available={Boolean(l.inspectionReportUrl)} className="mt-2 self-start" />}
                       <p className="mt-2 text-2xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
                         <PriceText value={formatPrice(l.price, locale)} />
                       </p>
