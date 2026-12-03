@@ -1,8 +1,7 @@
 import { randomUUID } from 'crypto';
-import { mkdir, unlink, writeFile } from 'fs/promises';
-import { join } from 'path';
 import { BadRequestException } from '@nestjs/common';
-import { sniffImage, uploadDirFor } from '../vehicles/vehicle-images';
+import { sniffImage } from '../vehicles/vehicle-images';
+import { deleteFile, putFile } from '../storage/file-store';
 
 /** Inspection reports are served under this path (see UploadsController) and stored in CarListing.inspectionReportUrl. */
 export const REPORT_URL_PREFIX = '/uploads/reports/';
@@ -33,9 +32,8 @@ export async function saveInspectionReport(buffer: Buffer): Promise<string> {
   if (!buffer?.length || buffer.length > MAX_REPORT_BYTES) throw new BadRequestException('The inspection report is empty or larger than 5 MB');
   const kind = sniffReport(buffer);
   if (!kind) throw new BadRequestException('The inspection report must be a PDF, PNG, JPEG or WebP file');
-  await mkdir(uploadDirFor('reports'), { recursive: true });
   const name = `${randomUUID()}.${kind.ext}`;
-  await writeFile(join(uploadDirFor('reports'), name), buffer);
+  await putFile('reports', name, buffer, REPORT_MIME[kind.ext]);
   return `${REPORT_URL_PREFIX}${name}`;
 }
 
@@ -44,5 +42,5 @@ export async function removeInspectionReport(url: string | null | undefined) {
   if (!url?.startsWith(REPORT_URL_PREFIX)) return;
   const name = url.slice(REPORT_URL_PREFIX.length);
   if (!REPORT_FILE_RE.test(name)) return;
-  await unlink(join(uploadDirFor('reports'), name)).catch(() => undefined);
+  await deleteFile('reports', name);
 }

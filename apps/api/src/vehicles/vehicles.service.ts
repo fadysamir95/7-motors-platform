@@ -1,11 +1,10 @@
 import { randomUUID } from 'crypto';
-import { mkdir, stat, unlink, writeFile } from 'fs/promises';
-import { join } from 'path';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateVehicleModelDto, MIN_VEHICLE_YEAR, UpdateVehicleModelDto } from './dto/vehicle-model.dto';
-import { IMAGE_FILE_RE, IMAGE_URL_PREFIX, MAX_IMAGE_BYTES, sniffImage, uploadDir } from './vehicle-images';
+import { IMAGE_FILE_RE, IMAGE_MIME, IMAGE_URL_PREFIX, MAX_IMAGE_BYTES, sniffImage } from './vehicle-images';
+import { deleteFile, fileExists, putFile } from '../storage/file-store';
 
 @Injectable()
 export class VehiclesService {
@@ -72,7 +71,7 @@ export class VehiclesService {
   private async assertImagesExist(urls: string[]) {
     for (const url of urls) {
       const name = url.slice(IMAGE_URL_PREFIX.length);
-      const ok = url.startsWith(IMAGE_URL_PREFIX) && IMAGE_FILE_RE.test(name) && (await stat(join(uploadDir(), name)).then((s) => s.isFile(), () => false));
+      const ok = url.startsWith(IMAGE_URL_PREFIX) && IMAGE_FILE_RE.test(name) && (await fileExists('vehicles', name));
       if (!ok) throw new BadRequestException('One of the photos was not uploaded; upload it again');
     }
   }
@@ -135,8 +134,7 @@ export class VehiclesService {
     const kind = sniffImage(file.buffer);
     if (!kind) throw new BadRequestException('Only PNG, JPEG or WebP images are accepted');
     const name = `${randomUUID()}.${kind.ext}`;
-    await mkdir(uploadDir(), { recursive: true });
-    await writeFile(join(uploadDir(), name), file.buffer);
+    await putFile('vehicles', name, file.buffer, IMAGE_MIME[kind.ext]);
     return { url: `${IMAGE_URL_PREFIX}${name}` };
   }
 
@@ -172,8 +170,7 @@ export class VehiclesService {
     const kind = sniffImage(file.buffer);
     if (!kind) throw new BadRequestException('Only PNG, JPEG or WebP images are accepted');
     const name = `${randomUUID()}.${kind.ext}`;
-    await mkdir(uploadDir(), { recursive: true });
-    await writeFile(join(uploadDir(), name), file.buffer);
+    await putFile('vehicles', name, file.buffer, IMAGE_MIME[kind.ext]);
     try {
       const updated = await this.prisma.vehicleModel.update({ where: { id }, data: { imageUrl: `${IMAGE_URL_PREFIX}${name}` } });
       await this.removeFile(model.imageUrl);
@@ -197,6 +194,6 @@ export class VehiclesService {
     if (!url?.startsWith(IMAGE_URL_PREFIX)) return;
     const name = url.slice(IMAGE_URL_PREFIX.length);
     if (!IMAGE_FILE_RE.test(name)) return;
-    await unlink(join(uploadDir(), name)).catch(() => undefined);
+    await deleteFile('vehicles', name);
   }
 }
