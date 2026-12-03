@@ -30,7 +30,8 @@ for (const kind of ['vehicles', 'parts', 'listings', 'reports']) {
     if (!type) continue;
     const res = await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}/${kind}/${encodeURIComponent(name)}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, apikey: key, 'Content-Type': type, 'x-upsert': 'true' },
+      // A new-style `sb_secret_...` key is not a JWT: it goes in `apikey` only. A legacy service_role key (a JWT) also goes in Authorization.
+      headers: { ...(key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {}), apikey: key, 'Content-Type': type, 'x-upsert': 'true' },
       body: await readFile(join(root, kind, name)),
     });
     if (res.ok) ok++;

@@ -20,7 +20,11 @@ export const remoteStorageEnabled = () => remote() !== null;
 
 const objectUrl = (r: NonNullable<ReturnType<typeof remote>>, kind: UploadKind, name: string) =>
   `${r.url}/storage/v1/object/${encodeURIComponent(r.bucket)}/${kind}/${encodeURIComponent(name)}`;
-const auth = (r: NonNullable<ReturnType<typeof remote>>) => ({ Authorization: `Bearer ${r.key}`, apikey: r.key });
+// A new-style `sb_secret_...` key is not a JWT: it goes in `apikey` only. A legacy service_role key (a JWT) also goes in Authorization.
+const auth = (r: NonNullable<ReturnType<typeof remote>>): Record<string, string> => ({
+  ...(r.key.startsWith('eyJ') ? { Authorization: `Bearer ${r.key}` } : {}),
+  apikey: r.key,
+});
 
 /** Stores a file under `kind/name`. Throws when the store refuses it, so callers never save an address with no file behind it. */
 export async function putFile(kind: UploadKind, name: string, buffer: Buffer, contentType: string): Promise<void> {

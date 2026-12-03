@@ -29,9 +29,17 @@ describe('file store (remote mode)', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://proj.supabase.co/storage/v1/object/media/parts/a.png');
     expect(init.method).toBe('POST');
-    expect(init.headers.Authorization).toBe('Bearer service-key-for-tests');
+    expect(init.headers.apikey).toBe('service-key-for-tests');
+    expect(init.headers.Authorization).toBeUndefined(); // not a JWT
     expect(init.headers['Content-Type']).toBe('image/png');
     expect(init.headers['x-upsert']).toBe('false');
+  });
+
+  it('also sends a legacy JWT key as a bearer token', async () => {
+    process.env.SUPABASE_SERVICE_KEY = 'eyJhbGciOi.test.key';
+    fetchMock.mockResolvedValue({ ok: true, status: 200 });
+    await putFile('parts', 'a.png', Buffer.from('x'), 'image/png');
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer eyJhbGciOi.test.key');
   });
 
   it('fails the upload when the store refuses, so no address is saved without a file', async () => {
