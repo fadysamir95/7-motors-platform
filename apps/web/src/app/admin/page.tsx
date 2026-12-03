@@ -22,7 +22,7 @@ type Stats = {
   sales: null | {
     revenue: string; orders: number; averageOrder: string; units: number; shippingFees: string;
     change: Change; series: SeriesPoint[]; ordersByStatus: Record<string, number>;
-    paidOrders: number; pendingOrders: number; cancelledOrders: number; topByUnits: Top[]; topByRevenue: Top[];
+    shippedOrders: number; pendingOrders: number; cancelledOrders: number; grossRevenue: string; netRevenue: string; activeOrders: number; returns: { orders: number; amount: string }; topByUnits: Top[]; topByRevenue: Top[];
   };
   bookings: null | { today: BookingCounts; period: BookingCounts; upcoming: number };
   alerts: { lowStock: number | null; outOfStock: number | null; ordersAwaitingPayment: number | null; bookingsAwaitingConfirmation: number | null };
@@ -92,7 +92,7 @@ export default function AdminDashboard() {
   type Attention = { href: string; label: TranslationKey; count: number | null; icon: React.ReactNode };
   const attention: Attention[] = data
     ? ([
-        { href: '/admin/orders?status=PENDING_PAYMENT', label: 'admPendingOrders', count: data.alerts.ordersAwaitingPayment, icon: <CartIcon width={22} height={22} /> },
+        { href: '/admin/orders', label: 'admPendingOrders', count: data.alerts.ordersAwaitingPayment, icon: <CartIcon width={22} height={22} /> },
         { href: '/admin/bookings?scope=all&status=PENDING_CONFIRMATION', label: 'admPendingBookings', count: data.alerts.bookingsAwaitingConfirmation, icon: <CalendarIcon width={22} height={22} /> },
         { href: '/admin/products?lowStock=1', label: 'admLowStock', count: data.alerts.lowStock, icon: <BoxIcon width={22} height={22} /> },
         { href: '/admin/products?lowStock=1', label: 'dshOutOfStock', count: data.alerts.outOfStock, icon: <BoxIcon width={22} height={22} /> },
@@ -204,6 +204,7 @@ export default function AdminDashboard() {
                 ))}
               </ul>
               <p className="mt-2 text-xs text-muted">{vs}</p>
+              <p className="mt-1 text-sm font-semibold text-brand-ink">{t('dshGross')}: <span dir="ltr">{money(sales.grossRevenue)}</span> · {t('dshReturned')}: <span dir="ltr">{money(sales.returns.amount)}</span> · {t('dshNet')}: <span dir="ltr">{money(sales.netRevenue)}</span></p>
               <p className="mt-1 text-xs text-muted">{Number(sales.shippingFees) > 0 ? t('dshShipSome').replace('{n}', money(sales.shippingFees)) : t('dshShipNone')} {t('rpNote')}</p>
 
               <Panel className="mt-4">
@@ -226,10 +227,11 @@ export default function AdminDashboard() {
 
               <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <Panel title={t('admOrdersByStatus')}>
-                  <ul className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
-                    <li className="rounded-xl bg-green-50 p-2"><span className="block text-xl font-extrabold text-green-800" dir="ltr">{num(sales.paidOrders)}</span>{t('dshPaid')}</li>
+                  <ul className="mt-3 grid grid-cols-2 gap-2 text-center text-sm sm:grid-cols-4">
+                    <li className="rounded-xl bg-green-50 p-2"><span className="block text-xl font-extrabold text-green-800" dir="ltr">{num(sales.shippedOrders)}</span>{t('dshPaid')}</li>
                     <li className="rounded-xl bg-amber-50 p-2"><span className="block text-xl font-extrabold text-amber-800" dir="ltr">{num(sales.pendingOrders)}</span>{t('dshPending')}</li>
                     <li className="rounded-xl bg-red-50 p-2"><span className="block text-xl font-extrabold text-red-800" dir="ltr">{num(sales.cancelledOrders)}</span>{t('dshCancelled')}</li>
+                    <li className="rounded-xl bg-slate-100 p-2"><span className="block text-xl font-extrabold text-brand-ink" dir="ltr">{num(sales.returns.orders)}</span>{t('dshReturned')}</li>
                   </ul>
                   {statusTotal ? (
                     <>
@@ -239,7 +241,7 @@ export default function AdminDashboard() {
                       <ul className="mt-3 space-y-1">
                         {orderKinds.map((k) => (
                           <li key={k}>
-                            <Link href={`/admin/orders?status=${k}`} className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                            <Link href={k === 'SHIPPED' || k === 'DELIVERED' || k === 'COMPLETED' ? '/admin/sales' : k === 'RETURNED' ? '/admin/returns' : k === 'CANCELLED' ? '/admin/orders' : '/admin/orders'} className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-ink">
                               <span className="inline-flex items-center gap-2 text-brand-ink/80"><span className={`h-2.5 w-2.5 rounded-full ${BAR[STATUS.order[k].tone]}`} aria-hidden="true" />{t(STATUS.order[k].label)}</span>
                               <span className="font-extrabold text-brand-ink" dir="ltr">{num(statuses[k])}</span>
                             </Link>

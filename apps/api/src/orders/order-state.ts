@@ -1,26 +1,52 @@
 import { OrderStatus } from '@prisma/client';
 
-/** Allowed order status changes. CANCELLED and REFUNDED are final. */
+/**
+ * Allowed order status changes.
+ *
+ * The workflow is: CONFIRMED -> SHIPPED (that is the sale) -> RETURNED, or CONFIRMED -> CANCELLED before shipping.
+ * PENDING_PAYMENT, PAID, PROCESSING, READY_FOR_PICKUP, DELIVERED, REFUNDED and COMPLETED are older vocabulary: nothing moves
+ * INTO them any more, but orders that already have them can still be moved on. CANCELLED, RETURNED and REFUNDED are final.
+ */
 export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
-  PENDING_PAYMENT: ['PAID', 'CANCELLED'],
-  PAID: ['PROCESSING', 'CANCELLED', 'REFUNDED'],
-  PROCESSING: ['READY_FOR_PICKUP', 'SHIPPED', 'CANCELLED', 'REFUNDED'],
-  READY_FOR_PICKUP: ['DELIVERED', 'CANCELLED', 'REFUNDED'],
-  SHIPPED: ['DELIVERED', 'REFUNDED'],
-  DELIVERED: ['REFUNDED'],
+  CONFIRMED: ['SHIPPED', 'CANCELLED'],
+  SHIPPED: ['RETURNED'],
   CANCELLED: [],
+  RETURNED: [],
+  // older rows
+  PENDING_PAYMENT: ['SHIPPED', 'CANCELLED'],
+  PAID: ['SHIPPED', 'CANCELLED'],
+  PROCESSING: ['SHIPPED', 'CANCELLED'],
+  READY_FOR_PICKUP: ['SHIPPED', 'CANCELLED'],
+  DELIVERED: ['RETURNED'],
+  COMPLETED: ['RETURNED'],
   REFUNDED: [],
 };
 
 export const canTransition = (from: OrderStatus, to: OrderStatus) => ORDER_TRANSITIONS[from].includes(to);
 
-/** What a transition does to stock. `restock` only applies while the goods have not left the shop. */
+/** The statuses staff may ask for through the API. */
+export const REQUESTABLE_STATUSES = ['SHIPPED', 'CANCELLED', 'RETURNED'] as const;
+
+/** Orders still being handled (the admin Orders page). */
+export const ACTIVE_STATUSES: readonly OrderStatus[] = ['CONFIRMED', 'PENDING_PAYMENT', 'PAID', 'PROCESSING', 'READY_FOR_PICKUP'];
+/** Orders that count as sales (Sales History and revenue). A returned order is no longer one. */
+export const SALE_STATUSES: readonly OrderStatus[] = ['SHIPPED', 'DELIVERED', 'COMPLETED'];
+
+/** What a transition does to stock. */
 export type StockEffect = 'consume' | 'release' | 'restock' | 'none';
 
-export function stockEffect(from: OrderStatus, to: OrderStatus): StockEffect {
-  if (from === 'PENDING_PAYMENT' && to === 'PAID') return 'consume';
-  if (from === 'PENDING_PAYMENT' && to === 'CANCELLED') return 'release';
-  const beforeShipping = from === 'PAID' || from === 'PROCESSING' || from === 'READY_FOR_PICKUP';
-  if (beforeShipping && (to === 'CANCELLED' || to === 'REFUNDED')) return 'restock';
-  return 'none';
+/**
+ * `stockHeld` says the order still has a reservation: shipping consumes it, cancelling releases it. An order without one
+ * (an older paid order) is restocked when cancelled; any returned order goes back to stock. Each runs once because the
+ * status (and the flag) are claimed in the same transaction.
+ */
+export function stockEffect(from: OrderStatus, to: OrderStatus, stockHeld: boolean): StockEffect {
+  if (to === 'RETURNED') return 'restock';
+  if (stockHeld) {
+    if (to === 'SHIPPED') return 'consume';
+    if (to === 'CANCELLED') return 'release';
+    return 'none';
+  }
+  const stockTaken = from === 'PAID' || from === 'PROCESSING' || from === 'READY_FOR_PICKUP';
+  return stockTaken && to === 'CANCELLED' ? 'restock' : 'none';
 }

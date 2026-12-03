@@ -12,6 +12,7 @@ import { FilterBar, ListState, PageHeader, Pager, StatusBadge, filterControl } f
 import BookingDetailsDialog, { isActiveBooking, type BookingDetails } from '@/components/admin/BookingDetailsDialog';
 import BusinessHoursDialog from '@/components/admin/BusinessHoursDialog';
 import { Button } from '@/components/ui/Button';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import type { TranslationKey } from '@/lib/i18n';
 
 type Scope = 'today' | 'upcoming' | 'all' | 'completed';
@@ -36,6 +37,7 @@ function BookingsContent() {
   const [page, setPage] = useState(1);
   const [hoursOpen, setHoursOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ booking: Booking; action: 'complete' | 'cancel' } | null>(null);
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [summary, setSummary] = useState<Summary | null>(null);
   const [summaryKey, setSummaryKey] = useState(0);
@@ -188,7 +190,8 @@ function BookingsContent() {
                 <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
                   <Button variant="outline" onClick={() => setOpenId(b.id)}>{t('bkwDetails')}</Button>
                   {active && b.status === 'PENDING_CONFIRMATION' ? <Button variant="outline" disabled={working} onClick={() => void act(b, 'confirm')}>{t('bkwConfirmBtn')}</Button> : null}
-                  {active ? <Button disabled={working} onClick={() => void act(b, 'complete')}>{failure === 'failed' ? t('bkwRetry') : t('bkwComplete')}</Button> : null}
+                  {active ? <Button variant="danger" disabled={working} onClick={() => setPending({ booking: b, action: 'cancel' })}>{t('bkwCancelBtn')}</Button> : null}
+                  {active ? <Button disabled={working} onClick={() => setPending({ booking: b, action: 'complete' })}>{failure === 'failed' ? t('bkwRetry') : t('bkwComplete')}</Button> : null}
                 </div>
               </li>
             );
@@ -202,6 +205,17 @@ function BookingsContent() {
           bookingId={openId}
           onClose={() => setOpenId(null)}
           onChanged={(r) => apply(openId, r)}
+        />
+      ) : null}
+      {pending ? (
+        <ConfirmDialog
+          title={`${t(pending.action === 'complete' ? 'bkwComplete' : 'bkwCancelBtn')} · ${pending.booking.bookingRef}`}
+          message={t(pending.action === 'complete' ? 'bkwCompleteMsg' : 'bkwCancelMsg')}
+          confirmLabel={t(pending.action === 'complete' ? 'bkwComplete' : 'bkwCancelBtn')}
+          tone={pending.action === 'complete' ? 'primary' : 'danger'}
+          busy={actions.busy === pending.booking.id}
+          onConfirm={() => void act(pending.booking, pending.action).then(() => setPending(null))}
+          onClose={() => setPending(null)}
         />
       ) : null}
       {hoursOpen ? <BusinessHoursDialog onClose={() => setHoursOpen(false)} /> : null}

@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { saleStatus } from '../orders/revenue';
 
 /** What a card needs: the same shape as the public product list. */
 const include = {
@@ -20,7 +21,7 @@ async function unitsSold(prisma: PrismaService, ids: string[]): Promise<Map<stri
   const rows = await prisma.$queryRaw<{ id: string; units: number }[]>(Prisma.sql`
     SELECT oi."productId" AS id, SUM(oi."quantity")::int AS units
     FROM "OrderItem" oi JOIN "Order" o ON o."id" = oi."orderId"
-    WHERE o."paymentStatus" = 'PAID' AND oi."productId" IN (${Prisma.join(ids)})
+    WHERE ${saleStatus('o')} AND oi."productId" IN (${Prisma.join(ids)})
     GROUP BY oi."productId"`);
   return new Map(rows.map((r) => [r.id, r.units]));
 }
@@ -40,7 +41,7 @@ export async function relatedProducts(prisma: PrismaService, ids: string[], limi
   const together = await prisma.$queryRaw<{ id: string; together: number }[]>(Prisma.sql`
     SELECT oi2."productId" AS id, COUNT(DISTINCT oi2."orderId")::int AS together
     FROM "OrderItem" oi1
-    JOIN "Order" o ON o."id" = oi1."orderId" AND o."paymentStatus" = 'PAID'
+    JOIN "Order" o ON o."id" = oi1."orderId" AND ${saleStatus('o')}
     JOIN "OrderItem" oi2 ON oi2."orderId" = oi1."orderId"
     WHERE oi1."productId" IN (${Prisma.join(ids)}) AND oi2."productId" NOT IN (${Prisma.join(ids)})
     GROUP BY oi2."productId"

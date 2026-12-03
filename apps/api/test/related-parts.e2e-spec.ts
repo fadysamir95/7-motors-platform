@@ -50,7 +50,7 @@ describe('Related parts (e2e)', () => {
     const o = await prisma.order.create({
       data: {
         orderNumber: `RLO-${run}-${seq++}`,
-        status: opts.status ?? 'PAID',
+        status: opts.status ?? 'SHIPPED',
         paymentStatus: opts.payment ?? 'PAID',
         paymentMethod: 'CASH',
         fulfillmentMethod: 'PICKUP',

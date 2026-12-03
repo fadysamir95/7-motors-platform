@@ -93,7 +93,7 @@ describe('Order confirmation (e2e)', () => {
       expect(order.confirmationToken).toBe(confirmationToken(order.id));
       const res = await confirmation(order.id).set('x-order-token', order.confirmationToken);
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ id: order.id, status: 'PENDING_PAYMENT', paymentMethod: 'CASH', fulfillmentMethod: 'DELIVERY', deliveryAddress: '1 Test Street' });
+      expect(res.body).toMatchObject({ id: order.id, status: 'CONFIRMED', paymentMethod: 'CASH', fulfillmentMethod: 'DELIVERY', deliveryAddress: '1 Test Street' });
       expect(Number(res.body.total)).toBe(300);
       expect(res.body.items).toHaveLength(1);
       expect(res.body.items[0]).toMatchObject({ sku: `CF-${run}`, quantity: 2 });

@@ -66,7 +66,7 @@ describe('Sales report (e2e)', () => {
     const o = await prisma.order.create({
       data: {
         orderNumber: `RPT-${run}-${seq++}`,
-        status: opts.status ?? 'PAID',
+        status: opts.status ?? 'SHIPPED',
         paymentStatus: opts.payment ?? 'PAID',
         paymentMethod: 'CASH',
         fulfillmentMethod: 'PICKUP',

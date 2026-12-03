@@ -3,6 +3,8 @@ import { BookingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACTIVE_BOOKING_STATUSES } from '../bookings/booking-state';
 import { StatsBucket, StatsPreset } from './dto/stats-query.dto';
+import { returnedStatus, saleDay, saleStatus } from '../orders/revenue';
+import { ACTIVE_STATUSES } from '../orders/order-state';
 
 const TZ = 'Africa/Cairo';
 const DAY_MS = 86_400_000;
@@ -66,9 +68,9 @@ export function resolvePeriod(preset: StatsPreset = '30d', fromIn?: string, toIn
 }
 
 /**
- * The numbers behind the staff dashboard. A "sale" is an order with paymentStatus PAID, counted on the Cairo day it
- * was placed (cancelled and refunded orders have their payment status changed, so they drop out). Each section is
- * returned only to the roles that may see it.
+ * The numbers behind the staff dashboard. A sale is a shipped order (see orders/revenue.ts), counted on the Cairo day it
+ * shipped; cancelled and returned orders are not sales and payment status plays no part. Each section is returned only
+ * to the roles that may see it.
  */
 @Injectable()
 export class StatsService {
@@ -77,10 +79,10 @@ export class StatsService {
   private async salesTotals(from: string, to: string) {
     const [o] = await this.prisma.$queryRaw<{ orders: number; revenue: Prisma.Decimal | null; shipping: Prisma.Decimal | null }[]>(Prisma.sql`
       SELECT COUNT(*)::int AS orders, COALESCE(SUM("total"), 0) AS revenue, COALESCE(SUM("shippingFee"), 0) AS shipping
-      FROM "Order" WHERE "paymentStatus" = 'PAID' AND ${cairoDay('"createdAt"')} BETWEEN ${from}::date AND ${to}::date`);
+      FROM "Order" WHERE ${saleStatus()} AND ${saleDay()} BETWEEN ${from}::date AND ${to}::date`);
     const [u] = await this.prisma.$queryRaw<{ units: number }[]>(Prisma.sql`
       SELECT COALESCE(SUM(oi."quantity"), 0)::int AS units FROM "OrderItem" oi JOIN "Order" o ON o."id" = oi."orderId"
-      WHERE o."paymentStatus" = 'PAID' AND ${cairoDay('o."createdAt"')} BETWEEN ${from}::date AND ${to}::date`);
+      WHERE ${saleStatus('o')} AND ${saleDay('o')} BETWEEN ${from}::date AND ${to}::date`);
     const revenue = new Prisma.Decimal(o.revenue ?? 0);
     return { orders: o.orders, revenue, shipping: new Prisma.Decimal(o.shipping ?? 0), units: u.units, average: o.orders ? revenue.div(o.orders).toDecimalPlaces(2) : new Prisma.Decimal(0) };
   }
@@ -88,12 +90,19 @@ export class StatsService {
   private async sales(p: ReturnType<typeof resolvePeriod>, bucket: StatsBucket, prevFrom: string, prevTo: string) {
     const [now, before] = await Promise.all([this.salesTotals(p.from, p.to), this.salesTotals(prevFrom, prevTo)]);
     const D = (n: number) => new Prisma.Decimal(n);
+    // Orders that shipped in the period and were returned afterwards: they are out of the net figures above and are
+    // added back only for "sales before returns".
+    const [ret] = await this.prisma.$queryRaw<{ orders: number; amount: Prisma.Decimal | null }[]>(Prisma.sql`
+      SELECT COUNT(*)::int AS orders, COALESCE(SUM("total"), 0) AS amount FROM "Order"
+      WHERE ${returnedStatus()} AND ${saleDay()} BETWEEN ${p.from}::date AND ${p.to}::date`);
+    const returned = new Prisma.Decimal(ret.amount ?? 0);
+    const activeOrders = await this.prisma.order.count({ where: { status: { in: [...ACTIVE_STATUSES] } } });
 
     const trunc = bucket === 'day' ? Prisma.raw(`${'d'}`) : Prisma.raw(`date_trunc('${bucket}', d)::date`);
     const rows = await this.prisma.$queryRaw<{ start: string; orders: number; revenue: Prisma.Decimal }[]>(Prisma.sql`
       SELECT to_char(${trunc}, 'YYYY-MM-DD') AS start, COUNT(*)::int AS orders, SUM(t) AS revenue
-      FROM (SELECT ${cairoDay('"createdAt"')} AS d, "total" AS t FROM "Order"
-            WHERE "paymentStatus" = 'PAID' AND ${cairoDay('"createdAt"')} BETWEEN ${p.from}::date AND ${p.to}::date) x
+      FROM (SELECT ${saleDay()} AS d, "total" AS t FROM "Order"
+            WHERE ${saleStatus()} AND ${saleDay()} BETWEEN ${p.from}::date AND ${p.to}::date) x
       GROUP BY 1`);
     const byStart = new Map(rows.map((r) => [r.start, r]));
     const starts: string[] = [];
@@ -117,7 +126,7 @@ export class StatsService {
                SUM(oi."quantity")::int AS units, SUM(oi."subtotal") AS revenue
         FROM "OrderItem" oi JOIN "Order" o ON o."id" = oi."orderId" JOIN "Product" p ON p."id" = oi."productId"
         LEFT JOIN "ProductTranslation" ar ON ar."productId" = p."id" AND ar."locale" = 'ar'
-        WHERE o."paymentStatus" = 'PAID' AND ${cairoDay('o."createdAt"')} BETWEEN ${p.from}::date AND ${p.to}::date
+        WHERE ${saleStatus('o')} AND ${saleDay('o')} BETWEEN ${p.from}::date AND ${p.to}::date
         GROUP BY p."id", p."sku", ar."name"
         ORDER BY ${Prisma.raw(orderBy)} DESC, ${Prisma.raw(orderBy === 'units' ? 'revenue' : 'units')} DESC, p."sku"
         LIMIT 10`);
@@ -126,6 +135,11 @@ export class StatsService {
 
     return {
       revenue: now.revenue.toString(),
+      netRevenue: now.revenue.toString(),
+      grossRevenue: now.revenue.plus(returned).toString(),
+      returns: { orders: ret.orders, amount: returned.toString() },
+      activeOrders,
+      shippedOrders: now.orders,
       orders: now.orders,
       averageOrder: now.average.toString(),
       units: now.units,
@@ -134,8 +148,7 @@ export class StatsService {
       change: { revenue: percent(now.revenue, before.revenue), orders: percent(D(now.orders), D(before.orders)), averageOrder: percent(now.average, before.average), units: percent(D(now.units), D(before.units)) },
       series,
       ordersByStatus,
-      paidOrders: now.orders,
-      pendingOrders: ordersByStatus['PENDING_PAYMENT'] ?? 0,
+      pendingOrders: (ordersByStatus['CONFIRMED'] ?? 0) + (ordersByStatus['PENDING_PAYMENT'] ?? 0),
       cancelledOrders: ordersByStatus['CANCELLED'] ?? 0,
       topByUnits: byUnits.map(shape),
       topByRevenue: byRevenue.map(shape),
@@ -183,7 +196,7 @@ export class StatsService {
       has(ORDER_ROLES) ? this.sales(p, bucket, prevFrom, prevTo) : null,
       has(SERVICE_ROLES) ? this.bookings(p) : null,
       has(STOCK_ROLES) ? this.stock() : null,
-      has(ORDER_ROLES) ? this.prisma.order.count({ where: { status: 'PENDING_PAYMENT' } }) : null,
+      has(ORDER_ROLES) ? this.prisma.order.count({ where: { status: { in: ['CONFIRMED', 'PENDING_PAYMENT'] } } }) : null,
       has(SERVICE_ROLES) ? this.prisma.serviceBooking.count({ where: { status: 'PENDING_CONFIRMATION' } }) : null,
     ]);
 

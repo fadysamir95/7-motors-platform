@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeText, normalized } from '../catalog/product-search';
+import { SALE_STATUSES } from '../orders/order-state';
 
 const ORDER_ROLES = ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'];
 const SERVICE_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'];
@@ -123,6 +124,7 @@ export class CustomersAdminService {
             select: {
               id: true, bookingRef: true, status: true, date: true, startTime: true, createdAt: true, customerId: true, fullName: true, phone: true, licenseNumber: true, vehicleYear: true,
               model: { select: { name: true } },
+              statusHistory: { where: { status: 'COMPLETED' }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } },
               services: { select: { serviceType: { select: { slug: true, translations: { select: { locale: true, name: true } } } } } },
             },
             orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
@@ -139,6 +141,8 @@ export class CustomersAdminService {
       ...bookings.map((b) => ({
         type: 'booking' as const, id: b.id, at: new Date(`${b.date.toISOString().slice(0, 10)}T${b.startTime}:00Z`), via: b.customerId ? ('account' as const) : ('phone' as const),
         bookingRef: b.bookingRef, status: b.status, date: b.date.toISOString().slice(0, 10), startTime: b.startTime,
+        // When the service was marked done (from the status history); null for any other status.
+        completedAt: b.status === 'COMPLETED' ? b.statusHistory[0]?.createdAt.toISOString() ?? null : null,
         licenseNumber: b.licenseNumber, vehicle: [b.model?.name, b.vehicleYear].filter(Boolean).join(' · '), services: b.services.map((s) => s.serviceType),
       })),
     ].sort((a, b) => b.at.getTime() - a.at.getTime());
@@ -146,7 +150,7 @@ export class CustomersAdminService {
     const profile = profiles[0];
     const latestOrder = orders[0];
     const latestBooking = bookings[0];
-    const paid = orders.filter((o) => o.paymentStatus === 'PAID');
+    const paid = orders.filter((o) => (SALE_STATUSES as readonly string[]).includes(o.status));
     const totalSpent = paid.reduce((sum, o) => sum.plus(o.total), new Prisma.Decimal(0));
     const lastInteraction = [...orders.map((o) => o.createdAt), ...bookings.map((b) => b.createdAt), ...profiles.map((p) => p.createdAt)].sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
 

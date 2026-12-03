@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { ACTIVE_STATUSES, SALE_STATUSES } from '../orders/order-state';
 
 @Injectable()
 export class DashboardService {
@@ -21,10 +22,10 @@ export class DashboardService {
       publishedListings,
       ordersByStatusRows,
     ] = await Promise.all([
-      this.prisma.order.aggregate({ _sum: { total: true }, where: { paymentStatus: 'PAID' } }),
+      this.prisma.order.aggregate({ _sum: { total: true }, where: { status: { in: [...SALE_STATUSES] } } }),
       this.prisma.order.count(),
-      this.prisma.order.count({ where: { status: 'PENDING_PAYMENT' } }),
-      this.prisma.order.count({ where: { status: 'DELIVERED' } }),
+      this.prisma.order.count({ where: { status: { in: [...ACTIVE_STATUSES] } } }),
+      this.prisma.order.count({ where: { status: { in: [...SALE_STATUSES] } } }),
       this.prisma.product.count(),
       this.prisma.inventory.count({ where: { stock: { lte: 5 } } }),
       this.prisma.customerProfile.count(),

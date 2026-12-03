@@ -1,7 +1,8 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { pageParams } from '../common/paging';
 import { OrderStatus, PaymentStatus, Prisma } from '@prisma/client';
-import { canTransition, StockEffect, stockEffect } from './order-state';
+import { ACTIVE_STATUSES, canTransition, SALE_STATUSES, StockEffect, stockEffect } from './order-state';
+import { expiryCutoff, expiryHours, ORDER_EXPIRY_SETTING } from './order-expiry';
 import { confirmationToken, confirmationTokenMatches } from './order-token';
 import { isStaff } from '../auth/staff-roles';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -146,7 +147,8 @@ export class OrdersService {
         customerId,
         guestName: dto.guestName,
         guestPhone: dto.guestPhone,
-        status: 'PENDING_PAYMENT',
+        status: 'CONFIRMED',
+        stockHeld: true, // the reservation made just above; released on cancel, consumed on completion
         paymentStatus: 'PENDING',
         paymentMethod: dto.paymentMethod,
         fulfillmentMethod: dto.fulfillmentMethod,
@@ -162,7 +164,7 @@ export class OrdersService {
       include: { items: true },
     });
     await tx.payment.create({ data: { orderId: createdOrder.id, method: dto.paymentMethod, status: 'PENDING', amount: total, idempotencyKey: dto.idempotencyKey } });
-    await tx.orderStatusHistory.create({ data: { orderId: createdOrder.id, status: 'PENDING_PAYMENT', note: 'Order created' } });
+    await tx.orderStatusHistory.create({ data: { orderId: createdOrder.id, status: 'CONFIRMED', note: 'Order created' } });
     await tx.cartItem.deleteMany({ where: { cartId } }); // only after everything above succeeded
     return createdOrder;
   }
@@ -179,12 +181,12 @@ export class OrdersService {
       if (order.fulfillmentMethod !== 'DELIVERY') throw new ConflictException('Only a delivery order has a shipping fee');
       const total = order.subtotal.plus(order.tax).plus(fee);
       const claimed = await tx.order.updateMany({
-        where: { id, status: 'PENDING_PAYMENT', paymentStatus: { in: ['PENDING', 'FAILED'] }, total: order.total, shippingFee: order.shippingFee },
+        where: { id, status: { in: ['CONFIRMED', 'PENDING_PAYMENT'] }, paymentStatus: { in: ['PENDING', 'FAILED'] }, total: order.total, shippingFee: order.shippingFee },
         data: { shippingFee: fee, shippingPending: false, total },
       });
       if (claimed.count !== 1) throw new ConflictException('The shipping fee can only be set while the order is unpaid; reload and try again');
       await tx.payment.updateMany({ where: { orderId: id, status: { in: ['PENDING', 'FAILED'] } }, data: { amount: total } });
-      await tx.orderStatusHistory.create({ data: { orderId: id, status: 'PENDING_PAYMENT', note: `Shipping fee set to ${fee.toString()}`, changedBy: userId } });
+      await tx.orderStatusHistory.create({ data: { orderId: id, status: order.status, note: `Shipping fee set to ${fee.toString()}`, changedBy: userId } });
     });
     return this.getOrder(id);
   }
@@ -214,10 +216,13 @@ export class OrdersService {
   }
 
   async listOrders(query: any) {
-    const { status, paymentStatus, customerId, profileId, page = 1, limit = 20 } = query;
+    const { status, paymentStatus, view, customerId, profileId, page = 1, limit = 20 } = query;
     const where: any = {};
     if (status) where.status = status;
     if (paymentStatus) where.paymentStatus = paymentStatus;
+    // The admin pages: active orders, sales history (shipped), returns, cancelled. An unknown view matches nothing.
+    const views: Record<string, OrderStatus[]> = { active: [...ACTIVE_STATUSES], sales: [...SALE_STATUSES], returns: ['RETURNED'], cancelled: ['CANCELLED'] };
+    if (view) where.status = { in: views[String(view)] ?? [] };
     if (profileId) where.customerId = profileId;
     if (customerId) {
       // Admin filter: customerId is a user id. An unresolvable id must match nothing,
@@ -328,26 +333,39 @@ export class OrdersService {
     return this.getOrder(id);
   }
 
-  /** Records a payment result. PAID/REFUNDED/CANCELLED go through the same state machine as a status change. */
+  /**
+   * Records a payment result. PAID and FAILED only touch the payment (the order's status is the workflow's business: a paid
+   * order is not complete until staff complete it). REFUNDED and CANCELLED go through the state machine like a status change.
+   */
   async markPayment(orderId: string, status: PaymentStatus, providerRef?: string, userId?: string) {
     switch (status) {
       case 'PAID':
-        await this.transition(orderId, 'PAID', { note: 'Payment confirmed', userId, providerRef });
-        break;
-      case 'REFUNDED':
-        await this.transition(orderId, 'REFUNDED', { note: 'Payment refunded', userId, providerRef });
-        break;
-      case 'CANCELLED':
-        await this.transition(orderId, 'CANCELLED', { note: 'Payment cancelled', userId, providerRef });
-        break;
       case 'FAILED':
         await this.prisma.$transaction(async (tx) => {
           const order = await tx.order.findUnique({ where: { id: orderId } });
           if (!order) throw new NotFoundException('Order not found');
-          if (order.status !== 'PENDING_PAYMENT') throw new ConflictException('Only an unpaid order can have a failed payment');
-          await tx.payment.updateMany({ where: { orderId }, data: { status: 'FAILED', providerRef } });
-          await tx.order.update({ where: { id: orderId }, data: { paymentStatus: 'FAILED' } });
+          if (order.status === 'CANCELLED' || order.status === 'REFUNDED') throw new ConflictException('This order is closed');
+          if (status === 'FAILED' && !['CONFIRMED', 'PENDING_PAYMENT'].includes(order.status)) throw new ConflictException('Only an unpaid order can have a failed payment');
+          const claimed = await tx.order.updateMany({ where: { id: orderId, status: order.status, paymentStatus: { in: ['PENDING', 'FAILED'] } }, data: { paymentStatus: status } });
+          if (claimed.count !== 1) throw new ConflictException(status === 'PAID' ? 'The payment was already recorded' : 'Only an unpaid order can have a failed payment');
+          await tx.payment.updateMany({ where: { orderId }, data: { status, ...(providerRef ? { providerRef } : {}) } });
+          await tx.orderStatusHistory.create({ data: { orderId, status: order.status, note: status === 'PAID' ? 'Payment confirmed' : 'Payment failed', changedBy: userId } });
         });
+        break;
+      case 'REFUNDED':
+        // Staff record that a paid order's money went back (after a cancel or a return). The order itself stays as it is.
+        await this.prisma.$transaction(async (tx) => {
+          const order = await tx.order.findUnique({ where: { id: orderId } });
+          if (!order) throw new NotFoundException('Order not found');
+          if (order.status !== 'CANCELLED' && order.status !== 'RETURNED') throw new ConflictException('Only a cancelled or returned order can be refunded');
+          const claimed = await tx.order.updateMany({ where: { id: orderId, status: order.status, paymentStatus: 'PAID' }, data: { paymentStatus: 'REFUNDED' } });
+          if (claimed.count !== 1) throw new ConflictException('Only a paid order can be refunded, once');
+          await tx.payment.updateMany({ where: { orderId }, data: { status: 'REFUNDED', ...(providerRef ? { providerRef } : {}) } });
+          await tx.orderStatusHistory.create({ data: { orderId, status: order.status, note: 'Payment refunded', changedBy: userId } });
+        });
+        break;
+      case 'CANCELLED':
+        await this.transition(orderId, 'CANCELLED', { note: 'Payment cancelled', userId, providerRef });
         break;
       default:
         throw new BadRequestException('Unsupported payment status');
@@ -356,12 +374,13 @@ export class OrdersService {
   }
 
   /**
-   * The only place an order's status changes. One transaction: the order is claimed with a conditional update
-   * (a concurrent or repeated request finds the status already moved and gets 409), then stock is adjusted
-   * with atomic statements and the change is written to the history.
+   * The only place an order's status changes. One transaction: the order is claimed with a conditional update on its
+   * status AND its reservation flag (a concurrent or repeated request finds it already moved and gets 409), the reservation
+   * is consumed (shipped) or released (cancelled) with atomic statements exactly once, and the change is written to the
+   * history with who and when. Paying is separate: cancelling an already paid order keeps it PAID and says a refund is due.
    */
   private async transition(id: string, to: OrderStatus, opts: { note?: string; userId?: string; providerRef?: string }) {
-    const low = await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const crossed: { sku: string; left: number }[] = [];
       const order = await tx.order.findUnique({ where: { id }, include: { items: true } });
       if (!order) throw new NotFoundException('Order not found');
@@ -369,22 +388,32 @@ export class OrdersService {
         throw new ConflictException(`An order that is ${order.status} cannot become ${to}`);
       }
 
+      // Payment is separate from the workflow: only cancelling an unpaid order closes its payment; a paid one keeps PAID and
+      // is flagged as needing a refund (never marked refunded here).
       let paymentStatus: PaymentStatus | undefined;
-      if (to === 'PAID') paymentStatus = 'PAID';
-      else if (to === 'CANCELLED' || to === 'REFUNDED') paymentStatus = order.paymentStatus === 'PAID' ? 'REFUNDED' : 'CANCELLED';
+      const refundDue = (to === 'CANCELLED' || to === 'RETURNED') && order.paymentStatus === 'PAID';
+      if (to === 'CANCELLED' && !refundDue) paymentStatus = 'CANCELLED';
 
+      const now = new Date();
+      const effect = stockEffect(order.status, to, order.stockHeld);
       const claimed = await tx.order.updateMany({
-        where: { id, status: order.status },
-        data: { status: to, ...(paymentStatus ? { paymentStatus } : {}) },
+        where: { id, status: order.status, stockHeld: order.stockHeld },
+        data: {
+          status: to,
+          ...(paymentStatus ? { paymentStatus } : {}),
+          ...(order.stockHeld && (to === 'SHIPPED' || to === 'CANCELLED') ? { stockHeld: false } : {}),
+          ...(to === 'SHIPPED' ? { shippedAt: now, shippedBy: opts.userId ?? null } : {}),
+          ...(to === 'RETURNED' ? { returnedAt: now, returnedBy: opts.userId ?? null } : {}),
+          ...(to === 'CANCELLED' ? { cancelledAt: now, cancelledBy: opts.userId ?? null } : {}),
+        },
       });
       if (claimed.count !== 1) throw new ConflictException('The order was changed by someone else; reload and try again');
 
-      const effect = stockEffect(order.status, to);
       if (effect !== 'none') {
         const lines = [...order.items].sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
         for (const line of lines) {
-          const result = await this.moveStock(tx, effect, line.productId, line.quantity, order.orderNumber, opts.userId);
-          if (result) crossed.push(result);
+          const moved = await this.moveStock(tx, effect, line.productId, line.quantity, order.orderNumber, opts.userId);
+          if (moved) crossed.push(moved);
         }
       }
       if (paymentStatus) {
@@ -393,12 +422,53 @@ export class OrdersService {
           data: { status: paymentStatus, ...(opts.providerRef ? { providerRef: opts.providerRef } : {}) },
         });
       }
-      await tx.orderStatusHistory.create({ data: { orderId: id, status: to, note: opts.note, changedBy: opts.userId } });
-      return crossed;
+      const note = refundDue ? [opts.note, 'Refund required: the order was already paid'].filter(Boolean).join(' · ') : opts.note;
+      await tx.orderStatusHistory.create({ data: { orderId: id, status: to, note, changedBy: opts.userId } });
+      return { crossed, refundDue, orderNumber: order.orderNumber, to };
     });
-    for (const part of low) {
+    for (const part of result.crossed) {
       await this.notifications.notifyStaff({ type: 'LOW_STOCK', title: 'Low stock', body: `${part.sku}: ${part.left} left`, data: { sku: part.sku } });
     }
+    if (result.refundDue) {
+      await this.notifications.notifyStaff({ type: 'SYSTEM', title: 'Refund required', body: `${result.orderNumber} was ${result.to === 'RETURNED' ? 'returned' : 'cancelled'} after payment`, data: { orderId: id } });
+    }
+  }
+
+  /**
+   * Cancels orders that were confirmed but never paid within the configured time (SystemSetting `orderExpiryHours`, default
+   * 24, 0 = off), which releases their reservations. Each one goes through the same transition as a manual cancel, so a
+   * concurrent staff action just makes that order a 409 that is skipped. Delivery orders still waiting for a shipping fee are left alone.
+   * Returns how many were cancelled.
+   */
+  async expireUnpaidOrders(now = new Date(), batch = 100): Promise<number> {
+    const stored = await this.prisma.systemSetting.findUnique({ where: { key: ORDER_EXPIRY_SETTING } });
+    const hours = expiryHours(stored?.value);
+    if (hours === 0) return 0;
+    const overdue = await this.prisma.order.findMany({
+      where: {
+        status: { in: ['CONFIRMED', 'PENDING_PAYMENT'] }, // not yet taken up by staff (PROCESSING is never auto-cancelled)
+        stockHeld: true,
+        paymentStatus: { in: ['PENDING', 'FAILED'] },
+        createdAt: { lt: expiryCutoff(now, hours) },
+        NOT: { fulfillmentMethod: 'DELIVERY', shippingPending: true },
+      },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+      take: batch,
+    });
+    let cancelled = 0;
+    for (const { id } of overdue) {
+      try {
+        await this.transition(id, 'CANCELLED', { note: `Cancelled automatically: not paid within ${hours} hours` });
+        cancelled++;
+      } catch (e) {
+        if (!(e instanceof ConflictException || e instanceof NotFoundException)) throw e;
+      }
+    }
+    if (cancelled > 0) {
+      await this.notifications.notifyStaff({ type: 'SYSTEM', title: 'Unpaid orders cancelled', body: `${cancelled} unpaid order(s) were cancelled and their stock released` });
+    }
+    return cancelled;
   }
 
   /** Atomic stock change for one order line plus its movement record. A mismatch rolls the whole order change back. */

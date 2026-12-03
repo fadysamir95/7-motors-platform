@@ -65,7 +65,7 @@ describe('Dashboard stats (e2e)', () => {
     const o = await prisma.order.create({
       data: {
         orderNumber: `STT-${run}-${seq++}`,
-        status: opts.status ?? 'PAID',
+        status: opts.status ?? 'SHIPPED',
         paymentStatus: opts.payment ?? 'PAID',
         paymentMethod: 'CASH',
         fulfillmentMethod: 'PICKUP',
@@ -139,10 +139,10 @@ describe('Dashboard stats (e2e)', () => {
     expect(s.change.orders).toBe(100);
   });
 
-  it('breaks the orders of the period down by status, including unpaid, cancelled and refunded', async () => {
+  it('breaks the orders of the period down by status, including open, cancelled and older refunded orders', async () => {
     const s = (await stats(JAN)).body.sales;
-    expect(s.ordersByStatus).toEqual({ PAID: 4, PENDING_PAYMENT: 1, CANCELLED: 1, REFUNDED: 1 });
-    expect(s.paidOrders).toBe(4);
+    expect(s.ordersByStatus).toEqual({ SHIPPED: 4, PENDING_PAYMENT: 1, CANCELLED: 1, REFUNDED: 1 });
+    expect(s.shippedOrders).toBe(4);
     expect(s.pendingOrders).toBe(1);
     expect(s.cancelledOrders).toBe(1);
   });

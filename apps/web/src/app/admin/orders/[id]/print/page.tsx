@@ -111,7 +111,7 @@ export default function OrderPrintPage() {
           <div>
             <p className="text-xs font-bold text-muted">{t('okFulfillment')}</p>
             <p className="text-base font-extrabold">{order.fulfillmentMethod === 'PICKUP' ? t('branchPickup') : t('homeDelivery')}</p>
-            <p className="font-semibold">{`${order.paymentMethod === 'CASH' ? t('cash') : t('card')} · ${order.paymentStatus === 'PAID' ? t('okPaid') : t('okPending')}`}</p>
+            <p className="font-semibold">{order.paymentMethod === 'CASH' ? t('cash') : t('card')}</p>
           </div>
           {order.deliveryAddress ? (
             <div className="sm:col-span-2">

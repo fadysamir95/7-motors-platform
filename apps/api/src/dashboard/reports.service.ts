@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { saleDay, saleStatus } from '../orders/revenue';
 
 /** The shop's days are Cairo days: an order at 00:30 in Cairo belongs to that day, not to the UTC day before. */
 const TZ = 'Africa/Cairo';
@@ -23,8 +24,8 @@ const percent = (now: Prisma.Decimal, before: Prisma.Decimal): number | null =>
   before.isZero() ? null : Math.round(now.minus(before).div(before).times(1000).toNumber()) / 10;
 
 /**
- * Sales figures for the staff. A "sale" is an order whose payment is PAID (cancelled and refunded orders have their
- * payment status changed, so they drop out) counted on the day the order was placed, in Cairo time.
+ * Sales figures for the staff. A "sale" is a shipped order (see orders/revenue.ts; cancelled and returned orders are not sales,
+ * payment status plays no part), counted on the day it shipped, in Cairo time.
  */
 @Injectable()
 export class ReportsService {
@@ -34,11 +35,11 @@ export class ReportsService {
     const [orders] = await this.prisma.$queryRaw<{ orders: number; revenue: Prisma.Decimal | null }[]>(Prisma.sql`
       SELECT COUNT(*)::int AS orders, COALESCE(SUM("total"), 0) AS revenue
       FROM "Order"
-      WHERE "paymentStatus" = 'PAID' AND ${cairoDay('"createdAt"')} BETWEEN ${from}::date AND ${to}::date`);
+      WHERE ${saleStatus()} AND ${saleDay()} BETWEEN ${from}::date AND ${to}::date`);
     const [units] = await this.prisma.$queryRaw<{ units: number }[]>(Prisma.sql`
       SELECT COALESCE(SUM(oi."quantity"), 0)::int AS units
       FROM "OrderItem" oi JOIN "Order" o ON o."id" = oi."orderId"
-      WHERE o."paymentStatus" = 'PAID' AND ${cairoDay('o."createdAt"')} BETWEEN ${from}::date AND ${to}::date`);
+      WHERE ${saleStatus('o')} AND ${saleDay('o')} BETWEEN ${from}::date AND ${to}::date`);
     return { revenue: new Prisma.Decimal(orders.revenue ?? 0), orders: orders.orders, units: units.units };
   }
 
@@ -64,9 +65,9 @@ export class ReportsService {
     const avg = (t: Totals) => (t.orders ? t.revenue.div(t.orders) : new Prisma.Decimal(0));
 
     const dailyRows = await this.prisma.$queryRaw<{ day: string; orders: number; revenue: Prisma.Decimal }[]>(Prisma.sql`
-      SELECT to_char(${cairoDay('"createdAt"')}, 'YYYY-MM-DD') AS day, COUNT(*)::int AS orders, SUM("total") AS revenue
+      SELECT to_char(${saleDay()}, 'YYYY-MM-DD') AS day, COUNT(*)::int AS orders, SUM("total") AS revenue
       FROM "Order"
-      WHERE "paymentStatus" = 'PAID' AND ${cairoDay('"createdAt"')} BETWEEN ${from}::date AND ${to}::date
+      WHERE ${saleStatus()} AND ${saleDay()} BETWEEN ${from}::date AND ${to}::date
       GROUP BY 1`);
     const byDay = new Map(dailyRows.map((r) => [r.day, r]));
     const daily = Array.from({ length: days }, (_, i) => {
@@ -83,7 +84,7 @@ export class ReportsService {
       JOIN "Order" o ON o."id" = oi."orderId"
       JOIN "Product" p ON p."id" = oi."productId"
       LEFT JOIN "ProductTranslation" ar ON ar."productId" = p."id" AND ar."locale" = 'ar'
-      WHERE o."paymentStatus" = 'PAID' AND ${cairoDay('o."createdAt"')} BETWEEN ${from}::date AND ${to}::date
+      WHERE ${saleStatus('o')} AND ${saleDay('o')} BETWEEN ${from}::date AND ${to}::date
       GROUP BY p."id", p."sku", ar."name"
       ORDER BY units DESC, revenue DESC, p."sku"
       LIMIT 10`);
@@ -99,7 +100,7 @@ export class ReportsService {
       WHERE p."isActive" AND p."isPublished" AND inv."stock" > 0
         AND NOT EXISTS (
           SELECT 1 FROM "OrderItem" oi JOIN "Order" o ON o."id" = oi."orderId"
-          WHERE oi."productId" = p."id" AND o."paymentStatus" = 'PAID' AND ${cairoDay('o."createdAt"')} BETWEEN ${from}::date AND ${to}::date)
+          WHERE oi."productId" = p."id" AND ${saleStatus('o')} AND ${saleDay('o')} BETWEEN ${from}::date AND ${to}::date)
       ORDER BY inv."stock" DESC, p."sku"
       LIMIT 20`);
 

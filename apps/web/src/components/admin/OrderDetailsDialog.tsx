@@ -54,7 +54,7 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
   }, [orderId]);
 
   const money = (v: string | number) => formatPrice(v, locale);
-  const canSetShipping = Boolean(order && order.fulfillmentMethod === 'DELIVERY' && order.status === 'PENDING_PAYMENT' && order.paymentStatus !== 'PAID' && canUse(roles, ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER']));
+  const canSetShipping = Boolean(order && order.fulfillmentMethod === 'DELIVERY' && (order.status === 'CONFIRMED' || order.status === 'PENDING_PAYMENT') && order.paymentStatus !== 'PAID' && canUse(roles, ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER']));
   const saveFee = async () => {
     if (!order || savingFee || !/^\d{1,6}(\.\d{1,2})?$/.test(fee.trim())) {
       setFeeError(true);
@@ -86,7 +86,6 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
         <div className="space-y-5 px-6 py-5">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge kind="order" status={order.status} />
-            <StatusBadge kind="payment" status={order.paymentStatus} />
             <span className="text-sm text-muted">{formatDateTime(order.createdAt, locale)}</span>
             <a href={`/admin/orders/${order.id}/print`} target="_blank" rel="noopener" className="ms-auto inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">
               {t('opPrint')}

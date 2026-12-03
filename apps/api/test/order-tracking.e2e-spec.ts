@@ -90,16 +90,16 @@ describe('Order tracking (e2e)', () => {
   it('returns the status, items and the dates of each status change, and nothing private', async () => {
     const p = phone();
     const order = await guestOrder(p);
-    await http().patch(`/orders/${order.id}/status`).set(authed(staffToken)).send({ status: 'PAID', note: 'staff-note-abc' });
-    await http().patch(`/orders/${order.id}/status`).set(authed(staffToken)).send({ status: 'PROCESSING' });
+    await http().post(`/orders/${order.id}/payment`).set(authed(staffToken)).send({ status: 'PAID' });
+    await http().patch(`/orders/${order.id}/status`).set(authed(staffToken)).send({ status: 'SHIPPED', note: 'staff-note-abc' });
 
     const res = await track(order.orderNumber, p);
     expect(res.status).toBe(201);
     expect(Object.keys(res.body).sort()).toEqual(['createdAt', 'fulfillmentMethod', 'history', 'items', 'orderNumber', 'paymentMethod', 'paymentStatus', 'shippingFee', 'shippingPending', 'status', 'total'].sort());
-    expect(res.body).toMatchObject({ status: 'PROCESSING', paymentStatus: 'PAID', fulfillmentMethod: 'DELIVERY' });
+    expect(res.body).toMatchObject({ status: 'SHIPPED', paymentStatus: 'PAID', fulfillmentMethod: 'DELIVERY' });
     expect(Number(res.body.total)).toBe(100);
     expect(res.body.items).toEqual([{ sku: `TR-${run}`, translations: [{ locale: 'en', name: 'Tracked part' }], quantity: 2 }]);
-    expect(res.body.history.map((h: { status: string }) => h.status)).toEqual(['PENDING_PAYMENT', 'PAID', 'PROCESSING']);
+    expect(res.body.history.map((h: { status: string }) => h.status)).toEqual(['CONFIRMED', 'CONFIRMED', 'SHIPPED']);
     expect(Object.keys(res.body.history[0]).sort()).toEqual(['createdAt', 'status']);
 
     const text = JSON.stringify(res.body);

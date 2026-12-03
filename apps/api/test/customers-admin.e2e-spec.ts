@@ -51,11 +51,11 @@ describe('Customers admin (e2e)', () => {
     return res.body.accessToken as string;
   }
 
-  const order = async (data: { customerId?: string; guestName?: string; guestPhone?: string; total: number; at: string; status?: 'PAID' | 'CANCELLED' | 'PENDING_PAYMENT'; payment?: 'PAID' | 'PENDING' | 'CANCELLED' }) => {
+  const order = async (data: { customerId?: string; guestName?: string; guestPhone?: string; total: number; at: string; status?: 'SHIPPED' | 'CANCELLED' | 'PENDING_PAYMENT'; payment?: 'PAID' | 'PENDING' | 'CANCELLED' }) => {
     const o = await prisma.order.create({
       data: {
         orderNumber: `CU-${run}-${seq++}`, customerId: data.customerId, guestName: data.guestName, guestPhone: data.guestPhone,
-        status: data.status ?? 'PAID', paymentStatus: data.payment ?? 'PAID', paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP',
+        status: data.status ?? 'SHIPPED', paymentStatus: data.payment ?? 'PAID', paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP',
         subtotal: data.total, total: data.total, createdAt: new Date(data.at),
         items: { create: [{ productId: product, quantity: 1, unitPrice: data.total, subtotal: data.total }] },
       },

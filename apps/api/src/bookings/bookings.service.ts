@@ -155,6 +155,7 @@ export class BookingsService {
         include: { services: { include: { serviceType: { include: { translations: true } } } } },
       });
 
+      await tx.bookingStatusHistory.create({ data: { bookingId: booking.id, status: 'PENDING_CONFIRMATION', note: 'Booking created', changedBy: userId } });
       return booking;
     });
       await this.notifications.notifyStaff({
@@ -176,17 +177,23 @@ export class BookingsService {
     services: { include: { serviceType: { include: { translations: true } } } },
     model: true,
     slot: true,
-    statusHistory: { where: { status: 'COMPLETED' as BookingStatus }, orderBy: { createdAt: 'desc' as const }, take: 1 },
+    statusHistory: { where: { status: { in: ['COMPLETED', 'CANCELLED'] as BookingStatus[] } }, orderBy: { createdAt: 'desc' as const }, take: 1 },
   } satisfies Prisma.ServiceBookingInclude;
 
-  /** Adds completedAt / completedBy (the staff member's name) taken from the status history, and drops the raw history. */
-  private async withCompletion<T extends { statusHistory: { createdAt: Date; changedBy: string | null }[] }>(rows: T[]) {
+  /**
+   * Adds completedAt / completedBy and cancelledAt / cancelledBy (the staff member's name) taken from the status history,
+   * and drops the raw history. A booking ends once, so the latest COMPLETED/CANCELLED entry is the one that closed it.
+   */
+  private async withCompletion<T extends { statusHistory: { status: BookingStatus; createdAt: Date; changedBy: string | null }[] }>(rows: T[]) {
     const ids = [...new Set(rows.flatMap((r) => r.statusHistory.map((h) => h.changedBy).filter((x): x is string => Boolean(x))))];
     const users = ids.length ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, firstName: true, lastName: true } }) : [];
     const nameOf = new Map(users.map((u) => [u.id, [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email.split('@')[0]]));
     return rows.map(({ statusHistory, ...r }) => {
-      const done = statusHistory[0];
-      return { ...r, completedAt: done?.createdAt ?? null, completedBy: done?.changedBy ? nameOf.get(done.changedBy) ?? null : null };
+      const end = statusHistory[0];
+      const by = end?.changedBy ? nameOf.get(end.changedBy) ?? null : null;
+      const done = end?.status === 'COMPLETED';
+      const cancelled = end?.status === 'CANCELLED';
+      return { ...r, completedAt: done ? end.createdAt : null, completedBy: done ? by : null, cancelledAt: cancelled ? end.createdAt : null, cancelledBy: cancelled ? by : null };
     });
   }
 

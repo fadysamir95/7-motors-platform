@@ -39,6 +39,7 @@ export default function BookingDetailsDialog({ bookingId, onClose, onChanged }: 
   const [booking, setBooking] = useState<BookingDetails | null>(null);
   const [failed, setFailed] = useState(false);
   const [askCancel, setAskCancel] = useState(false);
+  const [askComplete, setAskComplete] = useState(false);
   const actions = useBookingActions();
 
   useEffect(() => {
@@ -62,6 +63,7 @@ export default function BookingDetailsDialog({ bookingId, onClose, onChanged }: 
       return;
     }
     setAskCancel(false);
+    setAskComplete(false);
     showToast({ message: t(action === 'complete' ? 'bkwDoneToast' : action === 'confirm' ? 'bkwConfirmedToast' : 'bkwCancelledToast') });
     onChanged?.(r);
     void reload();
@@ -121,7 +123,7 @@ export default function BookingDetailsDialog({ bookingId, onClose, onChanged }: 
 
           {isActiveBooking(booking.status) ? (
             <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-              <Button disabled={working} onClick={() => void act('complete')}>{t('bkwComplete')}</Button>
+              <Button disabled={working} onClick={() => (askComplete ? void act('complete') : setAskComplete(true))}>{askComplete ? t('bkwCompleteAsk') : t('bkwComplete')}</Button>
               {booking.status === 'PENDING_CONFIRMATION' ? <Button variant="outline" disabled={working} onClick={() => void act('confirm')}>{t('bkwConfirmBtn')}</Button> : null}
               <Button variant="outline" disabled={working} onClick={() => (askCancel ? void act('cancel') : setAskCancel(true))}>{askCancel ? t('bkwCancelAsk') : t('bkwCancelBtn')}</Button>
             </div>

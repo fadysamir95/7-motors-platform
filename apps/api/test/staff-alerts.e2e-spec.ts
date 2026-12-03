@@ -56,7 +56,7 @@ describe('Staff alerts (e2e)', () => {
     expect(res.status).toBe(201);
     return res.body as { id: string; orderNumber: string };
   }
-  const pay = (orderId: string) => http().patch(`/orders/${orderId}/status`).set(authed(staffToken)).send({ status: 'PAID' });
+  const pay = (orderId: string) => http().patch(`/orders/${orderId}/status`).set(authed(staffToken)).send({ status: 'SHIPPED' });
 
   beforeAll(async () => {
     app = await createTestApp();

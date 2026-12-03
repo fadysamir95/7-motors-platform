@@ -14,6 +14,9 @@ export const STATUS: Record<StatusKind, Record<string, { label: TranslationKey; 
     DELIVERED: { label: 'stOrder_DELIVERED', tone: 'green' },
     CANCELLED: { label: 'stOrder_CANCELLED', tone: 'red' },
     REFUNDED: { label: 'stOrder_REFUNDED', tone: 'gray' },
+    CONFIRMED: { label: 'stOrder_CONFIRMED', tone: 'blue' },
+    COMPLETED: { label: 'stOrder_COMPLETED', tone: 'green' },
+    RETURNED: { label: 'stOrder_RETURNED', tone: 'gray' },
   },
   payment: {
     PENDING: { label: 'stPay_PENDING', tone: 'amber' },

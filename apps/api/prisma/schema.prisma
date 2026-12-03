@@ -30,6 +30,8 @@ enum StockMovementType {
   RELEASE
 }
 
+/// CONFIRMED -> SHIPPED (a sale) -> RETURNED, or CONFIRMED -> CANCELLED. PENDING_PAYMENT, PAID, PROCESSING, READY_FOR_PICKUP, DELIVERED,
+/// REFUNDED and COMPLETED are older vocabulary: no new order enters them, but rows that already have them can still be moved on.
 enum OrderStatus {
   PENDING_PAYMENT
   PAID
@@ -39,6 +41,9 @@ enum OrderStatus {
   DELIVERED
   CANCELLED
   REFUNDED
+  CONFIRMED
+  COMPLETED
+  RETURNED
 }
 
 enum PaymentStatus {
@@ -405,6 +410,17 @@ model Order {
   shippingFee       Decimal           @db.Decimal(12, 2) @default(0)
   // True while the fee has not been worked out yet (a delivery order): the total is then the goods only.
   shippingPending   Boolean           @default(false)
+  /// True while this order holds a stock reservation (Inventory.reserved). Set at checkout; cleared, in the same transaction
+  /// and by a conditional update, when the stock is consumed (completed) or released (cancelled), so it can happen only once.
+  stockHeld         Boolean           @default(false)
+  completedAt       DateTime?
+  completedBy       String?
+  shippedAt         DateTime?
+  shippedBy         String?
+  returnedAt        DateTime?
+  returnedBy        String?
+  cancelledAt       DateTime?
+  cancelledBy       String?
   total             Decimal           @db.Decimal(12, 2)
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt

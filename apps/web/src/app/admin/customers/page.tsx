@@ -27,7 +27,7 @@ const csvCell = (v: string | number) => {
 const phoneCell = (p: string) => (/^\d+$/.test(p) ? `="${p}"` : csvCell(p));
 type Service = { slug: string; translations?: { locale: string; name: string }[] };
 type OrderEvent = { type: 'order'; id: string; at: string; via: 'account' | 'phone'; orderNumber: string; status: string; paymentStatus: string; total: string; itemCount: number };
-type BookingEvent = { type: 'booking'; id: string; at: string; via: 'account' | 'phone'; bookingRef: string; status: string; date: string; startTime: string; licenseNumber: string; vehicle: string; services: Service[] };
+type BookingEvent = { type: 'booking'; id: string; at: string; via: 'account' | 'phone'; bookingRef: string; status: string; date: string; startTime: string; completedAt: string | null; licenseNumber: string; vehicle: string; services: Service[] };
 type Customer = {
   key: string; name: string; phone: string; address: string | null; hasAccount: boolean; viaPhone: number;
   stats: { orders: number | null; paidOrders: number | null; totalSpent: string | null; completedBookings: number | null; bookings: number | null; lastInteraction: string | null };
@@ -240,7 +240,7 @@ function CustomersContent() {
                               <span className="mt-1 block text-sm text-brand-ink/80">{[e.services.map(serviceName).join('، '), e.licenseNumber, e.vehicle].filter(Boolean).join(' · ')}</span>
                             )}
                             <span className="mt-1 block text-xs text-muted">
-                              {e.type === 'order' ? formatDateTime(e.at, locale) : <>{formatDateTime(e.date, locale, false)} · <span dir="ltr">{e.startTime}</span></>}
+                              {e.type === 'order' ? formatDateTime(e.at, locale) : <>{formatDateTime(e.date, locale, false)} · <span dir="ltr">{e.startTime}</span>{e.completedAt ? <> · {t('bkwDoneAt').replace('{time}', formatDateTime(e.completedAt, locale))}</> : null}</>}
                             </span>
                           </span>
                           <span className="flex shrink-0 flex-col items-end gap-1">

@@ -348,7 +348,7 @@ describe('Checkout hardening (e2e)', () => {
       expect((await setFee(d.id, '10', customerToken)).status).toBe(403);
       expect((await http().patch(`/orders/${d.id}/shipping`).send({ shippingFee: '10' })).status).toBe(401);
       for (const bad of ['-5', 'abc', '', '1e3', '10.999', undefined]) expect([bad, (await setFee(d.id, bad)).status]).toEqual([bad, 400]);
-      await http().patch(`/orders/${d.id}/status`).set(authed(staffToken)).send({ status: 'PAID' });
+      await http().post(`/orders/${d.id}/payment`).set(authed(staffToken)).send({ status: 'PAID' });
       expect((await setFee(d.id, '10')).status).toBe(409);
       expect((await setFee(randomUUID(), '10')).status).toBe(404);
     });
