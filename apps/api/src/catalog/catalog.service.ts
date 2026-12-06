@@ -3,7 +3,8 @@ import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminProductsQueryDto, CompatibilityDto, CreateProductDto, ProductsQueryDto, UpdateProductDto } from './dto/product.dto';
+import { COMPATIBILITY_INCLUDE } from './compat-include';
+import { AdminProductsQueryDto, CompatibilityDto, CreateProductDto, MAX_YEAR, ProductsQueryDto, UpdateProductDto } from './dto/product.dto';
 import { AuditService } from '../audit/audit.service';
 import { ImportProductsDto, ImportRowDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
@@ -47,7 +48,7 @@ export class CatalogService {
   // Products
   async listProducts(query: ProductsQueryDto) {
     const {
-      search, categoryId, modelId, year, brand, countryOfOrigin, available, minPrice, maxPrice,
+      search, categoryId, modelId, variantId, year, brand, countryOfOrigin, available, minPrice, maxPrice,
       page = 1, limit = 20, sortBy = 'createdAt', sortOrder = 'desc',
     } = query;
 
@@ -64,11 +65,11 @@ export class CatalogService {
       if (ranked.length === 0) return { items: [], total: 0, page, limit, totalPages: 0 };
       where.id = { in: ranked };
     }
-    if (modelId || year) {
+    if (modelId || year || variantId) {
       where.compatibility = {
         some: {
           modelId: modelId || undefined,
-          years: year ? { some: { year } } : undefined,
+          years: year || variantId ? { some: { year: year || undefined, variantId: variantId || undefined } } : undefined,
         },
       };
     }
@@ -81,7 +82,7 @@ export class CatalogService {
       translations: true,
       images: { orderBy: { sortOrder: 'asc' } },
       inventory: true,
-      compatibility: { include: { model: true, years: true } },
+      compatibility: { include: COMPATIBILITY_INCLUDE },
     } satisfies Prisma.ProductInclude;
 
     // A search shows its best matches first, unless the shopper asked for a particular order.
@@ -132,7 +133,7 @@ export class CatalogService {
         translations: true,
         images: { orderBy: { sortOrder: 'asc' } },
         inventory: true,
-        compatibility: { include: { model: true, years: { include: { variant: true } } } },
+        compatibility: { include: COMPATIBILITY_INCLUDE },
         category: { include: { translations: true } },
       },
     });
@@ -168,6 +169,13 @@ export class CatalogService {
     if (new Set(ids).size !== ids.length) throw new BadRequestException('A vehicle model can only appear once in compatibility');
     const found = await this.prisma.vehicleModel.count({ where: { id: { in: ids } } });
     if (found !== ids.length) throw new BadRequestException('Unknown vehicle model in compatibility');
+    for (const c of compatibility) {
+      const variantIds = c.variantIds ?? [];
+      if (new Set(variantIds).size !== variantIds.length) throw new BadRequestException('An engine can only appear once for a vehicle');
+      if (!variantIds.length) continue;
+      const ok = await this.prisma.vehicleVariant.count({ where: { id: { in: variantIds }, modelId: c.modelId, engineTypeId: { not: null } } });
+      if (ok !== variantIds.length) throw new BadRequestException('Unknown engine for this vehicle in compatibility');
+    }
   }
 
   /** Writes translations, images and compatibility. Sections that are not in the payload are left alone; the ones that are replace what was there. */
@@ -186,6 +194,20 @@ export class CatalogService {
       await tx.productVehicleCompatibility.deleteMany({ where: { productId } }); // year rows cascade
       for (const c of dto.compatibility) {
         const comp = await tx.productVehicleCompatibility.create({ data: { productId, modelId: c.modelId } });
+        if (c.variantIds?.length) {
+          // An engine with production years brings them ("present" = this year); one without uses the years typed for the row.
+          const variants = await tx.vehicleVariant.findMany({ where: { id: { in: c.variantIds } }, include: { generation: true } });
+          const thisYear = new Date().getFullYear();
+          const typed = [...new Set(c.years)];
+          const rows = variants.flatMap((v) => {
+            if (!v.generation) return typed.map((year) => ({ compatibilityId: comp.id, year, variantId: v.id }));
+            const from = v.generation.startYear;
+            const to = Math.min(v.generation.endYear ?? thisYear, MAX_YEAR);
+            return Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => ({ compatibilityId: comp.id, year: from + i, variantId: v.id }));
+          });
+          if (rows.length) await tx.productCompatibilityYear.createMany({ data: rows });
+          continue;
+        }
         const years = [...new Set(c.years)];
         if (years.length) await tx.productCompatibilityYear.createMany({ data: years.map((year) => ({ compatibilityId: comp.id, year })) });
       }

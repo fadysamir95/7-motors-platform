@@ -3,7 +3,9 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { apiDelete, apiGet } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
+import Link from 'next/link';
 import { discountPercent, unitPrice } from '@/lib/pricing';
+import SaleBadge from '@/components/SaleBadge';
 import { partName } from '@/lib/part-name';
 import { showToast } from '@/lib/toast';
 import PhotoImage from '@/components/PhotoImage';
@@ -117,17 +119,15 @@ function ProductsContent() {
 
   /** The price a customer pays; a part on sale also shows its old price struck through and a "sale" mark. */
   const priceCell = (r: Row) => (
-    <>
-      {formatPrice(unitPrice(r), locale)}
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      <bdi>{formatPrice(unitPrice(r), locale)}</bdi>
       {discountPercent(r) ? (
         <>
-          {' '}
-          <s className="text-xs font-semibold text-muted">{formatPrice(r.price, locale)}</s>
-          {' '}
-          <span className="rounded bg-red-600 px-1.5 py-0.5 text-[0.7rem] font-extrabold text-white">{t('apSaleOn')} {discountPercent(r)}%</span>
+          <s className="text-xs font-semibold text-muted"><bdi>{formatPrice(r.price, locale)}</bdi></s>
+          <SaleBadge percent={discountPercent(r)!} className="text-[0.7rem]" />
         </>
       ) : null}
-    </>
+    </span>
   );
 
   const stockBadge = (r: Row) => {
@@ -138,7 +138,7 @@ function ProductsContent() {
       <span className="inline-flex flex-wrap items-center gap-x-2">
         <span className={`text-lg font-extrabold ${inv.stock === 0 ? 'text-red-700' : low ? 'text-amber-700' : 'text-brand-ink'}`} dir="ltr">{inv.stock}</span>
         {inv.reserved > 0 ? <span className="text-xs text-muted">{t('apReserved').replace('{n}', String(inv.reserved))}</span> : null}
-        {waiting[r.sku] ? <span title={t('naWaitingTitle')} className="rounded-full bg-brand-lime/40 px-2 py-0.5 text-xs font-bold text-brand-ink">{t('naWaiting').replace('{n}', String(waiting[r.sku]))}</span> : null}
+        {waiting[r.sku] ? <Link href="/admin/wholesale" title={t('naWaitingTitle')} className="rounded-full bg-brand-lime/40 px-2.5 py-1 text-xs font-bold text-brand-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-ink">{t('naWaiting').replace('{n}', String(waiting[r.sku]))}</Link> : null}
       </span>
     );
   };

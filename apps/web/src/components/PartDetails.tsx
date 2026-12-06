@@ -11,6 +11,7 @@ import CarLoader from '@/components/ui/CarLoader';
 import PriceTag from '@/components/PriceTag';
 import EnglishName from '@/components/EnglishName';
 import CountryOrigin from '@/components/CountryOrigin';
+import CompatibleVehicles, { type CompatLink } from '@/components/CompatibleVehicles';
 import { partName } from '@/lib/part-name';
 import { ArrowIcon, CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
 
@@ -26,23 +27,10 @@ export type PartProduct = {
   translations?: { locale: string; name: string; description?: string | null }[];
   images?: { url: string }[];
   inventory?: { stock: number; reserved?: number } | null;
-  compatibility?: { model?: { name: string } | null; years?: { year: number }[] }[];
+  compatibility?: CompatLink[];
 };
 
 const MAX_QTY = 99;
-
-/** Collapses [2012, 2013, 2014, 2018] into "2012–2014, 2018". */
-function yearRanges(years: number[]): string {
-  const sorted = [...new Set(years)].sort((a, b) => a - b);
-  const parts: string[] = [];
-  for (let i = 0; i < sorted.length; ) {
-    let j = i;
-    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
-    parts.push(j > i ? `${sorted[i]}–${sorted[j]}` : String(sorted[i]));
-    i = j + 1;
-  }
-  return parts.join(', ');
-}
 
 /** A link that opens WhatsApp with the part's name and its page address, ready to send to anyone. */
 function WhatsAppShare({ id, name }: { id: string; name: string }) {
@@ -115,17 +103,6 @@ export default function PartDetails({
     ...(product.oemReference ? [{ label: t('pdOem'), value: <span dir="ltr">{product.oemReference}</span> }] : []),
     { label: t('pdSku'), value: <span dir="ltr">{product.sku}</span> },
   ];
-
-  // Models that fit for the same years are listed together, so a part that fits everything reads as one line.
-  const compatGroups = Object.values(
-    (product.compatibility ?? [])
-      .filter((c) => c.model?.name)
-      .reduce<Record<string, { years: string; names: string[] }>>((groups, c) => {
-        const years = yearRanges((c.years ?? []).map((y) => y.year));
-        (groups[years] ??= { years, names: [] }).names.push(c.model!.name);
-        return groups;
-      }, {}),
-  );
 
   return (
     <div className="relative grid gap-0 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -278,23 +255,7 @@ export default function PartDetails({
           </dl>
         </div>
 
-        {compatGroups.length ? (
-          <div className="mt-4">
-            <h3 className="text-sm font-bold text-brand-ink">{t('pdCompat')}</h3>
-            <div className="mt-2 space-y-3">
-              {compatGroups.map((g) => (
-                <div key={g.years || 'all'}>
-                  {g.years ? <p className="text-xs font-semibold text-muted" dir="ltr" style={{ textAlign: 'start' }}>{g.years}</p> : null}
-                  <ul className="mt-1 flex flex-wrap gap-1.5">
-                    {g.names.map((n) => (
-                      <li key={n} className="rounded-lg border border-border bg-card px-2.5 py-1 text-sm font-bold text-brand-ink" dir="ltr">{n.replace(/^Renault\s+/i, '')}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
+        <CompatibleVehicles links={product.compatibility ?? []} />
       </div>
     </div>
   );

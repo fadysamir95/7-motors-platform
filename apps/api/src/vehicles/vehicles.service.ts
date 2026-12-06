@@ -18,7 +18,7 @@ export class VehiclesService {
     const rows = await this.prisma.vehicleModel.findMany({
       where: { ...(activeOnly ? { isActive: true } : {}), ...(topLevel ? { parentId: null } : {}) },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-      include: { generations: true, children: { where: activeOnly ? { isActive: true } : undefined, select: { id: true } } },
+      include: { generations: true, variants: { include: { engineType: true, generation: true } }, children: { where: activeOnly ? { isActive: true } : undefined, select: { id: true } } },
     });
     return rows.map(({ children, ...m }) => ({ ...m, childCount: children.length }));
   }
@@ -28,7 +28,7 @@ export class VehiclesService {
       where: { id },
       include: {
         generations: true,
-        variants: true,
+        variants: { include: { engineType: true, generation: true } },
         images: { orderBy: { position: 'asc' } },
         parent: { select: { id: true, name: true, slug: true } },
         children: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] },

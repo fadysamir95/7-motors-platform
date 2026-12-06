@@ -36,6 +36,11 @@ export class CompatibilityDto {
   @Min(MIN_YEAR, { each: true })
   @Max(MAX_YEAR, { each: true })
   years: number[];
+  /**
+   * Engine versions of the model this part fits. An engine that has production years gets exactly those years; an engine
+   * without any (Captur) gets the `years` sent here.
+   */
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @IsUUID(undefined, { each: true }) variantIds?: string[];
 }
 
 export class CreateProductDto {
@@ -90,6 +95,8 @@ export class ProductsQueryDto {
   @IsOptional() @IsString() @MaxLength(100) search?: string;
   @IsOptional() @IsUUID() categoryId?: string;
   @IsOptional() @IsUUID() modelId?: string;
+  /** An engine version of the model (see CompatibilityDto.variantIds). */
+  @IsOptional() @IsUUID() variantId?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(MIN_YEAR) @Max(MAX_YEAR) year?: number;
   @IsOptional() @IsString() @MaxLength(60) brand?: string;
   @IsOptional() @IsString() @MaxLength(60) countryOfOrigin?: string;

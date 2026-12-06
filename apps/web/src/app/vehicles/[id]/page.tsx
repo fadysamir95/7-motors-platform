@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiGet } from '@/lib/api';
@@ -35,6 +35,8 @@ type VehicleModel = {
   parent?: { id: string; name: string; slug: string } | null;
   /** Active subcategories (Megane > Megane 3). When there are any, the shopper picks one before seeing parts. */
   children?: { id: string; slug: string; name: string; imageUrl?: string | null; yearFrom?: number | null; yearTo?: number | null }[];
+  /** Engine capacities of this version; the years come from the variant's generation row and may be missing. */
+  variants?: { id: string; engineType?: { name: string } | null; generation?: { startYear: number; endYear: number | null } | null }[];
 };
 type Result = { filterKey: string; page: number; items: Product[]; total: number; failed: boolean };
 
@@ -60,10 +62,19 @@ export default function VehiclePartsPage() {
   const [requestOpen, setRequestOpen] = useState(false);
   const [openPart, setOpenPart] = useState<Product | null>(null);
 
-  const years = useMemo(() => {
-    const current = new Date().getFullYear();
-    return Array.from({ length: current - FIRST_YEAR + 1 }, (_, i) => current - i);
-  }, []);
+  const [engineId, setEngineId] = useState('');
+  const engines = (model?.variants ?? []).filter((v) => v.engineType);
+  const engine = engines.find((v) => v.id === engineId);
+  // Every engine is a card to pick before any part is shown (Megane IV, Captur); years show only when the engine has them.
+  const engineCards = engines;
+
+  // The year list narrows to the chosen engine's production years (an engine without years leaves it whole).
+  const engineFrom = engine?.generation?.startYear ?? null;
+  const engineTo = engine?.generation?.endYear ?? null;
+  const currentYear = new Date().getFullYear();
+  const firstYear = engineFrom ?? FIRST_YEAR;
+  const lastYear = engineFrom === null ? currentYear : Math.min(engineTo ?? currentYear, currentYear);
+  const years = Array.from({ length: Math.max(0, lastYear - firstYear + 1) }, (_, i) => lastYear - i);
 
   useEffect(() => {
     if (!id) return;
@@ -78,6 +89,8 @@ export default function VehiclePartsPage() {
   }, [id]);
 
   const hasChildren = (model?.children?.length ?? 0) > 0;
+  const pickEngine = !hasChildren && engineCards.length > 0 && !engine; // parts wait until an engine card is chosen
+  const picking = hasChildren || pickEngine;
 
   // The search box updates instantly; the request only fires once typing pauses.
   useEffect(() => {
@@ -88,12 +101,13 @@ export default function VehiclePartsPage() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const filterKey = `${id}|${year}|${search}|${attempt}`;
+  const filterKey = `${id}|${engineId}|${year}|${search}|${attempt}`;
 
   useEffect(() => {
-    if (!id || !modelSettled || hasChildren) return;
+    if (!id || !modelSettled || picking) return;
     let cancelled = false;
     const qs = new URLSearchParams({ modelId: id, limit: String(PAGE_SIZE), page: String(page) });
+    if (engine) qs.set('variantId', engineId);
     if (year) qs.set('year', year);
     if (search) qs.set('search', search);
     apiGet(`/products?${qs.toString()}`)
@@ -114,9 +128,9 @@ export default function VehiclePartsPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, year, search, page, attempt, filterKey, modelSettled, hasChildren]);
+  }, [id, engine, engineId, year, search, page, attempt, filterKey, modelSettled, picking]);
 
-  const loadingFirst = result?.filterKey !== filterKey && !hasChildren;
+  const loadingFirst = result?.filterKey !== filterKey && !picking;
   const loadingMore = !loadingFirst && result !== null && result.page !== page;
   const items = loadingFirst ? [] : result?.items ?? [];
   const total = loadingFirst ? 0 : result?.total ?? 0;
@@ -174,7 +188,7 @@ export default function VehiclePartsPage() {
               </div>
             </div>
 
-            {hasChildren ? null : <div className="flex w-full flex-col gap-3 sm:flex-row md:w-auto">
+            {picking ? null : <div className="flex w-full flex-col gap-3 sm:flex-row md:w-auto">
               <div role="search" className="relative sm:w-72">
                 <label htmlFor="parts-search" className="sr-only">{t('partsSearchLabel')}</label>
                 <SearchIcon width={20} height={20} className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-brand-ink/60" />
@@ -245,7 +259,42 @@ export default function VehiclePartsPage() {
           </section>
         ) : null}
 
-        {!hasChildren && model && (model.images?.length ?? 0) > 0 ? (
+        {pickEngine ? (
+          <section aria-labelledby="engine-title" className="mb-8">
+            <h2 id="engine-title" className="text-xl font-extrabold text-brand-ink md:text-2xl">{t('vehPickEngine')}</h2>
+            <p className="mt-1 text-muted">{t('vehPickEngineDesc')}</p>
+            <ul className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3 md:gap-5">
+              {engineCards.map((v) => (
+                <li key={v.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEngineId(v.id);
+                      setYear('');
+                      setPage(1);
+                    }}
+                    aria-label={`${t('vehSelect')}: ${v.engineType!.name}`}
+                    className="flex w-full flex-col items-start rounded-2xl bg-brand-ink p-5 text-start text-brand-bone transition hover:bg-brand-ink/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink md:p-6"
+                  >
+                    <span className="text-2xl font-extrabold leading-tight" dir="ltr">{v.engineType!.name}</span>
+                    {v.generation ? <YearRange from={v.generation.startYear} to={v.generation.endYear} className="mt-1 text-sm font-bold text-brand-lime" /> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {engine ? (
+          <div className="mb-6 flex flex-wrap items-center gap-3">
+            <Badge>{engine.engineType!.name}</Badge>
+            <button type="button" onClick={() => { setEngineId(''); setYear(''); setPage(1); }} className="text-sm font-semibold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">
+              {t('vehChangeEngine')}
+            </button>
+          </div>
+        ) : null}
+
+        {!picking && model && (model.images?.length ?? 0) > 0 ? (
           <div className="mb-8">
             <VehicleGallery images={model.images!} name={model.name} />
           </div>
@@ -267,7 +316,7 @@ export default function VehiclePartsPage() {
           </Notice>
         ) : null}
 
-        {!hasChildren && !loadingFirst && !result?.failed && items.length === 0 ? (
+        {!picking && !loadingFirst && !result?.failed && items.length === 0 ? (
           <Notice icon={<PartsIcon width={26} height={26} />} title={t('partsEmptyTitle')} desc={t('partsEmptyDesc')}>
             <div className="flex flex-wrap justify-center gap-3">
               {filtered ? <Button variant="secondary" onClick={resetFilters}>{t('partsReset')}</Button> : null}
@@ -368,7 +417,7 @@ export default function VehiclePartsPage() {
           </>
         ) : null}
 
-        {!hasChildren && !loadingFirst && !result?.failed ? (
+        {!picking && !loadingFirst && !result?.failed ? (
           <aside aria-labelledby="parts-missing" className="mt-12 flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 md:flex-row md:items-center md:justify-between md:p-8">
             <div>
               <h2 id="parts-missing" className="text-lg font-extrabold text-brand-ink md:text-xl">{t('partsMissingTitle')}</h2>

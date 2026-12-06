@@ -3,6 +3,7 @@ import { formatPrice } from '@/lib/format';
 import { discountPercent, unitPrice, type Priced } from '@/lib/pricing';
 import { useLocale } from '@/components/LocaleProvider';
 import PriceText from '@/components/PriceText';
+import SaleBadge from '@/components/SaleBadge';
 
 /** The price a customer pays; on a sale it also shows the old price struck through and the percentage off. */
 export default function PriceTag({ product }: { product: Priced }) {
@@ -14,7 +15,7 @@ export default function PriceTag({ product }: { product: Priced }) {
       {off ? (
         <>
           <s className="text-sm font-semibold text-muted" aria-label={t('ptWas')}>{formatPrice(product.price, locale)}</s>
-          <span className="rounded-md bg-red-600 px-1.5 py-0.5 text-xs font-extrabold text-white">{t('ptOff').replace('{n}', String(off))}</span>
+          <SaleBadge percent={off} />
         </>
       ) : null}
     </span>

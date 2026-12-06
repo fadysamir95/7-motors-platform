@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { COMPATIBILITY_INCLUDE } from './compat-include';
 import { PrismaService } from '../prisma/prisma.service';
 import { saleStatus } from '../orders/revenue';
 
@@ -7,7 +8,7 @@ const include = {
   translations: true,
   images: { orderBy: { sortOrder: 'asc' } },
   inventory: true,
-  compatibility: { include: { model: true, years: true } },
+  compatibility: { include: COMPATIBILITY_INCLUDE },
 } satisfies Prisma.ProductInclude;
 
 /** Candidates considered per source: enough to fill a few cards after the unavailable ones are dropped. */

@@ -7,7 +7,19 @@ import Modal from '@/components/ui/Modal';
 import CarLoader from '@/components/ui/CarLoader';
 import { CloseIcon } from '@/components/ui/Icons';
 
-export type ModelOption = { id: string; name: string };
+export type EngineOption = { id: string; engineType?: { name: string } | null; generation?: { startYear: number; endYear: number | null } | null };
+export type ModelOption = { id: string; name: string; parentId?: string | null; childCount?: number; yearFrom?: number | null; yearTo?: number | null; variants?: EngineOption[] };
+
+/** The engines of a model (Megane IV, Captur): a part is linked to the engines it fits. */
+const enginesOf = (m?: ModelOption) => (m?.variants ?? []).filter((v) => v.engineType);
+/** An engine without production years (Captur) takes the years typed in the row. */
+const needsYears = (m?: ModelOption) => enginesOf(m).some((v) => !v.generation);
+/** A version that has production years (every new one) takes them as the part's years: nothing to type. */
+const hasOwnYears = (m?: ModelOption) => Boolean(m?.yearFrom) && enginesOf(m).length === 0;
+const versionYears = (m: ModelOption) => {
+  const to = m.yearTo ?? new Date().getFullYear();
+  return Array.from({ length: Math.max(0, to - m.yearFrom! + 1) }, (_, i) => m.yearFrom! + i);
+};
 export type CategoryOption = { id: string; slug: string; translations?: { locale: string; name: string }[] };
 
 type FullProduct = {
@@ -24,10 +36,10 @@ type FullProduct = {
   isPublished: boolean;
   translations?: { locale: string; name: string; description?: string | null }[];
   images?: { url: string }[];
-  compatibility?: { modelId: string; years?: { year: number }[] }[];
+  compatibility?: { modelId: string; years?: { year: number; variantId?: string | null }[] }[];
 };
 
-type CompatRow = { key: number; modelId: string; years: string };
+type CompatRow = { key: number; modelId: string; years: string; variantIds: string[] };
 type Form = {
   sku: string;
   nameAr: string;
@@ -68,7 +80,10 @@ const toForm = (p: FullProduct): Form => {
     partCode: p.partCode ?? '', oemReference: p.oemReference ?? '', brand: p.brand ?? '', countryOfOrigin: p.countryOfOrigin ?? '',
     categoryId: p.categoryId ?? '', price: String(Number(p.price)), salePrice: p.salePrice ? String(Number(p.salePrice)) : '', stock: '0', isPublished: p.isPublished, isActive: p.isActive,
     images: (p.images ?? []).map((i) => i.url),
-    compat: (p.compatibility ?? []).map((c) => ({ key: ++rowKey, modelId: c.modelId, years: formatYears((c.years ?? []).map((y) => y.year)) })),
+    compat: (p.compatibility ?? []).map((c) => {
+      const variantIds = [...new Set((c.years ?? []).map((y) => y.variantId).filter((v): v is string => Boolean(v)))];
+      return { key: ++rowKey, modelId: c.modelId, variantIds, years: formatYears([...new Set((c.years ?? []).map((y) => y.year))]) };
+    }),
   };
 };
 
@@ -162,7 +177,10 @@ export default function ProductEditorDialog({
     for (const row of form.compat) {
       if (!row.modelId) next.compat = t('apErrModelChoose');
       else if (seen.has(row.modelId)) next.compat = t('apErrModelTwice');
-      else if (!parseYears(row.years)) next.compat = t('apErrYearsFormat');
+      else if (enginesOf(models.find((m) => m.id === row.modelId)).length > 0) {
+        if (row.variantIds.length === 0) next.compat = t('apErrEngineChoose');
+        else if (needsYears(models.find((m) => m.id === row.modelId)) && !parseYears(row.years)) next.compat = t('apErrYearsFormat');
+      } else if (!hasOwnYears(models.find((m) => m.id === row.modelId)) && !parseYears(row.years)) next.compat = t('apErrYearsFormat');
       seen.add(row.modelId);
     }
     setErrors(next);
@@ -196,7 +214,10 @@ export default function ProductEditorDialog({
       isActive: form.isActive,
       translations,
       images: form.images.map((u) => u.trim()).filter(Boolean),
-      compatibility: form.compat.map((c) => ({ modelId: c.modelId, years: parseYears(c.years) ?? [] })),
+      compatibility: form.compat.map((c) => {
+        const engines = enginesOf(models.find((m) => m.id === c.modelId));
+        return engines.length > 0 ? { modelId: c.modelId, years: parseYears(c.years) ?? [], variantIds: c.variantIds } : { modelId: c.modelId, years: (() => { const m = models.find((x) => x.id === c.modelId); return m && hasOwnYears(m) ? versionYears(m) : parseYears(c.years) ?? []; })() };
+      }),
     };
     try {
       if (productId) await apiPatch(`/products/${productId}`, body);
@@ -311,15 +332,47 @@ export default function ProductEditorDialog({
                 <li key={row.key} className="grid gap-3 rounded-xl bg-slate-100 p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                   <div>
                     <label htmlFor={`pe-model-${row.key}`} className={label}>{t('apModel')}</label>
-                    <select suppressHydrationWarning id={`pe-model-${row.key}`} value={row.modelId} onChange={(e) => set('compat', form.compat.map((c) => (c.key === row.key ? { ...c, modelId: e.target.value } : c)))} className={`${input} border-border`}>
+                    <select suppressHydrationWarning id={`pe-model-${row.key}`} value={row.modelId} onChange={(e) => set('compat', form.compat.map((c) => (c.key === row.key ? { ...c, modelId: e.target.value, variantIds: [] } : c)))} className={`${input} border-border`}>
                       <option value="">{t('apChooseModel')}</option>
-                      {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      {models.filter((m) => !m.parentId && (!m.childCount || m.id === row.modelId)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      {models.filter((m) => !m.parentId && (m.childCount ?? 0) > 0).map((p) => (
+                        <optgroup key={p.id} label={p.name}>
+                          {models.filter((m) => m.parentId === p.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                        </optgroup>
+                      ))}
                     </select>
                   </div>
-                  <div>
-                    <label htmlFor={`pe-years-${row.key}`} className={label}>{t('apYears')}</label>
-                    <input suppressHydrationWarning id={`pe-years-${row.key}`} dir="ltr" value={row.years} placeholder={t('apYearsHint')} onChange={(e) => set('compat', form.compat.map((c) => (c.key === row.key ? { ...c, years: e.target.value } : c)))} className={`${input} border-border text-start`} />
-                  </div>
+                  {enginesOf(models.find((m) => m.id === row.modelId)).length > 0 ? (
+                    <fieldset>
+                      <legend className={label}>{t('apEngines')}</legend>
+                      <div className="mt-1.5 flex flex-col gap-1.5">
+                        {enginesOf(models.find((m) => m.id === row.modelId)).map((v) => (
+                          <label key={v.id} className="flex items-center gap-2 text-sm font-semibold text-brand-ink">
+                            <input
+                              type="checkbox"
+                              checked={row.variantIds.includes(v.id)}
+                              onChange={(e) => set('compat', form.compat.map((c) => (c.key === row.key ? { ...c, variantIds: e.target.checked ? [...c.variantIds, v.id] : c.variantIds.filter((x) => x !== v.id) } : c)))}
+                              className="h-4 w-4"
+                            />
+                            <span dir="ltr">{v.engineType!.name}{v.generation ? `: ${v.generation.startYear} – ${v.generation.endYear ?? t('apPresent')}` : ''}</span>
+                          </label>
+                        ))}
+                      </div>
+                      {needsYears(models.find((m) => m.id === row.modelId)) ? (
+                        <div className="mt-2">
+                          <label htmlFor={`pe-years-${row.key}`} className={label}>{t('apYears')}</label>
+                          <input suppressHydrationWarning id={`pe-years-${row.key}`} dir="ltr" value={row.years} placeholder={t('apYearsHint')} onChange={(ev) => set('compat', form.compat.map((c) => (c.key === row.key ? { ...c, years: ev.target.value } : c)))} className={`${input} border-border text-start`} />
+                        </div>
+                      ) : null}
+                    </fieldset>
+                  ) : hasOwnYears(models.find((m) => m.id === row.modelId)) ? (
+                    <p className="self-center text-sm font-semibold text-muted" dir="ltr">{models.find((m) => m.id === row.modelId)!.yearFrom} – {models.find((m) => m.id === row.modelId)!.yearTo ?? t('apPresent')}</p>
+                  ) : (
+                    <div>
+                      <label htmlFor={`pe-years-${row.key}`} className={label}>{t('apYears')}</label>
+                      <input suppressHydrationWarning id={`pe-years-${row.key}`} dir="ltr" value={row.years} placeholder={t('apYearsHint')} onChange={(e) => set('compat', form.compat.map((c) => (c.key === row.key ? { ...c, years: e.target.value } : c)))} className={`${input} border-border text-start`} />
+                    </div>
+                  )}
                   <button type="button" onClick={() => set('compat', form.compat.filter((c) => c.key !== row.key))} aria-label={t('apRemove')} className="grid h-11 w-11 place-items-center rounded-xl text-brand-ink/60 transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-brand-ink">
                     <CloseIcon width={18} height={18} />
                   </button>
@@ -329,7 +382,7 @@ export default function ProductEditorDialog({
             <div id="pe-compat" tabIndex={-1}>
               {errors.compat ? <p className="mt-2 text-sm font-semibold text-red-700">{errors.compat}</p> : null}
             </div>
-            <button type="button" onClick={() => set('compat', [...form.compat, { key: ++rowKey, modelId: '', years: `2010-${new Date().getFullYear()}` }])} className="mt-3 inline-flex h-10 items-center rounded-lg border-2 border-dashed border-border px-4 text-sm font-bold text-brand-ink transition hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink">
+            <button type="button" onClick={() => set('compat', [...form.compat, { key: ++rowKey, modelId: '', years: `2010-${new Date().getFullYear()}`, variantIds: [] }])} className="mt-3 inline-flex h-10 items-center rounded-lg border-2 border-dashed border-border px-4 text-sm font-bold text-brand-ink transition hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink">
               + {t('apAddModel')}
             </button>
             <button
@@ -338,12 +391,21 @@ export default function ProductEditorDialog({
                 // Every vehicle that is not in the list yet, for the same years as the default row.
                 const present = new Set(form.compat.map((c) => c.modelId));
                 const years = `2010-${new Date().getFullYear()}`;
-                set('compat', [...form.compat, ...models.filter((m) => !present.has(m.id)).map((m) => ({ key: ++rowKey, modelId: m.id, years }))]);
+                set('compat', [...form.compat, ...models.filter((m) => !present.has(m.id) && !(m.childCount ?? 0)).map((m) => ({ key: ++rowKey, modelId: m.id, years, variantIds: enginesOf(m).map((v) => v.id) }))]);
               }}
               className="mt-3 ms-3 inline-flex h-10 items-center rounded-lg border-2 border-dashed border-border px-4 text-sm font-bold text-brand-ink transition hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
             >
               + {t('apAddAllModels')}
             </button>
+            {form.compat.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => set('compat', [])}
+                className="mt-3 ms-3 inline-flex h-10 items-center rounded-lg border-2 border-dashed border-red-300 px-4 text-sm font-bold text-red-700 transition hover:border-red-600 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700"
+              >
+                {t('apClearModels')}
+              </button>
+            ) : null}
           </section>
 
           <section className={section}>
