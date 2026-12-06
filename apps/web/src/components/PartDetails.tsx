@@ -13,6 +13,7 @@ import EnglishName from '@/components/EnglishName';
 import CountryOrigin from '@/components/CountryOrigin';
 import CompatibleVehicles, { type CompatLink } from '@/components/CompatibleVehicles';
 import FitBadge from '@/components/FitBadge';
+import AskWhatsApp from '@/components/AskWhatsApp';
 import { partName } from '@/lib/part-name';
 import { ArrowIcon, CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
 
@@ -228,6 +229,8 @@ export default function PartDetails({
         </div>
 
         {!inStock ? <NotifyMe productId={product.id} /> : null}
+
+        <AskWhatsApp product={product} inStock={inStock} className="mt-3 w-full" />
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <WhatsAppShare id={product.id} name={name} />

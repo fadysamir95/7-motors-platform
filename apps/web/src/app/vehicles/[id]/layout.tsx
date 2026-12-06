@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { Suspense } from 'react';
 import { LOCALE_COOKIE } from '@/lib/locale-cookie';
-import { fetchVehicle, type PublicVehicle } from '@/lib/server-api';
+import { fetchVehicleCached, type PublicVehicle } from '@/lib/server-api';
 import { SITE_URL, vehicleUrl } from '@/lib/site-url';
 
 type Props = { params: Promise<{ id: string }>; children: React.ReactNode };
@@ -34,7 +34,7 @@ function describe(v: PublicVehicle, locale: 'ar' | 'en') {
 
 export async function generateMetadata({ params }: Pick<Props, 'params'>): Promise<Metadata> {
   const { id } = await params;
-  const vehicle = await fetchVehicle(id).catch(() => null);
+  const vehicle = await fetchVehicleCached(id).catch(() => null);
   // A missing or hidden model must not be listed by search engines.
   if (!vehicle || !vehicle.isActive) return { title: BRAND, robots: { index: false } };
   const locale = await visitorLocale();
@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: Pick<Props, 'params'>): Promi
 /** schema.org BreadcrumbList: Home > Vehicles > (parent model) > this model, which search engines can show under the title. */
 async function Breadcrumbs({ params }: Pick<Props, 'params'>) {
   const { id } = await params;
-  const vehicle = await fetchVehicle(id).catch(() => null);
+  const vehicle = await fetchVehicleCached(id).catch(() => null);
   if (!vehicle || !vehicle.isActive) return null;
   const locale = await visitorLocale();
   const trail = [

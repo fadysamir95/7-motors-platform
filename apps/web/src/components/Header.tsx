@@ -98,7 +98,7 @@ export default function Header() {
   }, [open]);
 
   const linkClass = (active: boolean) =>
-    `relative py-2 text-sm font-medium transition-colors hover:text-brand-lime focus-visible:outline-none focus-visible:text-brand-lime ${
+    `relative whitespace-nowrap py-2 text-sm font-medium transition-colors hover:text-brand-lime focus-visible:outline-none focus-visible:text-brand-lime ${
       active ? 'text-brand-lime' : 'text-brand-bone/90'
     }`;
 
@@ -187,7 +187,7 @@ export default function Header() {
                 <path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z" />
                 <path d="M9 12l2 2 4-4" />
               </svg>
-              <span className="hidden sm:inline">{t('hdAdminBadge')}</span>
+              <span className="hidden sm:inline lg:hidden xl:inline">{t('hdAdminBadge')}</span>
             </Link>
           ) : null}
           <HeaderSearch />
@@ -219,13 +219,13 @@ export default function Header() {
               onClick={signOut}
               aria-label={t('hdSignOut')}
               title={t('hdSignOut')}
-              className="hidden h-10 items-center gap-1.5 rounded-lg border border-white/25 px-3 text-sm font-bold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-lime md:inline-flex"
+              className="hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/25 px-3 text-sm font-bold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-lime md:inline-flex"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
                 <path d="M16 17l5-5-5-5M21 12H9" />
               </svg>
-              <span className="hidden md:inline">{t('hdSignOut')}</span>
+              <span className="hidden md:inline lg:hidden xl:inline">{t('hdSignOut')}</span>
             </button>
           ) : null}
           <button

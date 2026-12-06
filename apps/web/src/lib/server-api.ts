@@ -1,3 +1,4 @@
+import { cacheLife } from 'next/cache';
 import type { PartProduct } from '@/components/PartDetails';
 
 /** Where the server-side code (pages, sitemap) reaches the API. Set API_INTERNAL_URL when the API has a private address. */
@@ -68,4 +69,14 @@ export async function listVehiclesForSitemap(): Promise<{ id: string; updatedAt?
   } catch {
     return [];
   }
+}
+
+/**
+ * The same as fetchVehicle, kept for a few minutes: page titles and link previews do not need to be second-fresh, and
+ * Next.js requires data read in generateMetadata to be cached (or the whole page to be dynamic).
+ */
+export async function fetchVehicleCached(id: string): Promise<PublicVehicle | null> {
+  'use cache';
+  cacheLife('minutes');
+  return fetchVehicle(id);
 }

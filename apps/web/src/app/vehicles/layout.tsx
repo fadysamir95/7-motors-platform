@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
+import { connection } from 'next/server';
+import { Suspense } from 'react';
 import { LOCALE_COOKIE } from '@/lib/locale-cookie';
 import { SITE_URL } from '@/lib/site-url';
 
@@ -15,6 +17,19 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title, description, alternates: { canonical: `${SITE_URL}/vehicles` }, openGraph: { type: 'website', siteName: BRAND, title, description, url: `${SITE_URL}/vehicles` } };
 }
 
+/** The title depends on the language cookie at request time; this marker (renders nothing) says that is intended. */
+async function DynamicMarker() {
+  await connection();
+  return null;
+}
+
 export default function VehiclesLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return (
+    <>
+      <Suspense fallback={null}>
+        <DynamicMarker />
+      </Suspense>
+      {children}
+    </>
+  );
 }

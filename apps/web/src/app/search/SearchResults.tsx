@@ -14,6 +14,7 @@ import HoverGallery from '@/components/HoverGallery';
 import CountryOrigin from '@/components/CountryOrigin';
 import PriceTag from '@/components/PriceTag';
 import FitBadge from '@/components/FitBadge';
+import AskWhatsApp from '@/components/AskWhatsApp';
 import { useMyCar } from '@/lib/my-car';
 import type { PartProduct } from '@/components/PartDetails';
 import { CartIcon, CloseIcon, PartsIcon, SearchIcon } from '@/components/ui/Icons';
@@ -167,6 +168,7 @@ export default function SearchResults() {
                       <Button className="mt-3 w-full whitespace-nowrap px-3" disabled={!inStock || adding === p.id} aria-busy={adding === p.id} onClick={() => void add(p)}>
                         {adding === p.id ? <><CarLoader size="xs" tone="ink" className="[&>svg]:w-9" />{t('cartAdding')}</> : <><CartIcon width={18} height={18} />{t('addToCart')}</>}
                       </Button>
+                      <AskWhatsApp product={p} inStock={inStock} compact className="mt-2 w-full" />
                     </div>
                   </article>
                 </li>

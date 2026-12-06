@@ -37,7 +37,7 @@ export default function MyCarButton({ variant, onOpen }: { variant: 'bar' | 'men
       className={`hidden h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-bold transition hover:bg-white/10 hover:text-brand-lime focus-visible:outline-2 focus-visible:outline-brand-lime sm:inline-flex ${car ? 'text-brand-lime' : 'text-brand-bone/90'}`}
     >
       <CarIcon />
-      <span className="hidden max-w-[9rem] truncate xl:inline">{label}</span>
+      <span className="hidden max-w-[9rem] truncate 2xl:inline">{label}</span>
     </button>
   );
 }
