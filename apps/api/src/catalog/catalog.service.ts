@@ -283,6 +283,8 @@ export class CatalogService {
             categoryId: dto.categoryId,
             countryOfOrigin: dto.countryOfOrigin?.trim() || null,
             brand: dto.brand?.trim() || null,
+            originalImageUrl: dto.originalImageUrl ?? null,
+            brandedConfig: dto.brandedConfig ? (JSON.parse(JSON.stringify(dto.brandedConfig)) as Prisma.InputJsonValue) : undefined,
             price: dto.price,
             salePrice: dto.salePrice,
             isActive: dto.isActive ?? true,
@@ -323,6 +325,8 @@ export class CatalogService {
             categoryId: dto.categoryId,
             countryOfOrigin: blankToNull(dto.countryOfOrigin),
             brand: blankToNull(dto.brand),
+            originalImageUrl: dto.originalImageUrl,
+            brandedConfig: dto.brandedConfig === null ? Prisma.DbNull : dto.brandedConfig ? (JSON.parse(JSON.stringify(dto.brandedConfig)) as Prisma.InputJsonValue) : undefined,
             price: dto.price,
             salePrice: dto.salePrice,
             isActive: dto.isActive,
@@ -332,6 +336,7 @@ export class CatalogService {
         await this.writeChildren(tx, id, dto);
       });
       if (dto.images !== undefined) await removeUnusedPartImages(this.prisma, before.filter((u) => !dto.images!.includes(u)));
+      if (dto.originalImageUrl !== undefined && current.originalImageUrl && current.originalImageUrl !== dto.originalImageUrl) await removeUnusedPartImages(this.prisma, [current.originalImageUrl]);
       return this.getProduct(id);
     } catch (e) {
       this.rethrowKnown(e);

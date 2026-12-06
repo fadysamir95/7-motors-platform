@@ -1,4 +1,4 @@
-import { mkdir, stat, unlink, writeFile } from 'fs/promises';
+import { mkdir, readFile, stat, unlink, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { UploadKind, uploadDirFor } from '../vehicles/vehicle-images';
 
@@ -58,6 +58,12 @@ export async function fileExists(kind: UploadKind, name: string): Promise<boolea
   if (!r) return stat(join(uploadDirFor(kind), name)).then((s) => s.isFile(), () => false);
   const res = await fetch(objectUrl(r, kind, name), { method: 'HEAD', headers: auth(r) }).catch(() => null);
   return !!res?.ok;
+}
+
+/** Reads a whole file from whichever store is on; null when it does not exist. */
+export async function readFileBuffer(kind: UploadKind, name: string): Promise<Buffer | null> {
+  if (remote()) return readRemoteFile(kind, name);
+  return readFile(join(uploadDirFor(kind), name)).catch(() => null);
 }
 
 /** Reads a file from the remote store. Only used when `remoteStorageEnabled()`; returns null when it does not exist. */

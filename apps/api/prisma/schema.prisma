@@ -287,6 +287,10 @@ model Product {
   category      ProductCategory? @relation(fields: [categoryId], references: [id])
   countryOfOrigin String?
   brand         String?
+  /// The photo the admin uploaded before the 7 MOTORS image was made from it (kept for regeneration).
+  originalImageUrl String?
+  /// Settings of the branded image (names, features, position), so it can be edited and regenerated.
+  brandedConfig Json?
   price         Decimal  @db.Decimal(12, 2)
   salePrice     Decimal? @db.Decimal(12, 2)
   isActive      Boolean  @default(true)

@@ -16,6 +16,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { BrandedConfigDto } from './branded-image.dto';
 
 /** Photos are stored as links: an absolute http(s) URL, or a path served by the web app (e.g. /images/...). */
 export const IMAGE_URL_PATTERN = /^(https?:\/\/|\/(?!\/))\S+$/;
@@ -59,12 +60,18 @@ export class CreateProductDto {
   @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CompatibilityDto) compatibility?: CompatibilityDto[];
   /** Every part has one to three photos; the first is the cover photo. */
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(3) @Matches(IMAGE_URL_PATTERN, { each: true, message: 'each image must be an http(s) URL or a /path' }) @MaxLength(500, { each: true }) images?: string[];
+  /** The photo the branded image was made from, and the settings used, kept so the image can be edited later. */
+  @IsOptional() @Matches(IMAGE_URL_PATTERN) @MaxLength(500) originalImageUrl?: string;
+  @IsOptional() @ValidateNested() @Type(() => BrandedConfigDto) brandedConfig?: BrandedConfigDto;
   /** Opening stock for a new product. Later changes go through POST /inventory/:productId/adjust. */
   @IsOptional() @IsInt() @Min(0) @Max(1_000_000) stock?: number;
 }
 
 /** Partial update: send only what changes. Stock is not editable here (use the inventory adjustment endpoint). */
 export class UpdateProductDto {
+  /** null removes them (the original photo file is deleted when no part uses it). */
+  @IsOptional() @Matches(IMAGE_URL_PATTERN) @MaxLength(500) originalImageUrl?: string | null;
+  @IsOptional() @ValidateNested() @Type(() => BrandedConfigDto) brandedConfig?: BrandedConfigDto | null;
   @IsOptional() @IsString() @MinLength(1) @MaxLength(64) sku?: string;
   @IsOptional() @IsString() @MaxLength(64) partCode?: string;
   @IsOptional() @IsString() @MaxLength(64) oemReference?: string;

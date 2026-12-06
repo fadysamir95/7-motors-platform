@@ -6,6 +6,8 @@ import { useLocale } from '@/components/LocaleProvider';
 import Modal from '@/components/ui/Modal';
 import CarLoader from '@/components/ui/CarLoader';
 import { CloseIcon } from '@/components/ui/Icons';
+import BrandedImageDialog, { type BrandedResult } from '@/components/admin/BrandedImageDialog';
+import type { BrandedConfig } from '@/lib/branded-image';
 
 export type EngineOption = { id: string; engineType?: { name: string } | null; generation?: { startYear: number; endYear: number | null } | null };
 export type ModelOption = { id: string; name: string; parentId?: string | null; childCount?: number; yearFrom?: number | null; yearTo?: number | null; variants?: EngineOption[] };
@@ -36,6 +38,8 @@ type FullProduct = {
   isPublished: boolean;
   translations?: { locale: string; name: string; description?: string | null }[];
   images?: { url: string }[];
+  originalImageUrl?: string | null;
+  brandedConfig?: BrandedConfig | null;
   compatibility?: { modelId: string; years?: { year: number; variantId?: string | null }[] }[];
 };
 
@@ -57,12 +61,15 @@ type Form = {
   isPublished: boolean;
   isActive: boolean;
   images: string[];
+  /** The photo the 7 MOTORS image was made from, and its settings (kept so it can be edited later). */
+  originalImageUrl: string;
+  brandedConfig: BrandedConfig | null;
   compat: CompatRow[];
 };
 
 const empty: Form = {
   sku: '', nameAr: '', nameEn: '', descAr: '', descEn: '', partCode: '', oemReference: '', brand: '', countryOfOrigin: '',
-  categoryId: '', price: '', salePrice: '', stock: '0', isPublished: true, isActive: true, images: [], compat: [],
+  categoryId: '', price: '', salePrice: '', stock: '0', isPublished: true, isActive: true, images: [], originalImageUrl: '', brandedConfig: null, compat: [],
 };
 
 const MAX_IMAGES = 3;
@@ -80,6 +87,8 @@ const toForm = (p: FullProduct): Form => {
     partCode: p.partCode ?? '', oemReference: p.oemReference ?? '', brand: p.brand ?? '', countryOfOrigin: p.countryOfOrigin ?? '',
     categoryId: p.categoryId ?? '', price: String(Number(p.price)), salePrice: p.salePrice ? String(Number(p.salePrice)) : '', stock: '0', isPublished: p.isPublished, isActive: p.isActive,
     images: (p.images ?? []).map((i) => i.url),
+    originalImageUrl: p.originalImageUrl ?? '',
+    brandedConfig: p.brandedConfig ?? null,
     compat: (p.compatibility ?? []).map((c) => {
       const variantIds = [...new Set((c.years ?? []).map((y) => y.variantId).filter((v): v is string => Boolean(v)))];
       return { key: ++rowKey, modelId: c.modelId, variantIds, years: formatYears([...new Set((c.years ?? []).map((y) => y.year))]) };
@@ -133,6 +142,7 @@ export default function ProductEditorDialog({
     };
   }, [productId]);
 
+  const [brandedOpen, setBrandedOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProblem, setUploadProblem] = useState('');
 
@@ -156,6 +166,21 @@ export default function ProductEditorDialog({
     }
     setUploading(false);
   };
+
+  /**
+   * Puts a generated 7 MOTORS image first. When the part already has a 7 MOTORS image it takes its place; otherwise
+   * it goes in front, and if that would be more than three photos the dialog has asked for confirmation to drop the last.
+   */
+  const applyBranded = (r: BrandedResult) => {
+    setForm((f) => {
+      const rest = f.brandedConfig ? f.images.slice(1) : f.images;
+      return { ...f, images: [r.url, ...rest].slice(0, MAX_IMAGES), originalImageUrl: r.originalUrl, brandedConfig: r.config };
+    });
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'images')));
+    setBrandedOpen(false);
+  };
+  /** The photo a new 7 MOTORS image would push out (null when nothing is lost). */
+  const brandedReplaces = form.brandedConfig ? form.images[0] ?? null : form.images.length >= MAX_IMAGES ? form.images[MAX_IMAGES - 1] : null;
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -214,6 +239,7 @@ export default function ProductEditorDialog({
       isActive: form.isActive,
       translations,
       images: form.images.map((u) => u.trim()).filter(Boolean),
+      ...(form.originalImageUrl && form.brandedConfig ? { originalImageUrl: form.originalImageUrl, brandedConfig: form.brandedConfig } : {}),
       compatibility: form.compat.map((c) => {
         const engines = enginesOf(models.find((m) => m.id === c.modelId));
         return engines.length > 0 ? { modelId: c.modelId, years: parseYears(c.years) ?? [], variantIds: c.variantIds } : { modelId: c.modelId, years: (() => { const m = models.find((x) => x.id === c.modelId); return m && hasOwnYears(m) ? versionYears(m) : parseYears(c.years) ?? []; })() };
@@ -411,6 +437,12 @@ export default function ProductEditorDialog({
           <section className={section}>
             <h3 className={heading}>{t('apSecImages')}</h3>
             <p className="mt-1 text-sm text-muted">{t('apImagesHint')}</p>
+            <div className="mt-3 rounded-xl bg-brand-ink/5 p-3">
+              <p className="text-sm text-brand-ink">{form.brandedConfig ? t('biHas') : t('biHint')}</p>
+              <button type="button" onClick={() => setBrandedOpen(true)} className="mt-2 inline-flex h-10 items-center rounded-lg bg-brand-lime px-4 text-sm font-bold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
+                {form.brandedConfig ? t('biEdit') : t('biOpen')}
+              </button>
+            </div>
             <ul id="pe-images" tabIndex={-1} className="mt-3 grid gap-3 sm:grid-cols-3">
               {form.images.map((url, i) => (
                 <li key={i} className={`flex flex-col gap-2 rounded-xl border-2 p-2 ${i === 0 ? 'border-brand-ink' : 'border-border'}`}>
@@ -479,6 +511,18 @@ export default function ProductEditorDialog({
           </div>
         </form>
       )}
+      {brandedOpen ? (
+        <BrandedImageDialog
+          nameAr={form.nameAr}
+          nameEn={form.nameEn}
+          original={form.originalImageUrl || null}
+          config={form.brandedConfig}
+          photos={form.images}
+          replaces={brandedReplaces}
+          onApply={applyBranded}
+          onClose={() => setBrandedOpen(false)}
+        />
+      ) : null}
     </Modal>
   );
 }

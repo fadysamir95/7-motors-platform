@@ -11,10 +11,12 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { MAX_IMAGE_BYTES } from '../vehicles/vehicle-images';
 import { savePartImage } from './part-images';
+import { BrandedImageDto } from './dto/branded-image.dto';
+import { BrandedImageService } from './branded/branded-image.service';
 
 @Controller()
 export class CatalogController {
-  constructor(private service: CatalogService) {}
+  constructor(private service: CatalogService, private branded: BrandedImageService) {}
 
   @Get('categories')
   categories() {
@@ -88,6 +90,27 @@ export class CatalogController {
   async uploadImage(@UploadedFile() file?: { buffer: Buffer }) {
     if (!file) throw new BadRequestException('Send the photo in a "file" field');
     return { url: await savePartImage(file.buffer) };
+  }
+
+  /**
+   * 7 MOTORS branded image: the photo uploaded through `admin/products/images` is placed on the brand template with the
+   * part's names and features. `preview` returns a smaller copy as a data URL and stores nothing; `branded-image`
+   * stores the full-size JPEG and returns its address (the caller then saves it in the part's images).
+   */
+  @Post('admin/products/branded-image/preview')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
+  brandedPreview(@Body() dto: BrandedImageDto) {
+    return this.branded.preview(dto);
+  }
+
+  @Post('admin/products/branded-image')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
+  brandedGenerate(@Body() dto: BrandedImageDto) {
+    return this.branded.generate(dto);
   }
 
   @Post('products/import')
