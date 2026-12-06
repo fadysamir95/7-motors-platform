@@ -434,6 +434,12 @@ model Order {
   statusHistory OrderStatusHistory[]
   shipment      Shipment?
   serviceBookings ServiceBooking[]
+
+  // Lists and reports: by placed day, status, shipped day, and a customer's history.
+  @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([status, shippedAt])
+  @@index([customerId, createdAt])
 }
 
 model OrderItem {
@@ -445,6 +451,9 @@ model OrderItem {
   quantity  Int
   unitPrice Decimal  @db.Decimal(12, 2)
   subtotal  Decimal  @db.Decimal(12, 2)
+
+  @@index([orderId])
+  @@index([productId])
 }
 
 model Payment {
@@ -493,6 +502,8 @@ model OrderStatusHistory {
   note      String?
   changedBy String?
   createdAt DateTime    @default(now())
+
+  @@index([orderId])
 }
 
 model ServiceType {
@@ -583,6 +594,9 @@ model ServiceBooking {
 
   services BookingService[]
   statusHistory BookingStatusHistory[]
+
+  @@index([date, status])
+  @@index([customerId])
 }
 
 model BookingService {
