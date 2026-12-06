@@ -49,7 +49,12 @@ const CONFIRM: Record<OrderAction, { title: TranslationKey; ask: TranslationKey;
  * refresh the list: the order leaves this screen because the server moved it, not because the browser hid it.
  */
 const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-const dayParam = (v: string | null) => (v && DAY.test(v) ? v : "");
+// Only a real calendar day (2026-13-45 has the right shape but is not one) is taken from the address.
+const dayParam = (v: string | null) => {
+  if (!v || !DAY.test(v)) return "";
+  const d = new Date(v + "T00:00:00Z");
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? "" : v;
+};
 
 export default function OrdersBoard({ mode }: { mode: BoardMode }) {
   // useSearchParams needs a Suspense boundary; the three order pages share this one.
