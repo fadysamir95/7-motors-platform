@@ -355,7 +355,6 @@ export default function CheckoutPage() {
                 <span className="font-bold text-brand-ink">{delivery ? t('coProductsTotal') : t('cartEstimatedTotal')}</span>
                 <span className="text-end">
                   <span className="block text-3xl text-brand-ink" dir="ltr"><PriceText value={formatPrice(total, locale)} /></span>
-                  {delivery ? <span className="block text-xs font-semibold text-muted">{t('coNotFinal')}</span> : null}
                 </span>
               </div>
 

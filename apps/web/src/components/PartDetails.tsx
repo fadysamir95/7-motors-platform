@@ -182,6 +182,7 @@ export default function PartDetails({
         <p className="mt-3 text-3xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
           <PriceTag product={product} />
         </p>
+        <p className="mt-1 text-xs font-semibold text-muted">{t('pdShipNote')}</p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <div className="inline-flex items-center rounded-xl border border-border bg-card">
