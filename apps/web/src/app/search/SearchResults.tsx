@@ -15,6 +15,7 @@ import CountryOrigin from '@/components/CountryOrigin';
 import PriceTag from '@/components/PriceTag';
 import FitBadge from '@/components/FitBadge';
 import FavoriteButton from '@/components/FavoriteButton';
+import CompareButton from '@/components/CompareButton';
 import AskWhatsApp from '@/components/AskWhatsApp';
 import { useMyCar } from '@/lib/my-car';
 import type { PartProduct } from '@/components/PartDetails';
@@ -162,6 +163,7 @@ export default function SearchResults() {
                       <h2 className="line-clamp-2 min-h-[2.75rem] px-4 pt-4 text-base font-bold leading-snug text-brand-ink">{name}</h2>
                     </Link>
                     <FavoriteButton productId={p.id} className="absolute end-3 top-3" />
+                    <CompareButton productId={p.id} className="absolute end-3 top-14" />
                     <div className="flex flex-1 flex-col px-4 pb-4">
                       <CountryOrigin value={p.countryOfOrigin} className="mt-2 self-start" />
                       <FitBadge compatibility={p.compatibility} className="mt-2" />

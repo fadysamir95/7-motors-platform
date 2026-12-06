@@ -11,6 +11,7 @@ import Footer from '@/components/Footer';
 import ToastHost from '@/components/ToastHost';
 import CartPreviewHost from '@/components/CartPreviewHost';
 import MyCarHost from '@/components/MyCarHost';
+import CompareBar from '@/components/CompareBar';
 import { SITE_URL } from '@/lib/site-url';
 
 /*
@@ -94,6 +95,7 @@ async function LocaleShell({ children }: { children: React.ReactNode }) {
         <ToastHost />
         <CartPreviewHost />
         <MyCarHost />
+        <CompareBar />
       </LocaleFrame>
     </LocaleProvider>
   );

@@ -10,6 +10,7 @@ import PhotoImage from '@/components/PhotoImage';
 import PriceTag from '@/components/PriceTag';
 import FitBadge from '@/components/FitBadge';
 import FavoriteButton from '@/components/FavoriteButton';
+import CompareButton from '@/components/CompareButton';
 import { Button } from '@/components/ui/Button';
 import { Badge, Skeleton } from '@/components/ui/Feedback';
 import { CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
@@ -132,6 +133,7 @@ export default function OffersPage() {
                       <h2 className="line-clamp-2 min-h-[2.75rem] px-4 pt-4 text-base font-bold leading-snug text-brand-ink">{name}</h2>
                     </Link>
                     <FavoriteButton productId={p.id} className="absolute end-3 top-3" />
+                    <CompareButton productId={p.id} className="absolute end-3 top-14" />
                     <div className="flex flex-1 flex-col px-4 pb-4">
                       <FitBadge compatibility={p.compatibility} className="mt-2" />
                       <p className="mt-3 text-xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}><PriceTag product={p} /></p>

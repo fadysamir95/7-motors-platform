@@ -14,6 +14,7 @@ import CountryOrigin from '@/components/CountryOrigin';
 import CompatibleVehicles, { type CompatLink } from '@/components/CompatibleVehicles';
 import FitBadge from '@/components/FitBadge';
 import FavoriteButton from '@/components/FavoriteButton';
+import CompareButton from '@/components/CompareButton';
 import TrustStrip from '@/components/TrustStrip';
 import { recordViewed } from '@/lib/recently-viewed';
 import AskWhatsApp from '@/components/AskWhatsApp';
@@ -179,7 +180,8 @@ export default function PartDetails({
         <div className="flex flex-wrap items-center gap-2 pe-12">
           <Badge tone={inStock ? 'green' : 'red'}>{inStock ? t('available') : t('outOfStock')}</Badge>
           {inStock && available <= 5 ? <span className="text-sm font-semibold text-red-700">{t('pdStockLeft').replace('{n}', String(available))}</span> : null}
-          <FavoriteButton productId={product.id} className="ms-auto" />
+          <CompareButton productId={product.id} label className="ms-auto" />
+          <FavoriteButton productId={product.id} />
         </div>
         <Title id={titleId} className="mt-3 text-2xl font-extrabold leading-snug text-brand-ink">{name}</Title>
         <FitBadge compatibility={product.compatibility} className="mt-2" />

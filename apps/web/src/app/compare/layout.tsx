@@ -1,0 +1,8 @@
+import type { Metadata } from 'next';
+
+// The chosen parts live in the visitor's own browser: nothing here for a search engine.
+export const metadata: Metadata = { robots: { index: false, follow: false } };
+
+export default function CompareLayout({ children }: { children: React.ReactNode }) {
+  return children;
+}
