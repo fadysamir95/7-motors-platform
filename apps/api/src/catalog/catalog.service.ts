@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { saleStatus } from '../orders/revenue';
 import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -93,11 +94,42 @@ export class CatalogService {
       const { items, total } = await this.rankedPage(where, ranked, skip, limit, (ids) => this.prisma.product.findMany({ where: { id: { in: ids } }, include }));
       return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
     }
+    if (sortBy === 'popular') {
+      const { items, total } = await this.popularPage(where, skip, limit, include);
+      return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+    }
     const [items, total] = await Promise.all([
       this.prisma.product.findMany({ where, include, orderBy: { [sortBy]: sortOrder }, skip, take: limit }),
       this.prisma.product.count({ where }),
     ]);
     return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  /**
+   * One page ordered by units sold, most first (`sortBy=popular`). Units are counted over sale-status orders only
+   * (orders/revenue.ts: returns and cancellations do not count). An order does not record the vehicle, so a part that fits
+   * several models counts its sales as a whole, not only those made for the model being browsed. Parts that never sold come
+   * after the ones that did, newest first, and carry `soldUnits: 0` so the page can tell them apart. Reads at most 5,000
+   * matching parts, like the facets.
+   */
+  private async popularPage(where: Prisma.ProductWhereInput, skip: number, limit: number, include: Prisma.ProductInclude) {
+    const matching = await this.prisma.product.findMany({ where, select: { id: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 5000 });
+    const ids = matching.map((p) => p.id);
+    const sold = ids.length
+      ? await this.prisma.$queryRaw<{ id: string; units: number }[]>(Prisma.sql`
+          SELECT oi."productId" AS id, SUM(oi."quantity")::int AS units
+          FROM "OrderItem" oi
+          JOIN "Order" o ON o."id" = oi."orderId" AND ${saleStatus('o')}
+          WHERE oi."productId" = ANY(${ids}::text[])
+          GROUP BY oi."productId"`)
+      : [];
+    const units = new Map(sold.map((r) => [r.id, r.units]));
+    const order = [...ids.keys()].sort((a, b) => (units.get(ids[b]) ?? 0) - (units.get(ids[a]) ?? 0) || a - b).map((i) => ids[i]); // equal units keep newest first
+    const page = order.slice(skip, skip + limit);
+    const position = new Map(page.map((id, i) => [id, i]));
+    const rows = page.length ? await this.prisma.product.findMany({ where: { id: { in: page } }, include }) : [];
+    const items = rows.sort((a, b) => (position.get(a.id) as number) - (position.get(b.id) as number)).map((r) => ({ ...r, soldUnits: units.get(r.id) ?? 0 }));
+    return { items, total: order.length };
   }
 
   /** One page of a ranked search: the ids that pass the other filters, in rank order, then the full rows for just that page. */

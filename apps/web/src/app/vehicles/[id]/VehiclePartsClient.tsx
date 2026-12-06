@@ -25,7 +25,8 @@ import PartDetailsDialog, { type PartProduct } from '@/components/PartDetailsDia
 import { CartIcon, CheckIcon, CloseIcon, PartsIcon, SearchIcon } from '@/components/ui/Icons';
 import CarLoader from '@/components/ui/CarLoader';
 
-type Product = PartProduct;
+/** `soldUnits` is only present when the list is ordered by most requested. */
+type Product = PartProduct & { soldUnits?: number };
 type VehicleModel = {
   id: string;
   slug: string;
@@ -47,8 +48,9 @@ type Facets = {
   categories: { id: string; slug: string; count: number; translations: { locale: string; name: string }[] }[];
   brands: { name: string; count: number }[];
 };
-type SortKey = 'new' | 'priceAsc' | 'priceDesc';
-const SORTS: Record<SortKey, { sortBy: 'createdAt' | 'price'; sortOrder: 'asc' | 'desc'; label: string }> = {
+type SortKey = 'popular' | 'new' | 'priceAsc' | 'priceDesc';
+const SORTS: Record<SortKey, { sortBy: 'popular' | 'createdAt' | 'price'; sortOrder: 'asc' | 'desc'; label: string }> = {
+  popular: { sortBy: 'popular', sortOrder: 'desc', label: 'vfSortPopular' },
   new: { sortBy: 'createdAt', sortOrder: 'desc', label: 'vfSortNew' },
   priceAsc: { sortBy: 'price', sortOrder: 'asc', label: 'vfSortPriceAsc' },
   priceDesc: { sortBy: 'price', sortOrder: 'desc', label: 'vfSortPriceDesc' },
@@ -84,7 +86,7 @@ export default function VehiclePartsPage() {
   const [categoryId, setCategoryId] = useState(() => (UUID_RE.test(query.get('category') ?? '') ? (query.get('category') as string) : ''));
   const [brand, setBrand] = useState(() => (query.get('brand') ?? '').slice(0, 60));
   const [onlyAvailable, setOnlyAvailable] = useState(() => query.get('available') === '1');
-  const [sort, setSort] = useState<SortKey>(() => ((query.get('sort') ?? '') in SORTS ? (query.get('sort') as SortKey) : 'new'));
+  const [sort, setSort] = useState<SortKey>(() => ((query.get('sort') ?? '') in SORTS ? (query.get('sort') as SortKey) : 'popular'));
   const [facets, setFacets] = useState<{ key: string; data: Facets | null } | null>(null);
   const engines = (model?.variants ?? []).filter((v) => v.engineType);
   const engine = engines.find((v) => v.id === engineId);
@@ -147,7 +149,7 @@ export default function VehiclePartsPage() {
     put('category', categoryId);
     put('brand', brand);
     put('available', onlyAvailable ? '1' : '');
-    put('sort', sort === 'new' ? '' : sort);
+    put('sort', sort === 'popular' ? '' : sort);
     const qs = next.toString();
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
   }, [categoryId, brand, onlyAvailable, sort]);
@@ -162,10 +164,8 @@ export default function VehiclePartsPage() {
     if (categoryId) qs.set('categoryId', categoryId);
     if (brand) qs.set('brand', brand);
     if (onlyAvailable) qs.set('available', 'true');
-    if (sort !== 'new') {
-      qs.set('sortBy', SORTS[sort].sortBy);
-      qs.set('sortOrder', SORTS[sort].sortOrder);
-    }
+    qs.set('sortBy', SORTS[sort].sortBy);
+    qs.set('sortOrder', SORTS[sort].sortOrder);
     apiGet(`/products?${qs.toString()}`)
       .then((d) => {
         if (cancelled) return;
@@ -190,7 +190,7 @@ export default function VehiclePartsPage() {
   const loadingMore = !loadingFirst && result !== null && result.page !== page;
   const items = loadingFirst ? [] : result?.items ?? [];
   const total = loadingFirst ? 0 : result?.total ?? 0;
-  const filtered = Boolean(year || search || categoryId || brand || onlyAvailable || sort !== 'new');
+  const filtered = Boolean(year || search || categoryId || brand || onlyAvailable || sort !== 'popular');
   const facetData = facets?.key === facetsKey ? facets.data : null;
   const categoryLabel = (c: Facets['categories'][number]) => c.translations.find((x) => x.locale === locale)?.name ?? c.translations[0]?.name ?? c.slug;
   const chooseCategory = (v: string) => {
@@ -223,7 +223,7 @@ export default function VehiclePartsPage() {
     setCategoryId('');
     setBrand('');
     setOnlyAvailable(false);
-    setSort('new');
+    setSort('popular');
     setPage(1);
   };
 
@@ -469,7 +469,9 @@ export default function VehiclePartsPage() {
         {!loadingFirst && items.length > 0 ? (
           <>
             <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
-              {items.map((p) => {
+              {items.map((p, index) => {
+                // "Most requested" marks the first three parts of the first page that really sold, and only in that order.
+                const topSeller = sort === 'popular' && page === 1 && index < 3 && (p.soldUnits ?? 0) > 0;
                 const stock = Math.max(0, (p.inventory?.stock ?? 0) - (p.inventory?.reserved ?? 0));
                 const inStock = stock > 0;
                 const photos = (p.images ?? []).map((i) => i.url).filter(Boolean);
@@ -489,8 +491,9 @@ export default function VehiclePartsPage() {
                             <PartsIcon width={44} height={44} strokeWidth={1.3} />
                           </div>
                         )}
-                        <span className="absolute start-3 top-3">
+                        <span className="absolute start-3 top-3 flex flex-col items-start gap-1.5">
                           <Badge tone={inStock ? 'green' : 'red'}>{inStock ? t('available') : t('outOfStock')}</Badge>
+                          {topSeller ? <Badge tone="orange">{t('vfTopSeller')}</Badge> : null}
                         </span>
                         <FavoriteButton productId={p.id} className="absolute end-3 top-3" />
                         <CompareButton productId={p.id} className="absolute end-3 top-14" />

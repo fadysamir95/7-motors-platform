@@ -105,7 +105,7 @@ export class ProductsQueryDto {
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) maxPrice?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
-  @IsOptional() @IsIn(['createdAt', 'updatedAt', 'price']) sortBy?: 'createdAt' | 'updatedAt' | 'price';
+  @IsOptional() @IsIn(['createdAt', 'updatedAt', 'price', 'popular']) sortBy?: 'createdAt' | 'updatedAt' | 'price' | 'popular';
   @IsOptional() @IsIn(['asc', 'desc']) sortOrder?: 'asc' | 'desc';
 }
 
