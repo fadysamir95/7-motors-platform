@@ -14,6 +14,7 @@ import CountryOrigin from '@/components/CountryOrigin';
 import CompatibleVehicles, { type CompatLink } from '@/components/CompatibleVehicles';
 import FitBadge from '@/components/FitBadge';
 import FavoriteButton from '@/components/FavoriteButton';
+import TrustStrip from '@/components/TrustStrip';
 import { recordViewed } from '@/lib/recently-viewed';
 import AskWhatsApp from '@/components/AskWhatsApp';
 import { partName } from '@/lib/part-name';
@@ -187,7 +188,6 @@ export default function PartDetails({
         <p className="mt-3 text-3xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
           <PriceTag product={product} />
         </p>
-        <p className="mt-1 text-xs font-semibold text-muted">{t('pdShipNote')}</p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <div className="inline-flex items-center rounded-xl border border-border bg-card">
@@ -237,6 +237,8 @@ export default function PartDetails({
         </div>
 
         {!inStock ? <NotifyMe productId={product.id} /> : null}
+
+        <TrustStrip className="mt-4" />
 
         <AskWhatsApp product={product} inStock={inStock} className="mt-3 w-full" />
 

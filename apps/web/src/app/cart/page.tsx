@@ -9,6 +9,7 @@ import { partName } from '@/lib/part-name';
 import PhotoImage from '@/components/PhotoImage';
 import PriceTag from '@/components/PriceTag';
 import RelatedParts from '@/components/RelatedParts';
+import TrustStrip from '@/components/TrustStrip';
 import { RecentlyViewed } from '@/components/home/HomeParts';
 import { useLocale } from '@/components/LocaleProvider';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -249,6 +250,7 @@ export default function CartPage() {
                 </ButtonLink>
               )}
               <p className="mt-3 text-center text-xs text-muted">{t('cartNextStep')}</p>
+              <TrustStrip omitShipping className="mt-4" />
 
               <div className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4 text-sm font-semibold">
                 <Link href="/vehicles" className="inline-flex items-center gap-1.5 text-brand-ink underline underline-offset-4">
