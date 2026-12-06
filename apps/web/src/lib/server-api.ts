@@ -80,3 +80,53 @@ export async function fetchVehicleCached(id: string): Promise<PublicVehicle | nu
   cacheLife('minutes');
   return fetchVehicle(id);
 }
+
+export type PublicListing = {
+  id: string;
+  year: number;
+  price: string | number;
+  mileage: number;
+  transmission: string;
+  fuelType: string;
+  condition: string;
+  color?: string | null;
+  description?: string | null;
+  status: string;
+  publishedAt?: string | null;
+  inspectionGovernorate?: string | null;
+  model: { id: string; name: string; slug: string };
+  images: { id: string; url: string; sortOrder: number }[];
+};
+
+/** One car listing as a visitor sees it, or null when it is not public (the API answers 404 for every hidden state). */
+export async function fetchListing(id: string): Promise<PublicListing | null> {
+  if (!UUID.test(id)) return null;
+  const res = await fetch(`${API}/marketplace/listings/${id}`, { signal: AbortSignal.timeout(8000) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`The marketplace answered ${res.status}`);
+  return (await res.json()) as PublicListing;
+}
+
+/** Same as fetchListing, kept for a few minutes (Next.js needs data read in generateMetadata to be cached). */
+export async function fetchListingCached(id: string): Promise<PublicListing | null> {
+  'use cache';
+  cacheLife('minutes');
+  return fetchListing(id);
+}
+
+/** Ids of the published listings, for the sitemap. Stops at 2,000 listings and on the first failure. */
+export async function listListingsForSitemap(): Promise<{ id: string; updatedAt?: string }[]> {
+  const found: { id: string; updatedAt?: string }[] = [];
+  try {
+    for (let page = 1; page <= 40; page++) {
+      const res = await fetch(`${API}/marketplace/listings?limit=50&page=${page}`, { signal: AbortSignal.timeout(8000) });
+      if (!res.ok) break;
+      const body = (await res.json()) as { items: { id: string; publishedAt?: string | null }[]; totalPages?: number };
+      found.push(...body.items.map((l) => ({ id: l.id, updatedAt: l.publishedAt ?? undefined })));
+      if (page >= (body.totalPages ?? 1)) break;
+    }
+  } catch {
+    // Fixed pages still go out.
+  }
+  return found;
+}
