@@ -52,22 +52,31 @@ function loadLogo(): Promise<ImageBitmap | null> {
   return logoPromise;
 }
 
-/** Stamps the logo in the bottom corner, about a quarter of the photo wide, with a soft shadow so it reads on light and dark photos. */
+/**
+ * Stamps the logo twice: a faded one across the middle of the photo (about half as wide, hard to crop out) and a clearer
+ * one in the bottom corner. Both have a soft shadow so they read on light and dark photos.
+ */
 function stampLogo(ctx: CanvasRenderingContext2D, logo: ImageBitmap, width: number, height: number) {
-  const w = Math.max(80, Math.round(width * 0.24));
-  const h = Math.round((w * logo.height) / logo.width);
+  const draw = (w: number, x: number, y: number, alpha: number, blur: number) => {
+    const h = Math.round((w * logo.height) / logo.width);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = blur;
+    ctx.drawImage(logo, x, y - h / 2, w, h);
+    ctx.restore();
+  };
+  const center = Math.max(120, Math.round(width * 0.5));
+  draw(center, Math.round((width - center) / 2), Math.round(height / 2), 0.22, Math.round(center * 0.03));
+  const corner = Math.max(80, Math.round(width * 0.24));
   const margin = Math.round(width * 0.025);
-  ctx.save();
-  ctx.globalAlpha = 0.85;
-  ctx.shadowColor = 'rgba(0,0,0,0.65)';
-  ctx.shadowBlur = Math.round(w * 0.06);
-  ctx.drawImage(logo, width - w - margin, height - h - margin, w, h);
-  ctx.restore();
+  const cornerH = Math.round((corner * logo.height) / logo.width);
+  draw(corner, width - corner - margin, height - margin - cornerH / 2, 0.85, Math.round(corner * 0.06));
 }
 
 /**
  * Shrinks a phone photo (often 5-10 MB) to a JPEG of at most 1600 px on the long side, which is plenty for the
- * marketplace and far below the upload limit, and stamps the 7 MOTORS logo on it. If the browser cannot decode it, the original is used only when its bytes
+ * marketplace and far below the upload limit, and stamps the 7 MOTORS logo on it (faded in the middle, clearer in the corner). If the browser cannot decode it, the original is used only when its bytes
  * really are an accepted image and it is small enough; otherwise null.
  */
 async function prepare(file: File): Promise<Blob | null> {

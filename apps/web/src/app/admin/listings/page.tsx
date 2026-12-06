@@ -197,7 +197,9 @@ function ListingsContent() {
                 {l.status === 'PUBLISHED' && l.expiresAt ? <p className="mt-2 text-xs font-semibold text-brand-ink">{t('admExpiresLine').replace('{date}', formatDateTime(l.expiresAt, locale, false)).replace('{n}', String(daysLeft(l.expiresAt)))}</p> : null}
 
                 {/* What to do next comes first (solid), then the review button, then the rare actions in the menu. */}
-                <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                {/* The outer box keeps a gap above the divider however tall the card is. */}
+                <div className="mt-auto pt-4">
+                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
                   {l.status === 'PENDING_REVIEW' ? (
                     <>
                       <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'APPROVED')} className="rounded-lg bg-brand-lime px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admApprove')}</button>
@@ -225,6 +227,7 @@ function ListingsContent() {
                       ]}
                     />
                   </span>
+                </div>
                 </div>
               </div>
             </li>
