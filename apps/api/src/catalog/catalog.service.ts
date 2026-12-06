@@ -4,12 +4,13 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { COMPATIBILITY_INCLUDE } from './compat-include';
-import { AdminProductsQueryDto, CompatibilityDto, CreateProductDto, MAX_YEAR, ProductsQueryDto, UpdateProductDto } from './dto/product.dto';
+import { AdminProductsQueryDto, CompatibilityDto, CreateProductDto, FacetsQueryDto, MAX_YEAR, ProductsQueryDto, UpdateProductDto } from './dto/product.dto';
 import { AuditService } from '../audit/audit.service';
 import { ImportProductsDto, ImportRowDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
 import { rankedProductIds } from './product-search';
 import { removeUnusedPartImages } from './part-images';
+import { partFacets } from './facets';
 import { featuredProducts, productsByIds, type FeaturedKind } from './featured';
 import { relatedProducts } from './related';
 import { assertValidSale } from './pricing';
@@ -117,6 +118,11 @@ export class CatalogService {
   /** Parts a customer may also need next to these (see related.ts). */
   related(ids: string, limit = 4) {
     return relatedProducts(this.prisma, [...new Set(ids.toLowerCase().split(','))], limit);
+  }
+
+  /** Categories and brands of one vehicle's parts, for the filters on the vehicle page (see facets.ts). */
+  facets(query: FacetsQueryDto) {
+    return partFacets(this.prisma, query);
   }
 
   /** Saved parts (favourites page): visible parts only, in the order asked. */

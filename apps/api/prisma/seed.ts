@@ -103,12 +103,12 @@ async function main() {
 
   // Categories
   const cats = [
-    { slug: 'engine', ar: 'محرك', en: 'Engine' },
+    { slug: 'engine', ar: 'موتور', en: 'Engine' },
     { slug: 'brakes', ar: 'فرامل', en: 'Brakes' },
-    { slug: 'suspension', ar: 'تعليق', en: 'Suspension' },
+    { slug: 'suspension', ar: 'عفشة', en: 'Suspension' },
     { slug: 'electrical', ar: 'كهرباء', en: 'Electrical' },
     { slug: 'filters', ar: 'فلاتر', en: 'Filters' },
-    { slug: 'body', ar: 'هيكل', en: 'Body' },
+    { slug: 'body', ar: 'إكسسوارات', en: 'Body' },
   ];
   for (const c of cats) {
     const cat = await prisma.productCategory.upsert({

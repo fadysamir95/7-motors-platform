@@ -18,7 +18,10 @@ export default function VehiclePage() {
       <Suspense fallback={null}>
         <DynamicMarker />
       </Suspense>
-      <VehiclePartsClient />
+      {/* useSearchParams (the filters in the address) needs a Suspense boundary */}
+      <Suspense fallback={null}>
+        <VehiclePartsClient />
+      </Suspense>
     </>
   );
 }

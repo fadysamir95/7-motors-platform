@@ -115,6 +115,13 @@ export class FeaturedQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(12) limit?: number;
 }
 
+/** GET /products/facets: categories and brands of one vehicle's parts, with counts. */
+export class FacetsQueryDto {
+  @IsUUID() modelId: string;
+  @IsOptional() @IsUUID() variantId?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(MIN_YEAR) @Max(MAX_YEAR) year?: number;
+}
+
 /** GET /products/by-ids: the parts a shopper saved as favourites (up to 50). */
 export class ByIdsQueryDto {
   @IsString() @Matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,49}$/i, { message: 'ids must be 1 to 50 part ids separated by commas' }) ids: string;

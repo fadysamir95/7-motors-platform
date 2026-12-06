@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiGet } from '@/lib/api';
 import { addToCartWithPreview } from '@/lib/cart';
@@ -41,6 +41,18 @@ type VehicleModel = {
   /** Engine capacities of this version; the years come from the variant's generation row and may be missing. */
   variants?: { id: string; engineType?: { name: string } | null; generation?: { startYear: number; endYear: number | null } | null }[];
 };
+type Facets = {
+  total: number;
+  categories: { id: string; slug: string; count: number; translations: { locale: string; name: string }[] }[];
+  brands: { name: string; count: number }[];
+};
+type SortKey = 'new' | 'priceAsc' | 'priceDesc';
+const SORTS: Record<SortKey, { sortBy: 'createdAt' | 'price'; sortOrder: 'asc' | 'desc'; label: string }> = {
+  new: { sortBy: 'createdAt', sortOrder: 'desc', label: 'vfSortNew' },
+  priceAsc: { sortBy: 'price', sortOrder: 'asc', label: 'vfSortPriceAsc' },
+  priceDesc: { sortBy: 'price', sortOrder: 'desc', label: 'vfSortPriceDesc' },
+};
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Result = { filterKey: string; page: number; items: Product[]; total: number; failed: boolean };
 
 const PAGE_SIZE = 24;
@@ -51,7 +63,8 @@ const SEARCH_DELAY_MS = 350;
 export default function VehiclePartsPage() {
   const params = useParams();
   const id = params?.id as string;
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const query = useSearchParams();
 
   const [model, setModel] = useState<VehicleModel | null>(null);
   const [modelSettled, setModelSettled] = useState(false); // parts are only asked for once we know the model has no subcategories
@@ -66,6 +79,12 @@ export default function VehiclePartsPage() {
   const [openPart, setOpenPart] = useState<Product | null>(null);
 
   const [engineId, setEngineId] = useState('');
+  // The filters live in the address (?category=&brand=&available=1&sort=) so a page can be shared and Back keeps them.
+  const [categoryId, setCategoryId] = useState(() => (UUID_RE.test(query.get('category') ?? '') ? (query.get('category') as string) : ''));
+  const [brand, setBrand] = useState(() => (query.get('brand') ?? '').slice(0, 60));
+  const [onlyAvailable, setOnlyAvailable] = useState(() => query.get('available') === '1');
+  const [sort, setSort] = useState<SortKey>(() => ((query.get('sort') ?? '') in SORTS ? (query.get('sort') as SortKey) : 'new'));
+  const [facets, setFacets] = useState<{ key: string; data: Facets | null } | null>(null);
   const engines = (model?.variants ?? []).filter((v) => v.engineType);
   const engine = engines.find((v) => v.id === engineId);
   // Every engine is a card to pick before any part is shown (Megane IV, Captur); years show only when the engine has them.
@@ -104,7 +123,33 @@ export default function VehiclePartsPage() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const filterKey = `${id}|${engineId}|${year}|${search}|${attempt}`;
+  const filterKey = `${id}|${engineId}|${year}|${search}|${categoryId}|${brand}|${onlyAvailable}|${sort}|${attempt}`;
+  const facetsKey = `${id}|${engineId}|${year}`;
+
+  useEffect(() => {
+    if (!id || !modelSettled || picking) return;
+    let alive = true;
+    const qs = new URLSearchParams({ modelId: id });
+    if (engineId) qs.set('variantId', engineId);
+    if (year) qs.set('year', year);
+    apiGet<Facets>(`/products/facets?${qs.toString()}`)
+      .then((data) => alive && setFacets({ key: facetsKey, data }))
+      .catch(() => alive && setFacets({ key: facetsKey, data: null })); // filters are an extra: the list works without them
+    return () => {
+      alive = false;
+    };
+  }, [id, engineId, year, facetsKey, modelSettled, picking]);
+
+  useEffect(() => {
+    const next = new URLSearchParams(window.location.search);
+    const put = (k: string, v: string) => (v ? next.set(k, v) : next.delete(k));
+    put('category', categoryId);
+    put('brand', brand);
+    put('available', onlyAvailable ? '1' : '');
+    put('sort', sort === 'new' ? '' : sort);
+    const qs = next.toString();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+  }, [categoryId, brand, onlyAvailable, sort]);
 
   useEffect(() => {
     if (!id || !modelSettled || picking) return;
@@ -113,6 +158,13 @@ export default function VehiclePartsPage() {
     if (engine) qs.set('variantId', engineId);
     if (year) qs.set('year', year);
     if (search) qs.set('search', search);
+    if (categoryId) qs.set('categoryId', categoryId);
+    if (brand) qs.set('brand', brand);
+    if (onlyAvailable) qs.set('available', 'true');
+    if (sort !== 'new') {
+      qs.set('sortBy', SORTS[sort].sortBy);
+      qs.set('sortOrder', SORTS[sort].sortOrder);
+    }
     apiGet(`/products?${qs.toString()}`)
       .then((d) => {
         if (cancelled) return;
@@ -131,13 +183,19 @@ export default function VehiclePartsPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, engine, engineId, year, search, page, attempt, filterKey, modelSettled, picking]);
+  }, [id, engine, engineId, year, search, categoryId, brand, onlyAvailable, sort, page, attempt, filterKey, modelSettled, picking]);
 
   const loadingFirst = result?.filterKey !== filterKey && !picking;
   const loadingMore = !loadingFirst && result !== null && result.page !== page;
   const items = loadingFirst ? [] : result?.items ?? [];
   const total = loadingFirst ? 0 : result?.total ?? 0;
-  const filtered = Boolean(year || search);
+  const filtered = Boolean(year || search || categoryId || brand || onlyAvailable || sort !== 'new');
+  const facetData = facets?.key === facetsKey ? facets.data : null;
+  const categoryLabel = (c: Facets['categories'][number]) => c.translations.find((x) => x.locale === locale)?.name ?? c.translations[0]?.name ?? c.slug;
+  const chooseCategory = (v: string) => {
+    setCategoryId(v);
+    setPage(1);
+  };
 
   const productName = (p: Product) => partName(p.translations, p.sku);
 
@@ -161,6 +219,10 @@ export default function VehiclePartsPage() {
     setYear('');
     setSearchInput('');
     setSearch('');
+    setCategoryId('');
+    setBrand('');
+    setOnlyAvailable(false);
+    setSort('new');
     setPage(1);
   };
 
@@ -301,6 +363,81 @@ export default function VehiclePartsPage() {
           <div className="mb-8">
             <VehicleGallery images={model.images!} name={model.name} />
           </div>
+        ) : null}
+
+        {!picking && facetData && (facetData.categories.length > 0 || facetData.brands.length > 0) ? (
+          <section aria-label={t('vfFilters')} className="mb-5">
+            {facetData.categories.length > 1 ? (
+              <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+                {[{ id: '', label: t('vfAllCategories'), count: facetData.total }, ...facetData.categories.map((c) => ({ id: c.id, label: categoryLabel(c), count: c.count }))].map((c) => {
+                  const active = categoryId === c.id;
+                  return (
+                    <li key={c.id || 'all'} className="shrink-0">
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => chooseCategory(c.id)}
+                        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${active ? 'border-brand-ink bg-brand-ink text-brand-bone' : 'border-border bg-card text-brand-ink hover:border-brand-ink/40'}`}
+                      >
+                        {c.label}
+                        <span className={`text-xs ${active ? 'text-brand-lime' : 'text-muted'}`} dir="ltr">{c.count}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3">
+              {facetData.brands.length > 1 ? (
+                <div>
+                  <label htmlFor="vf-brand" className="sr-only">{t('vfBrand')}</label>
+                  <select
+                    id="vf-brand"
+                    value={brand}
+                    onChange={(e) => {
+                      setBrand(e.target.value);
+                      setPage(1);
+                    }}
+                    className="h-10 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
+                  >
+                    <option value="">{t('vfAllBrands')}</option>
+                    {facetData.brands.map((b) => <option key={b.name} value={b.name}>{b.name} ({b.count})</option>)}
+                  </select>
+                </div>
+              ) : null}
+              <div>
+                <label htmlFor="vf-sort" className="sr-only">{t('vfSort')}</label>
+                <select
+                  id="vf-sort"
+                  value={sort}
+                  onChange={(e) => {
+                    setSort(e.target.value as SortKey);
+                    setPage(1);
+                  }}
+                  className="h-10 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
+                >
+                  {(Object.keys(SORTS) as SortKey[]).map((k) => <option key={k} value={k}>{t(SORTS[k].label as Parameters<typeof t>[0])}</option>)}
+                </select>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-ink">
+                <input
+                  type="checkbox"
+                  checked={onlyAvailable}
+                  onChange={(e) => {
+                    setOnlyAvailable(e.target.checked);
+                    setPage(1);
+                  }}
+                  className="h-4 w-4 accent-brand-ink"
+                />
+                {t('vfOnlyAvailable')}
+              </label>
+              {filtered ? (
+                <button type="button" onClick={resetFilters} className="text-sm font-semibold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                  {t('partsReset')}
+                </button>
+              ) : null}
+            </div>
+          </section>
         ) : null}
 
         {!loadingFirst && !result?.failed && items.length > 0 ? (
