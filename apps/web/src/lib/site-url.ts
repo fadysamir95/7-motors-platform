@@ -13,3 +13,6 @@ export const partUrl = (id: string) => `${SITE_URL}/parts/${id}`;
 
 /** The address of one vehicle model's own page. */
 export const vehicleUrl = (id: string) => `${SITE_URL}/vehicles/${id}`;
+
+/** The public tracking page with the order number filled in (the customer still types the phone to see anything). */
+export const trackUrl = (orderNumber: string) => `${SITE_URL}/track?n=${encodeURIComponent(orderNumber)}`;

@@ -6,6 +6,9 @@ import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
 import { Button } from '@/components/ui/Button';
 import { formatDateTime, formatPrice } from '@/lib/format';
 import { partName } from '@/lib/part-name';
+import { messageKinds, orderMessage, whatsappNumber, type MessageKind } from '@/lib/order-messages';
+import { trackUrl } from '@/lib/site-url';
+import { whatsappLink } from '@/lib/whatsapp';
 import { useLocale } from '@/components/LocaleProvider';
 import Modal from '@/components/ui/Modal';
 import CarLoader from '@/components/ui/CarLoader';
@@ -75,6 +78,15 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
   const itemName = (i: Order['items'][number]) => partName(i.product?.translations, i.product?.sku ?? '');
   const name = order ? order.customer?.fullName || order.guestName || t('admGuest') : '';
   const phone = order ? order.customer?.phone || order.guestPhone : '';
+  const waNumber = whatsappNumber(phone);
+  const kinds = order && canUse(roles, ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER']) ? messageKinds(order) : [];
+  const waHref = (kind: MessageKind) =>
+    order
+      ? whatsappLink(
+          orderMessage(kind, { ...order, items: order.items.map((i) => ({ quantity: i.quantity, name: partName(i.product?.translations, i.product?.sku ?? '') })) }, { customerName: order.customer?.fullName || order.guestName || undefined, trackUrl: trackUrl(order.orderNumber), money: (v) => formatPrice(v, 'ar') }),
+          waNumber,
+        )
+      : '#';
 
   return (
     <Modal title={order ? `${t('admOrderNo')} ${order.orderNumber}` : t('admOrderDetails')} onClose={onClose} size="lg">
@@ -148,6 +160,26 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
               </div>
               <p className="mt-2 text-xs text-muted">{t('admShipHint')}</p>
               {feeError ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{t('admShipFail')}</p> : null}
+            </div>
+          ) : null}
+
+          {kinds.length > 0 ? (
+            <div className="rounded-2xl border border-border bg-slate-50 p-4">
+              <h3 className="text-sm font-extrabold text-brand-ink">{t('wmTitle')}</h3>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {kinds.map((k) =>
+                  waNumber ? (
+                    <a key={k} href={waHref(k)} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-lg border border-border bg-card px-3 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                      {t(`wm_${k}` as Parameters<typeof t>[0])}
+                    </a>
+                  ) : (
+                    <span key={k} aria-disabled="true" className="inline-flex h-10 cursor-not-allowed items-center rounded-lg border border-border bg-card px-3 text-sm font-bold text-muted opacity-60">
+                      {t(`wm_${k}` as Parameters<typeof t>[0])}
+                    </span>
+                  ),
+                )}
+              </div>
+              <p className="mt-2 text-xs text-muted">{waNumber ? t('wmHint') : t('wmNoPhone')}</p>
             </div>
           ) : null}
 

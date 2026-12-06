@@ -18,7 +18,7 @@ export default function CompareButton({ productId, className = '', label = false
         e.stopPropagation();
         if (toggleCompare(productId) === 'full') showToast({ message: t('cmpFull'), tone: 'error' });
       }}
-      className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-full border bg-card/95 text-sm font-bold shadow-sm backdrop-blur transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${label ? 'px-3' : 'w-9'} ${chosen ? 'border-brand-ink bg-brand-ink text-brand-bone' : 'border-border text-brand-ink/70 hover:text-brand-ink'} ${className}`}
+      className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-full border text-sm font-bold shadow-sm transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${label ? 'px-3' : 'w-9'} ${chosen ? 'border-brand-ink bg-brand-ink text-brand-bone' : 'border-border bg-card/95 text-brand-ink/70 backdrop-blur hover:text-brand-ink'} ${className}`}
     >
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
         <path d="M7 4v16M17 4v16M3 8l4-4 4 4M13 16l4 4 4-4" />
