@@ -175,7 +175,7 @@ describe('Staff area security (e2e)', () => {
     });
 
     it('rejects a request without a valid token on a sample of staff routes, whatever the verb', async () => {
-      for (const [method, path] of [['get', '/admin/products'], ['post', '/products'], ['patch', `/products/${randomUUID()}`], ['delete', `/products/${randomUUID()}`], ['get', '/audit-logs'], ['get', '/settings'], ['put', '/settings/x'], ['get', '/orders'], ['get', '/dashboard/overview']] as const) {
+      for (const [method, path] of [['get', '/admin/products'], ['post', '/products'], ['patch', `/products/${randomUUID()}`], ['delete', `/products/${randomUUID()}`], ['get', '/audit-logs'], ['get', '/settings'], ['put', '/settings/x'], ['get', '/orders'], ['get', '/dashboard/overview'], ['get', '/dashboard/search?q=abc']] as const) {
         const anon = await http()[method](path).send({});
         expect([method, path, anon.status]).toEqual([method, path, 401]);
         const cust = await http()[method](path).set(authed(customerToken)).send({});

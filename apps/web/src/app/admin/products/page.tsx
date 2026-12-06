@@ -42,8 +42,8 @@ const control = 'h-11 rounded-xl border border-border bg-card px-3.5 text-base t
 function ProductsContent() {
   const { t, locale } = useLocale();
   const params = useSearchParams();
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState(params.get('q') ?? ''); // the staff search box links here
+  const [search, setSearch] = useState((params.get('q') ?? '').trim());
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState<Status>('');
   const [lowStock, setLowStock] = useState(params.get('lowStock') === '1'); // the dashboard links here

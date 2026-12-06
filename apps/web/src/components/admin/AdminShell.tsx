@@ -7,6 +7,7 @@ import { useLocale } from '@/components/LocaleProvider';
 import CarLoader from '@/components/ui/CarLoader';
 import type { TranslationKey } from '@/lib/i18n';
 import { AdminContext, canUse, STAFF_ROLES } from '@/components/admin/AdminContext';
+import AdminSearch from '@/components/admin/AdminSearch';
 
 type Access = 'checking' | 'signed-out' | 'forbidden' | 'ok';
 
@@ -89,7 +90,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       <div hidden={access !== 'ok'}>
         {access === 'ok' ? (
           <nav aria-label="Admin" className="border-b border-border bg-card">
-            <ul className="container-xl flex gap-1 overflow-x-auto py-2">
+            <div className="container-xl flex items-center gap-2 py-2">
+            <ul className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
               {NAV.filter((n) => canUse(roles, n.roles)).map((n) => {
                 const active = n.href === '/admin' ? pathname === '/admin' : pathname.startsWith(n.href);
                 return (
@@ -105,6 +107,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 );
               })}
             </ul>
+            <AdminSearch />
+            </div>
           </nav>
         ) : null}
         <AdminContext.Provider value={{ roles }}>{children}</AdminContext.Provider>

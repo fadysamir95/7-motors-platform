@@ -8,6 +8,6 @@ import { CustomersController } from './customers.controller';
   imports: [PrismaModule],
   controllers: [CustomersController],
   providers: [CustomersService, CustomersAdminService],
-  exports: [CustomersService],
+  exports: [CustomersService, CustomersAdminService],
 })
 export class CustomersModule {}

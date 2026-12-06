@@ -151,7 +151,7 @@ export default function CarInterest({ listingId, carName, priceText, compact = f
       </Button>
       {open ? (
         <Modal title={t('ciTitle')} onClose={() => { setOpen(false); setProblem(''); }}>
-          <form onSubmit={submit} noValidate className="space-y-3">
+          <form onSubmit={submit} noValidate className="space-y-3 p-6">
             <p className="text-sm font-bold text-brand-ink">{carName}</p>
             <p className="text-sm text-muted">{t('ciHint')}</p>
             <div>
