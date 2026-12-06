@@ -4,7 +4,7 @@ import WholesaleBanner from '@/components/home/WholesaleBanner';
 import FeaturedCars from '@/components/home/FeaturedCars';
 import WhyMotors from '@/components/home/WhyMotors';
 import HowItWorks from '@/components/home/HowItWorks';
-import HomeParts, { NewArrivals } from '@/components/home/HomeParts';
+import HomeParts, { NewArrivals, OffersRow } from '@/components/home/HomeParts';
 
 export default function Home() {
   return (
@@ -13,6 +13,7 @@ export default function Home() {
       <ServiceSelection />
       <HomeParts />
       <WholesaleBanner />
+      <OffersRow />
       <NewArrivals />
       <FeaturedCars />
       <WhyMotors />
