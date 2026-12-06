@@ -115,6 +115,11 @@ export class FeaturedQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(12) limit?: number;
 }
 
+/** GET /products/by-ids: the parts a shopper saved as favourites (up to 50). */
+export class ByIdsQueryDto {
+  @IsString() @Matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,49}$/i, { message: 'ids must be 1 to 50 part ids separated by commas' }) ids: string;
+}
+
 /** GET /products/related: the part being viewed, or every part in the cart (up to 10). */
 export class RelatedQueryDto {
   @IsString() @Matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,9}$/i, { message: 'ids must be 1 to 10 part ids separated by commas' }) ids: string;

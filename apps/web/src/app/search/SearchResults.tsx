@@ -14,6 +14,7 @@ import HoverGallery from '@/components/HoverGallery';
 import CountryOrigin from '@/components/CountryOrigin';
 import PriceTag from '@/components/PriceTag';
 import FitBadge from '@/components/FitBadge';
+import FavoriteButton from '@/components/FavoriteButton';
 import AskWhatsApp from '@/components/AskWhatsApp';
 import { useMyCar } from '@/lib/my-car';
 import type { PartProduct } from '@/components/PartDetails';
@@ -148,7 +149,7 @@ export default function SearchResults() {
               const inStock = (p.inventory?.stock ?? 0) - (p.inventory?.reserved ?? 0) > 0;
               return (
                 <li key={p.id} className="flex">
-                  <article className="group flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+                  <article className="group relative flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
                     <Link href={`/parts/${p.id}`} className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
                       <div className="relative aspect-square bg-slate-100">
                         {photos.length ? (
@@ -160,6 +161,7 @@ export default function SearchResults() {
                       </div>
                       <h2 className="line-clamp-2 min-h-[2.75rem] px-4 pt-4 text-base font-bold leading-snug text-brand-ink">{name}</h2>
                     </Link>
+                    <FavoriteButton productId={p.id} className="absolute end-3 top-3" />
                     <div className="flex flex-1 flex-col px-4 pb-4">
                       <CountryOrigin value={p.countryOfOrigin} className="mt-2 self-start" />
                       <FitBadge compatibility={p.compatibility} className="mt-2" />

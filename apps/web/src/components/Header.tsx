@@ -7,6 +7,7 @@ import { useLocale } from '@/components/LocaleProvider';
 import { useCartCount } from '@/lib/cart';
 import HeaderSearch from '@/components/HeaderSearch';
 import MyCarButton from '@/components/MyCarButton';
+import FavoritesLink from '@/components/FavoritesLink';
 import { apiGet } from '@/lib/api';
 import { STAFF_ROLES } from '@/components/admin/AdminContext';
 import { CartIcon, CloseIcon, MenuIcon } from '@/components/ui/Icons';
@@ -192,6 +193,7 @@ export default function Header() {
           ) : null}
           <HeaderSearch />
           <MyCarButton variant="bar" />
+          <FavoritesLink variant="bar" />
           <Link
             href="/cart"
             aria-label={cartCount > 0 ? `${t('cart')} (${cartCount})` : t('cart')}
@@ -263,6 +265,9 @@ export default function Header() {
             })}
             <li className="sm:hidden">
               <MyCarButton variant="menu" onOpen={() => setOpen(false)} />
+            </li>
+            <li className="sm:hidden">
+              <FavoritesLink variant="menu" onOpen={() => setOpen(false)} />
             </li>
             {isStaff ? (
               <li className="sm:hidden">

@@ -108,4 +108,35 @@ describe('Featured products (e2e)', () => {
   it.each(['', 'kind=bogus', 'kind=new&limit=0', 'kind=new&limit=13', 'kind=new&limit=x'])('refuses a bad query (%s) with 400', async (qs) => {
     expect((await featured(qs)).status).toBe(400);
   });
+
+
+  describe('GET /products/by-ids (favourites)', () => {
+    const byIds = (ids: string[]) => http().get(`/products/by-ids?ids=${ids.join(',')}`);
+
+    it('returns visible parts in the order asked, sold-out ones included, hidden and unknown ones left out', async () => {
+      const res = await byIds([p.B, p.Hid, randomUUID(), p.Out, p.Off, p.A, p.B]);
+      expect(res.status).toBe(200);
+      expect((res.body as { sku: string }[]).map((x) => x.sku.replace(`FT-${run}-`, ''))).toEqual(['B', 'Out', 'A']);
+      expect(res.body[0]).toEqual(expect.objectContaining({ translations: expect.any(Array), images: expect.any(Array), inventory: expect.any(Object) }));
+    });
+
+    it('is cacheable and sends no order data', async () => {
+      const res = await byIds([p.A]);
+      expect(res.headers['cache-control']).toContain('max-age=30');
+      expect(JSON.stringify(res.body)).not.toMatch(/orderNumber|guestPhone|guestName/);
+    });
+
+    it.each([
+      ['no ids', ''],
+      ['a non-UUID', 'nope'],
+      ['a trailing comma', `${randomUUID()},`],
+      ['51 ids', Array.from({ length: 51 }, () => randomUUID()).join(',')],
+    ])('refuses %s with 400', async (_n, ids) => {
+      expect((await http().get(`/products/by-ids?ids=${ids}`)).status).toBe(400);
+    });
+
+    it('accepts 50 ids', async () => {
+      expect((await byIds(Array.from({ length: 50 }, () => randomUUID()))).status).toBe(200);
+    });
+  });
 });

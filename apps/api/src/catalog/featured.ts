@@ -11,6 +11,14 @@ const include = {
   compatibility: { include: COMPATIBILITY_INCLUDE },
 } satisfies Prisma.ProductInclude;
 
+/** Parts by id, in the order asked, only those a shopper may see (active and published; stock does not matter, a sold-out part is still shown). */
+export async function productsByIds(prisma: PrismaService, ids: string[]) {
+  const unique = [...new Set(ids)];
+  const rows = await prisma.product.findMany({ where: { id: { in: unique }, ...visible }, include });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return unique.map((id) => byId.get(id)).filter((p): p is NonNullable<typeof p> => p !== undefined);
+}
+
 /** Candidates read before the unavailable ones are dropped. */
 const POOL = 40;
 

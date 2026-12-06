@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Feedback';
 import PriceTag from '@/components/PriceTag';
 import FitBadge from '@/components/FitBadge';
+import FavoriteButton from '@/components/FavoriteButton';
 import { CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
 import type { PartProduct } from '@/components/PartDetails';
 
@@ -61,7 +62,7 @@ function PartsRow({ row }: { row: Row }) {
               const image = p.images?.[0]?.url;
               const done = state[p.id] === 'added';
               return (
-                <li key={p.id} className="flex w-44 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm md:w-auto">
+                <li key={p.id} className="relative flex w-44 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm md:w-auto">
                   <Link href={`/parts/${p.id}`} className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
                     <div className="relative aspect-[4/3] bg-slate-100">
                       {image ? (
@@ -72,6 +73,7 @@ function PartsRow({ row }: { row: Row }) {
                     </div>
                     <h3 className="line-clamp-2 min-h-[2.75rem] px-3 pt-3 text-sm font-bold leading-snug text-brand-ink">{name}</h3>
                   </Link>
+                  <FavoriteButton productId={p.id} className="absolute end-2 top-2 h-8 w-8" />
                   <div className="mt-auto p-3 pt-2">
                     <FitBadge compatibility={p.compatibility} className="mb-1.5" />
                     <p className="text-lg text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}><PriceTag product={p} /></p>

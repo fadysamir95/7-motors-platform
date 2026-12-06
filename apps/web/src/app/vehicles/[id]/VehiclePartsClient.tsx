@@ -10,6 +10,7 @@ import CountryOrigin from '@/components/CountryOrigin';
 import PriceTag from '@/components/PriceTag';
 import EnglishName from '@/components/EnglishName';
 import FitBadge from '@/components/FitBadge';
+import FavoriteButton from '@/components/FavoriteButton';
 import AskWhatsApp from '@/components/AskWhatsApp';
 import { partName } from '@/lib/part-name';
 import { useLocale } from '@/components/LocaleProvider';
@@ -353,6 +354,7 @@ export default function VehiclePartsPage() {
                         <span className="absolute start-3 top-3">
                           <Badge tone={inStock ? 'green' : 'red'}>{inStock ? t('available') : t('outOfStock')}</Badge>
                         </span>
+                        <FavoriteButton productId={p.id} className="absolute end-3 top-3" />
                       </div>
                       <div className="flex flex-1 flex-col p-4">
                         <h2 className="min-h-[2.75rem] text-base font-bold leading-snug text-brand-ink">

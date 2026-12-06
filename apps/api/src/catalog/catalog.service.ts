@@ -10,7 +10,7 @@ import { ImportProductsDto, ImportRowDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
 import { rankedProductIds } from './product-search';
 import { removeUnusedPartImages } from './part-images';
-import { featuredProducts, type FeaturedKind } from './featured';
+import { featuredProducts, productsByIds, type FeaturedKind } from './featured';
 import { relatedProducts } from './related';
 import { assertValidSale } from './pricing';
 
@@ -117,6 +117,11 @@ export class CatalogService {
   /** Parts a customer may also need next to these (see related.ts). */
   related(ids: string, limit = 4) {
     return relatedProducts(this.prisma, [...new Set(ids.toLowerCase().split(','))], limit);
+  }
+
+  /** Saved parts (favourites page): visible parts only, in the order asked. */
+  byIds(ids: string) {
+    return productsByIds(this.prisma, ids.split(",").map((i) => i.trim()).filter(Boolean));
   }
 
   /** Home page rows: best sellers or new arrivals (see featured.ts). */
