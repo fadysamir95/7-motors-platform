@@ -172,7 +172,7 @@ export default function FeaturedCars() {
                         </div>
                       )}
                       <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/3 bg-linear-to-t from-black/35 to-transparent" />
-                      <span className="absolute start-3 top-3 rounded-full bg-brand-ink px-3 py-1 text-sm font-bold text-brand-bone shadow">
+                      <span className="absolute right-3 top-3 rounded-full bg-brand-ink px-3 py-1 text-sm font-bold text-brand-bone shadow">
                         {l.year}
                       </span>
                     </div>

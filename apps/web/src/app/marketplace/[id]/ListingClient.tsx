@@ -182,7 +182,7 @@ function MarketplaceDetail() {
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
                   {t('ldZoom')}
                 </span>
-                {sold ? <span className="pointer-events-none absolute start-3 top-3 rounded-full bg-red-600 px-4 py-1.5 text-sm font-extrabold text-white shadow">{t('ldSold')}</span> : null}
+                {sold ? <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-red-600 px-4 py-1.5 text-sm font-extrabold text-white shadow">{t('ldSold')}</span> : null}
               </>
             ) : (
               <span className="grid h-full w-full place-items-center bg-brand-ink text-white/30" aria-hidden="true"><CarIcon width={64} height={64} strokeWidth={1.2} /></span>

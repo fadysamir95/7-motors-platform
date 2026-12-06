@@ -52,7 +52,7 @@ function ProductsContent() {
   const [result, setResult] = useState<Result | null>(null);
   const [models, setModels] = useState<ModelOption[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const [editing, setEditing] = useState<{ id: string | null } | null>(null);
+  const [editing, setEditing] = useState<{ id: string | null } | null>(params.get('new') === '1' ? { id: null } : null); // the dashboard's "add a part" links here
   const [stockFor, setStockFor] = useState<Row | null>(null);
   const [importing, setImporting] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);

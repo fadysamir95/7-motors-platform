@@ -131,6 +131,19 @@ export class StatsService {
         ORDER BY ${Prisma.raw(orderBy)} DESC, ${Prisma.raw(orderBy === 'units' ? 'revenue' : 'units')} DESC, p."sku"
         LIMIT 10`);
     const [byUnits, byRevenue] = await Promise.all([top('units'), top('revenue')]);
+
+    // Sales by the part's category (item totals of sale orders; shipping is not part of it). A part with no category is one row with a null id.
+    const categoryRows = await this.prisma.$queryRaw<{ id: string | null; slug: string | null; nameAr: string | null; nameEn: string | null; units: number; revenue: Prisma.Decimal }[]>(Prisma.sql`
+      SELECT c."id", c."slug", ar."name" AS "nameAr", en."name" AS "nameEn", SUM(oi."quantity")::int AS units, SUM(oi."subtotal") AS revenue
+      FROM "OrderItem" oi JOIN "Order" o ON o."id" = oi."orderId" JOIN "Product" p ON p."id" = oi."productId"
+      LEFT JOIN "ProductCategory" c ON c."id" = p."categoryId"
+      LEFT JOIN "ProductCategoryTranslation" ar ON ar."categoryId" = c."id" AND ar."locale" = 'ar'
+      LEFT JOIN "ProductCategoryTranslation" en ON en."categoryId" = c."id" AND en."locale" = 'en'
+      WHERE ${saleStatus('o')} AND ${saleDay('o')} BETWEEN ${p.from}::date AND ${p.to}::date
+      GROUP BY c."id", c."slug", ar."name", en."name"
+      ORDER BY revenue DESC, units DESC, c."slug" NULLS LAST
+      LIMIT 12`);
+    const salesByCategory = categoryRows.map((r) => ({ id: r.id, slug: r.slug, nameAr: r.nameAr, nameEn: r.nameEn, units: r.units, revenue: new Prisma.Decimal(r.revenue).toString() }));
     const shape = (r: (typeof byUnits)[number]) => ({ id: r.id, sku: r.sku, name: r.name, image: r.image, units: r.units, revenue: new Prisma.Decimal(r.revenue).toString() });
 
     return {
@@ -150,6 +163,7 @@ export class StatsService {
       ordersByStatus,
       pendingOrders: (ordersByStatus['CONFIRMED'] ?? 0) + (ordersByStatus['PENDING_PAYMENT'] ?? 0),
       cancelledOrders: ordersByStatus['CANCELLED'] ?? 0,
+      salesByCategory,
       topByUnits: byUnits.map(shape),
       topByRevenue: byRevenue.map(shape),
     };

@@ -19,6 +19,7 @@ describe('Dashboard stats (e2e)', () => {
   const orderIds: string[] = [];
   const productIds: string[] = [];
   const bookingIds: string[] = [];
+  const categoryIds: string[] = [];
   let orderToken: string;
   let serviceToken: string;
   let inventoryToken: string;
@@ -118,6 +119,7 @@ describe('Dashboard stats (e2e)', () => {
     await prisma.serviceBooking.deleteMany({ where: { id: { in: bookingIds } } });
     await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
     await prisma.product.deleteMany({ where: { id: { in: productIds } } });
+    await prisma.productCategory.deleteMany({ where: { id: { in: categoryIds } } });
     const users = await prisma.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
     const ids = users.map((u) => u.id);
     await prisma.auditLog.deleteMany({ where: { userId: { in: ids } } });
@@ -177,9 +179,24 @@ describe('Dashboard stats (e2e)', () => {
     expect(s.topByRevenue[1]).toMatchObject({ units: 5, revenue: '150' });
   });
 
+  it('sums sales by the category of the part, keeps parts without one as a row with no id, and counts only sales', async () => {
+    const category = await prisma.productCategory.create({
+      data: { slug: `st-${run}-cat`, translations: { create: [{ locale: 'ar', name: 'فئة ب' }, { locale: 'en', name: 'Category B' }] } },
+    });
+    categoryIds.push(category.id);
+    await prisma.product.update({ where: { id: pB }, data: { categoryId: category.id } });
+    const rows = (await stats(JAN)).body.sales.salesByCategory;
+    // A has no category (600 over 6 units); B is in the category (150 over 5 units); the open, cancelled and refunded orders do not count.
+    expect(rows).toEqual([
+      { id: null, slug: null, nameAr: null, nameEn: null, units: 6, revenue: '600' },
+      { id: category.id, slug: `st-${run}-cat`, nameAr: 'فئة ب', nameEn: 'Category B', units: 5, revenue: '150' },
+    ]);
+    await prisma.product.update({ where: { id: pB }, data: { categoryId: null } });
+  });
+
   it('keeps an empty period empty instead of failing', async () => {
     const s = (await stats('preset=custom&from=1999-01-01&to=1999-01-03')).body.sales;
-    expect(s).toMatchObject({ revenue: '0', orders: 0, averageOrder: '0', units: 0, ordersByStatus: {}, topByUnits: [] });
+    expect(s).toMatchObject({ revenue: '0', orders: 0, averageOrder: '0', units: 0, ordersByStatus: {}, topByUnits: [], salesByCategory: [] });
     expect(s.series).toHaveLength(3);
     expect(s.change.revenue).toBeNull();
   });
