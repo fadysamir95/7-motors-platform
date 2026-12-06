@@ -59,3 +59,5 @@ export async function featuredProducts(prisma: PrismaService, kind: FeaturedKind
     .filter((p): p is NonNullable<typeof p> => p !== undefined && available(p))
     .slice(0, limit);
 }
+
+export { include as cardInclude };

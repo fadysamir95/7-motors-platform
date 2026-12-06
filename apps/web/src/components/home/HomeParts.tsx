@@ -149,6 +149,14 @@ export default function HomeParts() {
     <>
       <ForMyCar />
       <RecentlyViewed />
+      <PartsRow
+        row={{
+          id: 'offers',
+          path: '/products/offers?limit=8',
+          title: t('ofHomeTitle'),
+          action: <Link href="/offers" className="text-sm font-bold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">{t('ofViewAll')}</Link>,
+        }}
+      />
       <PartsRow row={{ id: 'best', path: '/products/featured?kind=bestsellers&limit=8', title: t('hpBest') }} />
     </>
   );

@@ -115,6 +115,13 @@ export class FeaturedQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(12) limit?: number;
 }
 
+/** GET /products/offers: parts on sale, best discount first. */
+export class OffersQueryDto {
+  @IsOptional() @IsIn(['discount', 'price']) sort?: 'discount' | 'price';
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(48) limit?: number;
+}
+
 /** GET /products/facets: categories and brands of one vehicle's parts, with counts. */
 export class FacetsQueryDto {
   @IsUUID() modelId: string;

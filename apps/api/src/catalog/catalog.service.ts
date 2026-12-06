@@ -4,13 +4,14 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { COMPATIBILITY_INCLUDE } from './compat-include';
-import { AdminProductsQueryDto, CompatibilityDto, CreateProductDto, FacetsQueryDto, MAX_YEAR, ProductsQueryDto, UpdateProductDto } from './dto/product.dto';
+import { AdminProductsQueryDto, CompatibilityDto, CreateProductDto, FacetsQueryDto, MAX_YEAR, OffersQueryDto, ProductsQueryDto, UpdateProductDto } from './dto/product.dto';
 import { AuditService } from '../audit/audit.service';
 import { ImportProductsDto, ImportRowDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
 import { rankedProductIds } from './product-search';
 import { removeUnusedPartImages } from './part-images';
 import { partFacets } from './facets';
+import { offerProducts } from './offers';
 import { featuredProducts, productsByIds, type FeaturedKind } from './featured';
 import { relatedProducts } from './related';
 import { assertValidSale } from './pricing';
@@ -118,6 +119,11 @@ export class CatalogService {
   /** Parts a customer may also need next to these (see related.ts). */
   related(ids: string, limit = 4) {
     return relatedProducts(this.prisma, [...new Set(ids.toLowerCase().split(','))], limit);
+  }
+
+  /** Parts on sale, best discount first (see offers.ts). */
+  offers(query: OffersQueryDto) {
+    return offerProducts(this.prisma, query.sort ?? 'discount', query.page ?? 1, query.limit ?? 24);
   }
 
   /** Categories and brands of one vehicle's parts, for the filters on the vehicle page (see facets.ts). */
