@@ -10,6 +10,7 @@ import { ImportProductsDto, ImportRowDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
 import { rankedProductIds } from './product-search';
 import { removeUnusedPartImages } from './part-images';
+import { featuredProducts, type FeaturedKind } from './featured';
 import { relatedProducts } from './related';
 import { assertValidSale } from './pricing';
 
@@ -116,6 +117,11 @@ export class CatalogService {
   /** Parts a customer may also need next to these (see related.ts). */
   related(ids: string, limit = 4) {
     return relatedProducts(this.prisma, [...new Set(ids.toLowerCase().split(','))], limit);
+  }
+
+  /** Home page rows: best sellers or new arrivals (see featured.ts). */
+  featured(kind: FeaturedKind, limit = 8) {
+    return featuredProducts(this.prisma, kind, limit);
   }
 
   /** What a shopper may see: a part that is switched off or unpublished does not exist for them. */

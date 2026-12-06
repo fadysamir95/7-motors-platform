@@ -2,7 +2,7 @@ import { BadRequestException, Controller, Get, Header, Post, Patch, Delete, Body
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { CatalogService } from './catalog.service';
-import { AdminProductsQueryDto, CreateProductDto, ProductsQueryDto, RelatedQueryDto, UpdateProductDto } from './dto/product.dto';
+import { AdminProductsQueryDto, CreateProductDto, FeaturedQueryDto, ProductsQueryDto, RelatedQueryDto, UpdateProductDto } from './dto/product.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ImportProductsDto } from './dto/import-products.dto';
 import { CreateCategoryDto } from './dto/category.dto';
@@ -38,6 +38,13 @@ export class CatalogController {
   @Header('Cache-Control', 'public, max-age=60')
   related(@Query() query: RelatedQueryDto) {
     return this.service.related(query.ids, query.limit);
+  }
+
+  /** Home page rows (best sellers, new arrivals). Declared before products/:id so "featured" is not read as an id. */
+  @Get('products/featured')
+  @Header('Cache-Control', 'public, max-age=60')
+  featured(@Query() query: FeaturedQueryDto) {
+    return this.service.featured(query.kind, query.limit);
   }
 
   /** Staff view of the catalog: includes inactive and unpublished products. */
