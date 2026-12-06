@@ -31,6 +31,11 @@ type Filters = { modelId: string; year: string; transmission: string; fuelType: 
 type Result = { key: string; items: Listing[]; total: number; totalPages: number; failed: boolean };
 
 const LIMIT = 12;
+
+/** The orders the API accepts as `sortBy`; the first is the default and is not sent. */
+const SORTS = [['newest', 'mkSortNewest'], ['priceAsc', 'mkSortPriceAsc'], ['priceDesc', 'mkSortPriceDesc'], ['mileageAsc', 'mkSortMileage'], ['yearDesc', 'mkSortYear']] as const;
+type Sort = (typeof SORTS)[number][0];
+const isSort = (v: string | null): v is Sort => SORTS.some(([s]) => s === v);
 const FILTER_DELAY_MS = 400;
 const BLANK: Filters = { modelId: '', year: '', transmission: '', fuelType: '', minPrice: '', maxPrice: '', mileage: '' };
 
@@ -57,8 +62,9 @@ const control =
 /** Only whole, positive numbers are sent: the API turns anything else into a database error. */
 const digits = (value: string) => value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10);
 
-function queryOf(f: Filters, page: number) {
+function queryOf(f: Filters, page: number, sort: Sort) {
   const q = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
+  if (sort !== 'newest') q.set('sortBy', sort);
   (Object.keys(f) as (keyof Filters)[]).forEach((k) => {
     if (f[k] && !(['minPrice', 'maxPrice', 'mileage'].includes(k) && Number(f[k]) <= 0)) q.set(k, f[k]);
   });
@@ -74,6 +80,8 @@ export default function MarketplacePage() {
   const [result, setResult] = useState<Result | null>(null);
   const [models, setModels] = useState<Model[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
+  // null until the address has been read (once, after the first render, so the server and first client render agree).
+  const [sort, setSort] = useState<Sort | null>(null);
   const top = useRef<HTMLDivElement>(null);
 
   const thisYear = new Date().getFullYear();
@@ -89,6 +97,12 @@ export default function MarketplacePage() {
     };
   }, []);
 
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('sort');
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSort(isSort(wanted) ? wanted : 'newest');
+  }, []);
+
   // Typing in a number box waits a moment before it searches; the lists apply at once through the same path.
   useEffect(() => {
     if ((Object.keys(draft) as (keyof Filters)[]).every((k) => filters[k] === draft[k])) return;
@@ -99,10 +113,11 @@ export default function MarketplacePage() {
     return () => clearTimeout(timer);
   }, [draft, filters]);
 
-  const key = `${queryOf(filters, page)}#${attempt}`;
+  const key = `${queryOf(filters, page, sort ?? 'newest')}#${attempt}`;
   useEffect(() => {
+    if (sort === null) return; // wait until the address has been read
     let alive = true;
-    apiGet<{ items: Listing[]; total: number }>(`/marketplace/listings?${queryOf(filters, page)}`)
+    apiGet<{ items: Listing[]; total: number }>(`/marketplace/listings?${queryOf(filters, page, sort)}`)
       .then((d) => alive && setResult({ key, items: d.items ?? [], total: d.total ?? 0, totalPages: Math.max(1, Math.ceil((d.total ?? 0) / LIMIT)), failed: false }))
       .catch(() => alive && setResult({ key, items: [], total: 0, totalPages: 1, failed: true }));
     return () => {
@@ -115,6 +130,15 @@ export default function MarketplacePage() {
   const loading = !result || result.key !== key;
   const shown = result && !result.failed ? result.items : [];
   const active = (Object.keys(draft) as (keyof Filters)[]).filter((k) => draft[k] && !(['minPrice', 'maxPrice', 'mileage'].includes(k) && Number(draft[k]) <= 0)).length;
+
+  const chooseSort = (next: Sort) => {
+    setSort(next);
+    setPage(1);
+    const url = new URL(window.location.href);
+    if (next === 'newest') url.searchParams.delete('sort');
+    else url.searchParams.set('sort', next);
+    window.history.replaceState(null, '', url);
+  };
 
   const set = (k: keyof Filters, numeric = false) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setDraft((d) => ({ ...d, [k]: numeric ? digits(e.target.value) : e.target.value }));
@@ -221,9 +245,19 @@ export default function MarketplacePage() {
       </section>
 
       <div ref={top} className="scroll-mt-24" />
-      <p className="mt-6 text-sm font-semibold text-muted" aria-live="polite">
-        {!loading && result && !result.failed ? t('mkCount').replace('{n}', formatNumber(result.total, locale)) : ' '}
-      </p>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm font-semibold text-muted" aria-live="polite">
+          {!loading && result && !result.failed ? t('mkCount').replace('{n}', formatNumber(result.total, locale)) : ' '}
+        </p>
+        <label className="flex items-center gap-2 text-sm font-semibold text-brand-ink">
+          {t('mkSortBy')}
+          <select value={sort ?? 'newest'} onChange={(e) => chooseSort(e.target.value as Sort)} className="h-10 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-brand-ink focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40">
+            {SORTS.map(([value, key]) => (
+              <option key={value} value={value}>{t(key)}</option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {loading && !result ? (
         <ul className="mt-3 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true">

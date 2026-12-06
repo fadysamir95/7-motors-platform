@@ -8,6 +8,15 @@ import { DEFAULT_LISTING_DAYS, EXTENDED_PREFIX, LISTING_MOVES_FROM, addDays } fr
 import { removeListingImages, saveListingImages } from './listing-images';
 import { cleanReportName, removeInspectionReport, saveInspectionReport } from './inspection-report';
 
+/** The orders the public list accepts (`sortBy`); ties fall back to newest, then id, so paging is stable. */
+const LISTING_SORTS: Record<string, Prisma.CarListingOrderByWithRelationInput[]> = {
+  newest: [],
+  priceAsc: [{ price: 'asc' }],
+  priceDesc: [{ price: 'desc' }],
+  mileageAsc: [{ mileage: 'asc' }],
+  yearDesc: [{ year: 'desc' }],
+};
+
 /**
  * What a visitor may see of a listing. Never the seller, the account that created it, the rejection reason or the
  * moderators' history: those are internal. (The staff list and status changes use their own, fuller queries.)
@@ -100,7 +109,11 @@ export class MarketplaceService {
   }
 
   async listPublic(query: any) {
-    const { modelId, year, minPrice, maxPrice, mileage, transmission, fuelType, page = 1, limit = 20 } = query;
+    const { modelId, year, minPrice, maxPrice, mileage, transmission, fuelType, sortBy, page = 1, limit = 20 } = query;
+    // Only the listed orders are accepted; anything else is a client mistake, not a database error.
+    if (sortBy !== undefined && (typeof sortBy !== 'string' || !Object.prototype.hasOwnProperty.call(LISTING_SORTS, sortBy))) {
+      throw new BadRequestException(`sortBy must be one of: ${Object.keys(LISTING_SORTS).join(', ')}`);
+    }
     // Past its end date a listing is hidden at once, even before the hourly job marks it EXPIRED.
     const where: any = { status: 'PUBLISHED', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] };
     if (modelId) {
@@ -122,7 +135,7 @@ export class MarketplaceService {
       this.prisma.carListing.findMany({
         where,
         select: PUBLIC_LISTING_SELECT,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [...LISTING_SORTS[sortBy ?? 'newest'], { createdAt: 'desc' }, { id: 'asc' }],
         skip,
         take,
       }),
