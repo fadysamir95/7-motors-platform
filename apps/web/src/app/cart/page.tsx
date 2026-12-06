@@ -9,6 +9,7 @@ import { partName } from '@/lib/part-name';
 import PhotoImage from '@/components/PhotoImage';
 import PriceTag from '@/components/PriceTag';
 import RelatedParts from '@/components/RelatedParts';
+import { RecentlyViewed } from '@/components/home/HomeParts';
 import { useLocale } from '@/components/LocaleProvider';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Feedback';
@@ -263,6 +264,7 @@ export default function CartPage() {
         ) : null}
 
         {state.status === 'ready' && items.length > 0 ? <RelatedParts ids={items.map((i) => i.product.id)} /> : null}
+        {state.status === 'ready' && items.length > 0 ? <RecentlyViewed exclude={items.map((i) => i.product.id)} /> : null}
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { apiGet } from '@/lib/api';
 import { addToCartWithPreview } from '@/lib/cart';
 import { partName } from '@/lib/part-name';
 import { carLabel, openMyCar, useMyCar } from '@/lib/my-car';
+import { clearRecentlyViewed, useRecentlyViewed } from '@/lib/recently-viewed';
 import { showToast } from '@/lib/toast';
 import PhotoImage from '@/components/PhotoImage';
 import { useLocale } from '@/components/LocaleProvider';
@@ -16,7 +17,7 @@ import FavoriteButton from '@/components/FavoriteButton';
 import { CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
 import type { PartProduct } from '@/components/PartDetails';
 
-type Row = { path: string; title: string; subtitle?: string; id: string };
+type Row = { path: string; title: string; subtitle?: string; id: string; exclude?: string[]; action?: React.ReactNode };
 
 /** A horizontally scrolling row of part cards. Renders nothing when empty or if the request fails. */
 function PartsRow({ row }: { row: Row }) {
@@ -34,7 +35,8 @@ function PartsRow({ row }: { row: Row }) {
     };
   }, [row.path]);
 
-  if (items && items.length === 0) return null;
+  const shown = items?.filter((p) => !row.exclude?.includes(p.id));
+  if (shown && shown.length === 0) return null;
 
   const add = async (p: PartProduct) => {
     if (state[p.id] === 'adding') return;
@@ -50,14 +52,17 @@ function PartsRow({ row }: { row: Row }) {
 
   return (
     <section aria-labelledby={`hp-${row.id}`} className="container-xl py-8">
-      <h2 id={`hp-${row.id}`} className="text-2xl font-extrabold text-brand-ink">{row.title}</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id={`hp-${row.id}`} className="text-2xl font-extrabold text-brand-ink">{row.title}</h2>
+        {row.action}
+      </div>
       {row.subtitle ? <p className="mt-1 text-sm text-muted" dir="auto">{row.subtitle}</p> : null}
       <ul className="mt-4 flex snap-x gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-4 md:gap-4 md:overflow-visible">
-        {items === null
+        {shown === undefined
           ? Array.from({ length: 4 }).map((_, i) => (
               <li key={i} className="w-44 shrink-0 md:w-auto"><Skeleton className="aspect-[4/5] rounded-2xl" /></li>
             ))
-          : items.slice(0, 8).map((p) => {
+          : shown.slice(0, 12).map((p) => {
               const name = partName(p.translations, p.sku);
               const image = p.images?.[0]?.url;
               const done = state[p.id] === 'added';
@@ -112,12 +117,38 @@ function ForMyCar() {
   return <PartsRow row={{ id: 'car', path: `/products?${q.toString()}`, title: t('hpCarTitle'), subtitle: carLabel(car) }} />;
 }
 
+/**
+ * "Viewed recently": the parts whose page this shopper opened, newest first, from this browser only. Hidden when there
+ * are none (or when they are all in `exclude`, e.g. already in the cart). The clear link wipes the list.
+ */
+export function RecentlyViewed({ exclude }: { exclude?: string[] }) {
+  const { t } = useLocale();
+  const ids = useRecentlyViewed();
+  if (ids.length === 0) return null;
+  return (
+    <PartsRow
+      row={{
+        id: 'recent',
+        path: `/products/by-ids?ids=${ids.join(',')}`,
+        title: t('rvTitle'),
+        exclude,
+        action: (
+          <span className="flex items-center text-xs text-muted">
+            <button type="button" onClick={clearRecentlyViewed} className="font-bold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">{t('rvClear')}</button>
+          </span>
+        ),
+      }}
+    />
+  );
+}
+
 /** The home page part rows: for my car, best sellers. */
 export default function HomeParts() {
   const { t } = useLocale();
   return (
     <>
       <ForMyCar />
+      <RecentlyViewed />
       <PartsRow row={{ id: 'best', path: '/products/featured?kind=bestsellers&limit=8', title: t('hpBest') }} />
     </>
   );

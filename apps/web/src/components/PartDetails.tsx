@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { partUrl } from '@/lib/site-url';
 import NotifyMe from '@/components/NotifyMe';
 import PhotoImage from '@/components/PhotoImage';
@@ -14,6 +14,7 @@ import CountryOrigin from '@/components/CountryOrigin';
 import CompatibleVehicles, { type CompatLink } from '@/components/CompatibleVehicles';
 import FitBadge from '@/components/FitBadge';
 import FavoriteButton from '@/components/FavoriteButton';
+import { recordViewed } from '@/lib/recently-viewed';
 import AskWhatsApp from '@/components/AskWhatsApp';
 import { partName } from '@/lib/part-name';
 import { ArrowIcon, CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
@@ -89,6 +90,10 @@ export default function PartDetails({
   const { t, locale } = useLocale();
   const [photo, setPhoto] = useState(0);
   const [quantity, setQuantity] = useState(1);
+
+  // "Viewed recently": opening a part (its page or the pop-up) is remembered in this browser only.
+  const viewedId = product.id;
+  useEffect(() => recordViewed(viewedId), [viewedId]);
 
   const tr = product.translations?.find((x) => x.locale === locale) ?? product.translations?.[0];
   const name = partName(product.translations, product.sku);
