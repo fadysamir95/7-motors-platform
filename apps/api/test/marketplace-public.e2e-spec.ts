@@ -116,3 +116,77 @@ describe('Marketplace: public listing data (e2e)', () => {
     expect(Object.keys(mine[0]).sort()).toEqual(SAFE_KEYS);
   });
 });
+
+/** The comparison table reads several public listings at once, with the same public fields and the same hiding rules. */
+describe('Marketplace: listings by id for comparison (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const run = randomUUID().slice(0, 8);
+  let modelId: string;
+  const ids: Record<string, string> = {};
+  const http = () => request(app.getHttpServer());
+
+  async function make(tag: string, status: CarListingStatus, extra: { expiresAt?: Date } = {}) {
+    const l = await prisma.carListing.create({
+      data: {
+        modelId, year: 2020, price: 400000, mileage: 50000, transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', color: 'red',
+        sellerPhone: '01099887766', sellerName: 'Secret Seller Name', inspectionGovernorate: 'giza', inspectionAddress: 'Public meeting place',
+        description: `bi-${run}`, status, publishedAt: status === 'PUBLISHED' ? new Date() : null, expiresAt: extra.expiresAt,
+        images: { create: [{ url: `/uploads/listings/${randomUUID()}.jpg`, sortOrder: 0 }] },
+      },
+    });
+    ids[tag] = l.id;
+  }
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    prisma = app.get(PrismaService);
+    modelId = (await prisma.vehicleModel.create({ data: { slug: `bi-${run}`, name: `Renault BI ${run}` } })).id;
+    await make('a', 'PUBLISHED');
+    await make('b', 'PUBLISHED');
+    await make('sold', 'SOLD');
+    await make('pending', 'PENDING_REVIEW');
+    await make('late', 'PUBLISHED', { expiresAt: new Date(Date.now() - 86_400_000) });
+  });
+
+  afterAll(async () => {
+    await prisma.carListing.deleteMany({ where: { description: `bi-${run}` } });
+    await prisma.vehicleModel.deleteMany({ where: { id: modelId } });
+    await app.close();
+  });
+
+  const by = (list: string[]) => http().get(`/marketplace/listings/by-ids?ids=${list.join(',')}`);
+
+  it('returns published listings in the order asked, with only the public fields', async () => {
+    const res = await by([ids.b, ids.a]);
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toContain('max-age=30');
+    expect((res.body as { id: string }[]).map((l) => l.id)).toEqual([ids.b, ids.a]);
+    expect(Object.keys(res.body[0]).sort()).toEqual(SAFE_KEYS);
+    const text = JSON.stringify(res.body);
+    for (const secret of ['sellerPhone', '01099887766', 'Secret Seller Name', 'sellerId', 'createdBy', 'statusHistory', 'rejectionReason']) expect(text).not.toContain(secret);
+  });
+
+  it('leaves out sold, pending, past-their-date and unknown listings instead of failing', async () => {
+    // The most a request may carry is three ids, so the four kinds of hidden listing are asked in two requests.
+    const first = await by([ids.a, ids.sold, ids.pending]);
+    expect(first.status).toBe(200);
+    expect((first.body as { id: string }[]).map((l) => l.id)).toEqual([ids.a]);
+    const second = await by([ids.late, randomUUID(), ids.b]);
+    expect(second.status).toBe(200);
+    expect((second.body as { id: string }[]).map((l) => l.id)).toEqual([ids.b]);
+  });
+
+  it('asks each listing once even when an id is repeated', async () => {
+    expect(((await by([ids.a, ids.a])).body as unknown[]).length).toBe(1);
+  });
+
+  it.each([[''], ['not-an-id'], [`${randomUUID()},x`]])('refuses the ids %j with 400', async (bad) => {
+    expect((await http().get('/marketplace/listings/by-ids').query({ ids: bad })).status).toBe(400);
+  });
+
+  it('refuses more than three ids and a missing list with 400', async () => {
+    expect((await by([randomUUID(), randomUUID(), randomUUID(), randomUUID()])).status).toBe(400);
+    expect((await http().get('/marketplace/listings/by-ids')).status).toBe(400);
+  });
+});

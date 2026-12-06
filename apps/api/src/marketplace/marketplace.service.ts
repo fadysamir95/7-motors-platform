@@ -145,6 +145,21 @@ export class MarketplaceService {
     return { items, total, page: pageNo, limit: pageSize };
   }
 
+  /**
+   * Listings by id, in the order asked, for the comparison table. Only listings a visitor can see in the list (published and
+   * not past their end date): a sold, expired, paused or unknown one is left out, so the page drops it by itself. Same
+   * public fields as every other public read.
+   */
+  async publicListingsByIds(ids: string) {
+    const unique = [...new Set(ids.toLowerCase().split(','))];
+    const rows = await this.prisma.carListing.findMany({
+      where: { id: { in: unique }, status: 'PUBLISHED', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+      select: PUBLIC_LISTING_SELECT,
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return unique.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => r !== undefined);
+  }
+
   /** One listing for the public page: only published ones, or sold ones so that an old link shows "sold" instead of an error. */
   async getPublicListing(id: string) {
     const listing = await this.prisma.carListing.findFirst({

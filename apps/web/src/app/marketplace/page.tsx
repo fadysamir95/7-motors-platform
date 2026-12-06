@@ -12,6 +12,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Feedback';
 import CarInterest from '@/components/CarInterest';
 import ShareListing from '@/components/ShareListing';
+import CompareCarButton from '@/components/CompareCarButton';
 import { ArrowIcon, CarIcon, CloseIcon, FuelIcon, GaugeIcon, TransmissionIcon } from '@/components/ui/Icons';
 
 type Listing = {
@@ -393,6 +394,8 @@ export default function MarketplacePage() {
                     <span className="mt-3 block h-11" aria-hidden="true" />
                   </div>
                 </Link>
+                {/* Outside the card link (a button cannot live in a link); it sits on the photo, below the condition badge. */}
+                <CompareCarButton listingId={l.id} className="absolute end-3 top-14 z-10" />
                 <div className="absolute inset-x-5 bottom-5 flex items-end gap-2">
                   <div className="min-w-0 flex-1">
                     <CarInterest listingId={l.id} carName={`${title} ${l.year}`} priceText={formatPrice(l.price, locale)} compact />

@@ -7,6 +7,7 @@ import { formatDateTime, formatNumber, formatPrice } from '@/lib/format';
 import { siteConfig } from '@/lib/site-config';
 import { listingUrl } from '@/lib/site-url';
 import { whatsappLink } from '@/lib/whatsapp';
+import CompareCarButton from '@/components/CompareCarButton';
 import { showToast } from '@/lib/toast';
 import type { TranslationKey } from '@/lib/i18n';
 import { colorKey } from '@/lib/car-colors';
@@ -228,6 +229,7 @@ function MarketplaceDetail() {
             >
               <WhatsAppGlyph />{t('mkShareWhatsapp')}
             </a>
+            <CompareCarButton listingId={listing.id} label className="h-10 rounded-lg shadow-none" />
             <button type="button" onClick={() => void copyLink()} className="inline-flex h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>
               {t('mkCopyLink')}

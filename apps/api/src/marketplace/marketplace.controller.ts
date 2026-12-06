@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Post, Patch, Body, Param, Query, UseGuards, Req, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { Controller, Delete, Get, Header, Post, Patch, Body, Param, Query, UseGuards, Req, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { MarketplaceService } from './marketplace.service';
@@ -10,6 +10,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { MAX_REPORT_BYTES } from './inspection-report';
 import { CreateListingDto } from './dto/create-listing.dto';
 import { ExtendListingDto, UpdateListingStatusDto } from './dto/update-listing-status.dto';
+import { ListingIdsQueryDto } from './dto/listing-ids-query.dto';
 import { LISTING_PHOTO_COUNT } from './listing-images';
 
 @Controller('marketplace')
@@ -19,6 +20,13 @@ export class MarketplaceController {
   @Get('listings')
   listPublic(@Query() query: any) {
     return this.service.listPublic(query);
+  }
+
+  /** The cars picked for comparison. Declared before listings/:id so "by-ids" is not read as an id. */
+  @Get('listings/by-ids')
+  @Header('Cache-Control', 'public, max-age=30')
+  byIds(@Query() query: ListingIdsQueryDto) {
+    return this.service.publicListingsByIds(query.ids);
   }
 
   @Get('listings/:id')
