@@ -24,7 +24,7 @@ describe('Marketplace: listing status changes (e2e)', () => {
   async function listing(status: CarListingStatus, extra: { publishedAt?: Date | null; soldAt?: Date | null; rejectionReason?: string } = {}) {
     const l = await prisma.carListing.create({
       data: {
-        modelId, year: 2020, price: 400000, mileage: 1000, transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', color: 'silver', sellerPhone: '01055566677', description: `ms-${run}`, status,
+        modelId, year: 2020, price: 400000, mileage: 1000, transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', color: 'silver', sellerPhone: '01055566677', sellerName: 'Staff Only Name', inspectionGovernorate: 'cairo', inspectionAddress: 'Somewhere 1', description: `ms-${run}`, status,
         publishedAt: extra.publishedAt === undefined ? (status === 'PUBLISHED' || status === 'SOLD' ? new Date('2026-01-01') : null) : extra.publishedAt,
         soldAt: extra.soldAt === undefined ? (status === 'SOLD' ? new Date('2026-02-01') : null) : extra.soldAt,
         rejectionReason: extra.rejectionReason,
@@ -145,9 +145,10 @@ describe('Marketplace: listing status changes (e2e)', () => {
     const id = await listing('PENDING_REVIEW');
     const asStaff = await http().get('/marketplace/admin/listings?limit=50').set('Authorization', `Bearer ${staff}`);
     expect(asStaff.status).toBe(200);
-    expect(asStaff.body.items.find((l: { id: string }) => l.id === id)).toMatchObject({ sellerPhone: '01055566677', color: 'silver' });
+    expect(asStaff.body.items.find((l: { id: string }) => l.id === id)).toMatchObject({ sellerPhone: '01055566677', sellerName: 'Staff Only Name', color: 'silver' });
     expect((await http().get('/marketplace/admin/listings').set('Authorization', `Bearer ${customer}`)).status).toBe(403);
     expect((await http().get('/marketplace/admin/listings')).status).toBe(401);
     expect(JSON.stringify((await http().get('/marketplace/listings?limit=50')).body)).not.toContain('01055566677');
+    expect(JSON.stringify((await http().get('/marketplace/listings?limit=50')).body)).not.toContain('Staff Only Name');
   });
 });

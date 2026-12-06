@@ -21,7 +21,7 @@ describe('Marketplace: submitting a listing (e2e)', () => {
 
   const http = () => request(app.getHttpServer());
   const fields = (over: Record<string, string | undefined> = {}) => ({
-    modelId, year: '2019', price: '350000', mileage: '82000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', color: 'red', sellerPhone: '01012345678', description: `ml-${run}`, ...over,
+    modelId, year: '2019', price: '350000', mileage: '82000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', color: 'red', sellerPhone: '01012345678', sellerName: 'Test Seller', inspectionGovernorate: 'cairo', inspectionAddress: 'Nasr City, street 9', description: `ml-${run}`, ...over,
   });
   const submit = (over: Record<string, string | undefined> = {}, photos: Buffer[] = [PNG, PNG, JPEG, PNG, PNG], name = 'photo.png', report?: { data: Buffer; filename: string; contentType: string }) => {
     let req = http().post('/marketplace/listings');
@@ -120,6 +120,12 @@ describe('Marketplace: submitting a listing (e2e)', () => {
     ['missing color', { color: undefined }],
     ['unknown color', { color: 'purple-ish' }],
     ['missing seller phone', { sellerPhone: undefined }],
+    ['missing seller name', { sellerName: undefined }],
+    ['one-letter seller name', { sellerName: 'A' }],
+    ['unknown governorate', { inspectionGovernorate: 'atlantis' }],
+    ['missing governorate', { inspectionGovernorate: undefined }],
+    ['missing address', { inspectionAddress: undefined }],
+    ['address too long', { inspectionAddress: 'x'.repeat(201) }],
     ['landline as seller phone', { sellerPhone: '0225551234' }],
     ['letters as seller phone', { sellerPhone: 'call me' }],
     ['description too long', { description: 'x'.repeat(2001) }],
@@ -214,7 +220,7 @@ describe('Marketplace: submitting a listing (e2e)', () => {
     expect(res.status).toBe(201);
     expect(Object.keys(res.body).sort()).toEqual(['createdAt', 'id', 'status']);
     const row = await prisma.carListing.findUnique({ where: { id: res.body.id } });
-    expect(row).toMatchObject({ color: 'blue', sellerPhone: '01012345678' });
+    expect(row).toMatchObject({ color: 'blue', sellerPhone: '01012345678', sellerName: 'Test Seller', inspectionGovernorate: 'cairo', inspectionAddress: 'Nasr City, street 9' });
     await prisma.carListing.delete({ where: { id: res.body.id } });
   });
 

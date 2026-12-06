@@ -4,7 +4,7 @@ import { CarListingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateListingDto } from './dto/create-listing.dto';
-import { LISTING_MOVES_FROM } from './listing-state';
+import { DEFAULT_LISTING_DAYS, EXTENDED_PREFIX, LISTING_MOVES_FROM, addDays } from './listing-state';
 import { removeListingImages, saveListingImages } from './listing-images';
 import { cleanReportName, removeInspectionReport, saveInspectionReport } from './inspection-report';
 
@@ -21,6 +21,8 @@ const PUBLIC_LISTING_SELECT = {
   fuelType: true,
   condition: true,
   color: true,
+  inspectionGovernorate: true,
+  inspectionAddress: true,
   description: true,
   status: true,
   publishedAt: true,
@@ -72,6 +74,9 @@ export class MarketplaceService {
           condition: dto.condition,
           color: dto.color,
           sellerPhone: dto.sellerPhone,
+          sellerName: dto.sellerName,
+          inspectionGovernorate: dto.inspectionGovernorate,
+          inspectionAddress: dto.inspectionAddress,
           description: dto.description,
           status: 'PENDING_REVIEW',
           inspectionReportUrl: reportUrl,
@@ -96,8 +101,13 @@ export class MarketplaceService {
 
   async listPublic(query: any) {
     const { modelId, year, minPrice, maxPrice, mileage, transmission, fuelType, page = 1, limit = 20 } = query;
-    const where: any = { status: 'PUBLISHED' };
-    if (modelId) where.modelId = modelId;
+    // Past its end date a listing is hidden at once, even before the hourly job marks it EXPIRED.
+    const where: any = { status: 'PUBLISHED', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] };
+    if (modelId) {
+      // Choosing a model (Megane) also finds the cars listed under its versions (Megane 2, 3, 4).
+      const children = await this.prisma.vehicleModel.findMany({ where: { parentId: String(modelId) }, select: { id: true } });
+      where.modelId = children.length ? { in: [String(modelId), ...children.map((c) => c.id)] } : String(modelId);
+    }
     if (year) where.year = Number(year);
     if (transmission) where.transmission = transmission;
     if (fuelType) where.fuelType = fuelType;
@@ -123,7 +133,10 @@ export class MarketplaceService {
 
   /** One listing for the public page: only published ones, or sold ones so that an old link shows "sold" instead of an error. */
   async getPublicListing(id: string) {
-    const listing = await this.prisma.carListing.findFirst({ where: { id, status: { in: ['PUBLISHED', 'SOLD'] } }, select: PUBLIC_LISTING_SELECT });
+    const listing = await this.prisma.carListing.findFirst({
+      where: { id, OR: [{ status: 'SOLD' }, { status: 'PUBLISHED', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }] },
+      select: PUBLIC_LISTING_SELECT,
+    });
     if (!listing) throw new NotFoundException('Listing not found');
     return listing;
   }
@@ -145,7 +158,8 @@ export class MarketplaceService {
     const [items, total] = await Promise.all([
       this.prisma.carListing.findMany({
         where,
-        include: { images: { orderBy: { sortOrder: 'asc' } }, model: true, seller: true },
+        // The latest history line tells the staff page whether an extension can still be undone.
+        include: { images: { orderBy: { sortOrder: 'asc' } }, model: true, seller: true, statusHistory: { orderBy: { createdAt: 'desc' }, take: 1, select: { note: true } } },
         orderBy: { createdAt: 'desc' },
         skip,
         take,
@@ -160,14 +174,21 @@ export class MarketplaceService {
    * the status the listing has now, so a repeat or a concurrent click cannot apply twice (409), and the history row is
    * written in the same transaction. Leaving SOLD clears the sold date; republishing keeps the first publish date.
    */
-  async updateStatus(id: string, status: CarListingStatus, note?: string, userId?: string, rejectionReason?: string) {
-    const listing = await this.prisma.carListing.findUnique({ where: { id }, select: { id: true, status: true, publishedAt: true } });
+  async updateStatus(id: string, status: CarListingStatus, note?: string, userId?: string, rejectionReason?: string, days?: number) {
+    const listing = await this.prisma.carListing.findUnique({ where: { id }, select: { id: true, status: true, publishedAt: true, expiresAt: true } });
     if (!listing) throw new NotFoundException('Listing not found');
     const from = LISTING_MOVES_FROM[status];
     if (!from.includes(listing.status)) throw new ConflictException(`A ${listing.status} listing cannot become ${status}`);
 
     const data: Prisma.CarListingUpdateManyMutationInput = { status };
     if (status === 'PUBLISHED' && (listing.status === 'APPROVED' || listing.status === 'REJECTED' || !listing.publishedAt)) data.publishedAt = new Date();
+    const now = new Date();
+    if (status === 'PUBLISHED') {
+      // Undoing "sold" keeps the time that was left, unless the staff pick a new period (or none is left).
+      const keep = listing.status === 'SOLD' && days === undefined && listing.expiresAt && listing.expiresAt > now;
+      if (!keep) data.expiresAt = addDays(now, days ?? DEFAULT_LISTING_DAYS);
+    }
+    if (status === 'APPROVED' && listing.status === 'PUBLISHED') data.expiresAt = null; // taken off the site: a new period starts when it is published again
     if (status === 'SOLD') data.soldAt = new Date();
     if (listing.status === 'SOLD') data.soldAt = null;
     if (rejectionReason) data.rejectionReason = rejectionReason;
@@ -179,5 +200,75 @@ export class MarketplaceService {
       await tx.carListingStatusHistory.create({ data: { listingId: id, status, note, changedBy: userId } });
       return tx.carListing.findUniqueOrThrow({ where: { id } });
     });
+  }
+
+  /**
+   * Adds days to a published listing: from its end date, or from now if that has passed. The update only applies if the
+   * end date is still what was read, so two simultaneous clicks cannot both be counted from the same date (409).
+   */
+  async extendListing(id: string, days: number, userId?: string) {
+    const listing = await this.prisma.carListing.findUnique({ where: { id }, select: { id: true, status: true, expiresAt: true } });
+    if (!listing) throw new NotFoundException('Listing not found');
+    if (listing.status !== 'PUBLISHED') throw new ConflictException('Only a published listing can be extended');
+    const now = new Date();
+    const base = listing.expiresAt && listing.expiresAt > now ? listing.expiresAt : now;
+    const next = addDays(base, days);
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.carListing.updateMany({ where: { id, status: 'PUBLISHED', expiresAt: listing.expiresAt }, data: { expiresAt: next } });
+      if (claimed.count !== 1) throw new ConflictException('The listing was changed by someone else, reload and try again');
+      // The note keeps the dates before and after, which is what undoExtension needs to put things back.
+      await tx.carListingStatusHistory.create({ data: { listingId: id, status: 'PUBLISHED', note: `${EXTENDED_PREFIX}${days} days (was ${listing.expiresAt ? listing.expiresAt.toISOString() : 'none'}, now ${next.toISOString()})`, changedBy: userId } });
+      return tx.carListing.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
+  /**
+   * Takes back the latest extension: only while it is still the last thing that happened to the listing and the end date
+   * is still the one it set, and it puts the end date back to what it was. A second undo has nothing to undo (409).
+   */
+  async undoExtension(id: string, userId?: string) {
+    const listing = await this.prisma.carListing.findUnique({
+      where: { id },
+      select: { id: true, status: true, expiresAt: true, statusHistory: { orderBy: { createdAt: 'desc' }, take: 1, select: { note: true } } },
+    });
+    if (!listing) throw new NotFoundException('Listing not found');
+    const match = /^Extended by \d+ days \(was (none|[^,]+), now ([^)]+)\)$/.exec(listing.statusHistory[0]?.note ?? '');
+    if (listing.status !== 'PUBLISHED' || !match || !listing.expiresAt || listing.expiresAt.toISOString() !== match[2]) {
+      throw new ConflictException('There is no extension to undo');
+    }
+    const previous = match[1] === 'none' ? null : new Date(match[1]);
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.carListing.updateMany({ where: { id, status: 'PUBLISHED', expiresAt: listing.expiresAt }, data: { expiresAt: previous } });
+      if (claimed.count !== 1) throw new ConflictException('The listing was changed by someone else, reload and try again');
+      await tx.carListingStatusHistory.create({ data: { listingId: id, status: 'PUBLISHED', note: 'Extension undone', changedBy: userId } });
+      return tx.carListing.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
+  /** Marks published listings past their end date as EXPIRED (one history row each). Returns how many were expired. */
+  async expireOverdue(limit = 200): Promise<number> {
+    const now = new Date();
+    const due = await this.prisma.carListing.findMany({ where: { status: 'PUBLISHED', expiresAt: { lte: now } }, select: { id: true }, take: limit });
+    let n = 0;
+    for (const { id } of due) {
+      const done = await this.prisma.$transaction(async (tx) => {
+        const claimed = await tx.carListing.updateMany({ where: { id, status: 'PUBLISHED', expiresAt: { lte: now } }, data: { status: 'EXPIRED' } });
+        if (claimed.count !== 1) return false;
+        await tx.carListingStatusHistory.create({ data: { listingId: id, status: 'EXPIRED', note: 'Publishing period ended' } });
+        return true;
+      });
+      if (done) n++;
+    }
+    return n;
+  }
+
+  /** Deletes a listing for good: the row, its photo and history rows (cascade) and the files it stored. */
+  async deleteListing(id: string) {
+    const listing = await this.prisma.carListing.findUnique({ where: { id }, select: { id: true, inspectionReportUrl: true, images: { select: { url: true } } } });
+    if (!listing) throw new NotFoundException('Listing not found');
+    await this.prisma.carListing.delete({ where: { id } });
+    await removeListingImages(listing.images.map((i) => i.url));
+    await removeInspectionReport(listing.inspectionReportUrl);
+    return { deleted: true };
   }
 }

@@ -5,6 +5,7 @@ import { apiGet, apiPostForm } from '@/lib/api';
 import { newId } from '@/lib/uuid';
 import type { TranslationKey } from '@/lib/i18n';
 import { CAR_COLORS } from '@/lib/car-colors';
+import { GOVERNORATES } from '@/lib/governorates';
 import { normalizeEgyptMobile } from '@/lib/phone';
 import { useLocale } from '@/components/LocaleProvider';
 import CarLoader from '@/components/ui/CarLoader';
@@ -29,9 +30,9 @@ const CONDITIONS: [string, TranslationKey][] = [['Excellent', 'mkCondExcellent']
 
 type Model = { id: string; name: string };
 type Photo = { id: string; blob: Blob; preview: string };
-type Form = { modelId: string; year: string; condition: string; color: string; sellerPhone: string; transmission: string; fuelType: string; mileage: string; price: string; description: string };
+type Form = { modelId: string; year: string; condition: string; color: string; sellerPhone: string; sellerName: string; inspectionGovernorate: string; inspectionAddress: string; transmission: string; fuelType: string; mileage: string; price: string; description: string };
 
-const BLANK: Form = { modelId: '', year: '', condition: 'Good', color: '', sellerPhone: '', transmission: 'Manual', fuelType: 'Petrol', mileage: '', price: '', description: '' };
+const BLANK: Form = { modelId: '', year: '', condition: 'Good', color: '', sellerPhone: '', sellerName: '', inspectionGovernorate: '', inspectionAddress: '', transmission: 'Automatic', fuelType: 'Petrol', mileage: '', price: '', description: '' };
 const digits = (v: string) => v.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10);
 
 /** True when the first bytes are those of a PNG, JPEG or WebP: the file name and the type the browser reports come from the extension and prove nothing. */
@@ -90,7 +91,7 @@ async function prepare(file: File): Promise<Blob | null> {
 }
 
 export default function NewListingPage() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [form, setForm] = useState<Form>(BLANK);
   const [models, setModels] = useState<Model[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -183,7 +184,10 @@ export default function NewListingPage() {
     if (!form.price || Number(form.price) <= 0) next.price = t('nlPriceInvalid');
     if (form.mileage === '') next.mileage = t('nlMileageInvalid');
     if (!form.color) next.color = t('prRequired');
+    if (form.sellerName.trim().length < 2) next.sellerName = t('prRequired');
     if (!normalizeEgyptMobile(form.sellerPhone)) next.sellerPhone = t('prPhoneInvalid');
+    if (!form.inspectionGovernorate) next.inspectionGovernorate = t('prRequired');
+    if (form.inspectionAddress.trim().length < 3) next.inspectionAddress = t('prRequired');
     if (photos.length !== PHOTOS) next.photos = t('nlPhotosNeed');
     setErrors(next);
     setProblem('');
@@ -197,6 +201,9 @@ export default function NewListingPage() {
     try {
       const body = new FormData();
       (['modelId', 'year', 'price', 'mileage', 'transmission', 'fuelType', 'condition', 'color'] as const).forEach((k) => body.append(k, form[k]));
+      body.append('sellerName', form.sellerName.trim());
+      body.append('inspectionGovernorate', form.inspectionGovernorate);
+      body.append('inspectionAddress', form.inspectionAddress.trim());
       body.append('sellerPhone', normalizeEgyptMobile(form.sellerPhone) ?? form.sellerPhone);
       if (form.description.trim()) body.append('description', form.description.trim());
       photos.forEach((p, i) => body.append('photos', p.blob, `photo-${i + 1}.jpg`));
@@ -297,14 +304,39 @@ export default function NewListingPage() {
               {number('nl-price', 'price', 'askingPrice', 'EGP')}
             </div>
             <div>
-              <label htmlFor="nl-sellerPhone" className={label}>{t('nlSellerPhone')}</label>
-              <input id="nl-sellerPhone" type="tel" inputMode="tel" dir="ltr" autoComplete="tel" className={`${field} text-left`} value={form.sellerPhone} onChange={set('sellerPhone')} aria-invalid={Boolean(errors.sellerPhone)} aria-describedby="nl-sellerPhone-hint" />
-              <p id="nl-sellerPhone-hint" className="mt-1 text-xs text-muted">{t('nlSellerPhoneHint')}</p>
-              {errors.sellerPhone ? <p className={errorText}>{errors.sellerPhone}</p> : null}
-            </div>
-            <div>
               <label htmlFor="nl-description" className={label}>{t('description')}</label>
               <textarea id="nl-description" rows={4} maxLength={2000} className={`${field} h-auto py-3`} value={form.description} onChange={set('description')} placeholder={t('nlDescPh')} />
+            </div>
+          </section>
+
+          <section aria-labelledby="nl-seller" className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm md:p-6">
+            <h2 id="nl-seller" className="text-lg font-extrabold text-brand-ink">{t('nlSecSeller')}</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="nl-sellerName" className={label}>{t('nlSellerName')}</label>
+                <input id="nl-sellerName" autoComplete="name" maxLength={80} className={field} value={form.sellerName} onChange={set('sellerName')} aria-invalid={Boolean(errors.sellerName)} aria-describedby={errors.sellerName ? 'nl-sellerName-err' : undefined} />
+                {errors.sellerName ? <p id="nl-sellerName-err" className={errorText}>{errors.sellerName}</p> : null}
+              </div>
+              <div>
+                <label htmlFor="nl-sellerPhone" className={label}>{t('nlSellerPhone')}</label>
+                <input id="nl-sellerPhone" type="tel" inputMode="tel" dir="ltr" autoComplete="tel" className={`${field} text-left`} value={form.sellerPhone} onChange={set('sellerPhone')} aria-invalid={Boolean(errors.sellerPhone)} aria-describedby="nl-sellerPhone-hint" />
+                <p id="nl-sellerPhone-hint" className="mt-1 text-xs text-muted">{t('nlSellerPhoneHint')}</p>
+                {errors.sellerPhone ? <p className={errorText}>{errors.sellerPhone}</p> : null}
+              </div>
+              <div>
+                <label htmlFor="nl-inspectionGovernorate" className={label}>{t('nlGovernorate')}</label>
+                <select id="nl-inspectionGovernorate" className={field} value={form.inspectionGovernorate} onChange={set('inspectionGovernorate')} aria-invalid={Boolean(errors.inspectionGovernorate)} aria-describedby={errors.inspectionGovernorate ? 'nl-inspectionGovernorate-err' : undefined}>
+                  <option value="">{t('nlGovernoratePick')}</option>
+                  {GOVERNORATES.map((g) => <option key={g.value} value={g.value}>{g[locale]}</option>)}
+                </select>
+                {errors.inspectionGovernorate ? <p id="nl-inspectionGovernorate-err" className={errorText}>{errors.inspectionGovernorate}</p> : null}
+              </div>
+              <div>
+                <label htmlFor="nl-inspectionAddress" className={label}>{t('nlAddress')}</label>
+                <input id="nl-inspectionAddress" autoComplete="street-address" maxLength={200} className={field} value={form.inspectionAddress} onChange={set('inspectionAddress')} aria-invalid={Boolean(errors.inspectionAddress)} aria-describedby="nl-inspectionAddress-hint" />
+                <p id="nl-inspectionAddress-hint" className="mt-1 text-xs text-muted">{t('nlAddressHint')}</p>
+                {errors.inspectionAddress ? <p className={errorText}>{errors.inspectionAddress}</p> : null}
+              </div>
             </div>
           </section>
 

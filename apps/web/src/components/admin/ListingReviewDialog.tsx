@@ -7,6 +7,7 @@ import PhotoLightbox from '@/components/PhotoLightbox';
 import PriceText from '@/components/PriceText';
 import { StatusBadge } from '@/components/admin/kit';
 import { colorKey } from '@/lib/car-colors';
+import { governorateName } from '@/lib/governorates';
 import { formatDateTime, formatNumber, formatPrice } from '@/lib/format';
 import type { TranslationKey } from '@/lib/i18n';
 
@@ -25,6 +26,10 @@ export type ReviewListing = {
   inspectionReportName?: string | null;
   color?: string | null;
   sellerPhone?: string | null;
+  sellerName?: string | null;
+  expiresAt?: string | null;
+  inspectionGovernorate?: string | null;
+  inspectionAddress?: string | null;
   createdAt: string;
   model?: { name: string } | null;
   seller?: { fullName?: string | null; phone?: string | null } | null;
@@ -51,8 +56,11 @@ export default function ListingReviewDialog({ listing: l, busy, onClose, onAppro
     [t('fuelType'), l.fuelType || '—'],
     [t('condition'), l.condition || '—'],
     [t('nlColor'), colorKey(l.color) ? t(colorKey(l.color) as TranslationKey) : '—'],
+    [t('admSellerName'), l.sellerName || '—'],
+    [t('ldLocation'), [governorateName(l.inspectionGovernorate, locale), l.inspectionAddress].filter(Boolean).join(' · ') || '—'],
     [t('admSellerPhone'), l.sellerPhone ? <a key="sp" href={`tel:${l.sellerPhone}`} dir="ltr" className="underline underline-offset-4">{l.sellerPhone}</a> : '—'],
     [t('admSeller'), [l.seller?.fullName, l.seller?.phone].filter(Boolean).join(' · ') || '—'],
+    ...(l.status === 'PUBLISHED' && l.expiresAt ? ([[t('admExpiresOn'), formatDateTime(l.expiresAt, locale, false)]] as [string, React.ReactNode][]) : []),
     [t('admSubmittedOn'), formatDateTime(l.createdAt, locale, false)],
   ];
 

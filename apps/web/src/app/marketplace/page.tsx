@@ -80,7 +80,7 @@ export default function MarketplacePage() {
 
   useEffect(() => {
     let alive = true;
-    apiGet<Model[] | { items: Model[] }>('/vehicles?active=true')
+    apiGet<Model[] | { items: Model[] }>('/vehicles?active=true&topLevel=true')
       .then((d) => alive && setModels((Array.isArray(d) ? d : d.items ?? []).map((m) => ({ id: m.id, name: m.name }))))
       .catch(() => undefined); // the list only narrows the search; without it the page still works
     return () => {

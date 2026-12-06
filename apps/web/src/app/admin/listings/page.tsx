@@ -1,7 +1,7 @@
 'use client';
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { apiPatch } from '@/lib/api';
+import { apiDelete, apiPatch } from '@/lib/api';
 import { formatDateTime, formatNumber, formatPrice } from '@/lib/format';
 import { STATUS } from '@/lib/admin-status';
 import { showToast } from '@/lib/toast';
@@ -10,7 +10,11 @@ import { useLocale } from '@/components/LocaleProvider';
 import Modal from '@/components/ui/Modal';
 import PriceText from '@/components/PriceText';
 import ListingReviewDialog from '@/components/admin/ListingReviewDialog';
-import { FilterBar, ListState, PageHeader, Pager, StatusBadge, StatusSelect, filterControl } from '@/components/admin/kit';
+import ListingDurationDialog from '@/components/admin/ListingDurationDialog';
+import ListingMoreMenu from '@/components/admin/ListingMoreMenu';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
+import { FilterBar, ListState, PageHeader, Pager, StatusBadge, filterControl } from '@/components/admin/kit';
 import { CarIcon, CloseIcon } from '@/components/ui/Icons';
 
 type Listing = {
@@ -27,6 +31,11 @@ type Listing = {
   inspectionReportName?: string | null;
   color?: string | null;
   sellerPhone?: string | null;
+  sellerName?: string | null;
+  inspectionGovernorate?: string | null;
+  inspectionAddress?: string | null;
+  expiresAt?: string | null;
+  statusHistory?: { note?: string | null }[];
   rejectionReason?: string | null;
   createdAt: string;
   model?: { name: string } | null;
@@ -34,15 +43,10 @@ type Listing = {
   images: { id: string; url: string }[];
 };
 
-const NEXT: Record<string, string[]> = {
-  PENDING_REVIEW: ['APPROVED', 'REJECTED'],
-  APPROVED: ['PUBLISHED', 'REJECTED'],
-  PUBLISHED: ['SOLD', 'EXPIRED', 'REJECTED'],
-  REJECTED: ['APPROVED'],
-  // Not dead ends: "sold" by mistake goes back to published, an expired listing can be published again.
-  SOLD: ['PUBLISHED'],
-  EXPIRED: ['PUBLISHED'],
-};
+/** Whole days until a date (never below 0). */
+function daysLeft(iso?: string | null): number | null {
+  return iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000)) : null;
+}
 
 function ListingsContent() {
   const { t, locale } = useLocale();
@@ -52,16 +56,22 @@ function ListingsContent() {
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<Listing | null>(null);
   const [reviewing, setReviewing] = useState<string | null>(null);
+  const roles = useAdminRoles();
+  const canDelete = canUse(roles, ['SUPER_ADMIN', 'ADMIN']);
+  const [period, setPeriod] = useState<{ listing: Listing; kind: 'publish' | 'extend' } | null>(null);
+  const [pausing, setPausing] = useState<Listing | null>(null);
+  const [deleting, setDeleting] = useState<Listing | null>(null);
+  const [undoing, setUndoing] = useState<Listing | null>(null);
   const [reason, setReason] = useState('');
   const list = useAdminList<Listing>('/marketplace/admin/listings', { page, limit: 12, status });
 
-  const move = async (l: Listing, next: string, rejectionReason?: string) => {
+  const move = async (l: Listing, next: string, rejectionReason?: string, days?: number) => {
     if (busy) return;
     const previous = l.status;
     setBusy(l.id);
     list.update(l.id, { status: next });
     try {
-      await apiPatch(`/marketplace/admin/listings/${l.id}/status`, { status: next, ...(rejectionReason ? { rejectionReason } : {}) });
+      await apiPatch(`/marketplace/admin/listings/${l.id}/status`, { status: next, ...(rejectionReason ? { rejectionReason } : {}), ...(days ? { days } : {}) });
       showToast({ message: t('admStatusChanged') });
       list.reload();
     } catch {
@@ -69,6 +79,64 @@ function ListingsContent() {
       showToast({ message: t('admStatusFailed'), tone: 'error' });
     } finally {
       setBusy(null);
+    }
+  };
+
+  // Publishing, republishing and extending all ask for the number of days first.
+  const confirmPeriod = async (days: number) => {
+    if (!period || busy) return;
+    const { listing, kind } = period;
+    setBusy(listing.id);
+    try {
+      if (kind === 'extend') await apiPatch(`/marketplace/admin/listings/${listing.id}/extend`, { days });
+      else await apiPatch(`/marketplace/admin/listings/${listing.id}/status`, { status: 'PUBLISHED', days });
+      showToast({ message: t('admStatusChanged') });
+      list.reload();
+    } catch {
+      showToast({ message: t('admStatusFailed'), tone: 'error' });
+    } finally {
+      setBusy(null);
+      setPeriod(null);
+    }
+  };
+
+  const confirmPause = async () => {
+    if (!pausing) return;
+    const target = pausing;
+    await move(target, 'APPROVED');
+    setPausing(null);
+  };
+
+  const confirmUndoExtension = async () => {
+    if (!undoing || busy) return;
+    const target = undoing;
+    setBusy(target.id);
+    try {
+      await apiPatch(`/marketplace/admin/listings/${target.id}/undo-extension`, {});
+      showToast({ message: t('admStatusChanged') });
+      list.reload();
+    } catch {
+      showToast({ message: t('admStatusFailed'), tone: 'error' });
+      list.reload();
+    } finally {
+      setBusy(null);
+      setUndoing(null);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting || busy) return;
+    const target = deleting;
+    setBusy(target.id);
+    try {
+      await apiDelete(`/marketplace/admin/listings/${target.id}`);
+      showToast({ message: t('admDeleted') });
+      list.reload();
+    } catch {
+      showToast({ message: t('admStatusFailed'), tone: 'error' });
+    } finally {
+      setBusy(null);
+      setDeleting(null);
     }
   };
 
@@ -100,11 +168,11 @@ function ListingsContent() {
         <ul className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {list.items.map((l) => (
             <li key={l.id} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-              <div className="relative aspect-[16/10] bg-slate-100">
+              <div className="relative aspect-[16/10] max-h-64 overflow-hidden bg-slate-100">
                 {l.images[0]?.url ? (
                   // Seller photos come from arbitrary hosts, so next/image's remotePatterns can't be known.
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={l.images[0].url} alt={l.model?.name ?? ''} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                  <img src={l.images[0].url} alt={l.model?.name ?? ''} loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" />
                 ) : (
                   <div className="grid h-full w-full place-items-center text-slate-400"><span className="flex flex-col items-center gap-1 text-sm font-semibold"><CarIcon width={40} height={40} strokeWidth={1.2} />{t('admNoPhotos')}</span></div>
                 )}
@@ -122,24 +190,40 @@ function ListingsContent() {
                 {l.description ? <p className="mt-2 line-clamp-2 text-sm text-brand-ink/80" title={l.description}>{l.description}</p> : null}
                 {l.status === 'REJECTED' && l.rejectionReason ? <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{l.rejectionReason}</p> : null}
                 <p className="mt-3 text-xs text-muted">
-                  {t('admSeller')}: <span className="font-semibold text-brand-ink">{l.seller?.fullName || '—'}</span>
+                  {t('admSeller')}: <span className="font-semibold text-brand-ink">{l.sellerName || l.seller?.fullName || '—'}</span>
                   {l.sellerPhone || l.seller?.phone ? <span dir="ltr"> · {l.sellerPhone || l.seller?.phone}</span> : null} · {formatDateTime(l.createdAt, locale, false)}
                 </p>
 
+                {l.status === 'PUBLISHED' && l.expiresAt ? <p className="mt-2 text-xs font-semibold text-brand-ink">{t('admExpiresLine').replace('{date}', formatDateTime(l.expiresAt, locale, false)).replace('{n}', String(daysLeft(l.expiresAt)))}</p> : null}
+
+                {/* What to do next comes first (solid), then the review button, then the rare actions in the menu. */}
                 <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                  <button type="button" onClick={() => setReviewing(l.id)} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">{t('admReviewBtn')}</button>
                   {l.status === 'PENDING_REVIEW' ? (
                     <>
                       <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'APPROVED')} className="rounded-lg bg-brand-lime px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admApprove')}</button>
                       <button type="button" disabled={busy === l.id} onClick={() => setRejecting(l)} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-red-700 transition hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-700 disabled:opacity-60">{t('admReject')}</button>
                     </>
-                  ) : l.status === 'APPROVED' ? (
-                    <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'PUBLISHED')} className="rounded-lg bg-brand-lime px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admPublish')}</button>
-                  ) : l.status === 'SOLD' || l.status === 'EXPIRED' ? (
-                    <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'PUBLISHED')} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{l.status === 'SOLD' ? t('admUndoSold') : t('admRepublish')}</button>
                   ) : null}
+                  {l.status === 'APPROVED' ? <button type="button" disabled={busy === l.id} onClick={() => setPeriod({ listing: l, kind: 'publish' })} className="rounded-lg bg-brand-lime px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admPublish')}</button> : null}
+                  {l.status === 'REJECTED' ? <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'APPROVED')} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admApprove')}</button> : null}
+                  {l.status === 'PUBLISHED' ? (
+                    <>
+                      <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'SOLD')} className="rounded-lg bg-brand-ink px-3.5 py-2 text-sm font-bold text-brand-bone transition hover:bg-brand-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admMarkSold')}</button>
+                      <button type="button" disabled={busy === l.id} onClick={() => setPeriod({ listing: l, kind: 'extend' })} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admExtend')}</button>
+                    </>
+                  ) : null}
+                  {l.status === 'SOLD' ? <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'PUBLISHED')} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admUndoSold')}</button> : null}
+                  {l.status === 'EXPIRED' ? <button type="button" disabled={busy === l.id} onClick={() => setPeriod({ listing: l, kind: 'publish' })} className="rounded-lg bg-brand-lime px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admRepublish')}</button> : null}
+                  <button type="button" onClick={() => setReviewing(l.id)} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admReviewBtn')}</button>
                   <span className="ms-auto">
-                    <StatusSelect kind="listing" value={l.status} options={(NEXT[l.status] ?? []).filter((s) => s !== 'REJECTED')} disabled={busy === l.id} label={`${t('admFilterStatus')}: ${l.model?.name ?? ''}`} onChange={(next) => void move(l, next)} />
+                    <ListingMoreMenu
+                      disabled={busy === l.id}
+                      items={[
+                        ...(l.status === 'PUBLISHED' && l.statusHistory?.[0]?.note?.startsWith('Extended by ') ? [{ label: t('admUndoExtend'), onSelect: () => setUndoing(l) }] : []),
+                        ...(l.status === 'PUBLISHED' ? [{ label: t('admPause'), onSelect: () => setPausing(l) }] : []),
+                        ...(canDelete ? [{ label: t('admDelete'), onSelect: () => setDeleting(l), danger: true }] : []),
+                      ]}
+                    />
                   </span>
                 </div>
               </div>
@@ -158,6 +242,19 @@ function ListingsContent() {
           onReject={() => { const l = list.items.find((x) => x.id === reviewing); setReviewing(null); if (l) setRejecting(l); }}
         />
       ) : null}
+
+      {period ? (
+        <ListingDurationDialog
+          title={period.kind === 'extend' ? t('admDurationExtend') : t('admDurationPublish')}
+          confirmLabel={period.kind === 'extend' ? t('admExtend') : t('admPublish')}
+          busy={busy === period.listing.id}
+          onConfirm={(days) => void confirmPeriod(days)}
+          onClose={() => setPeriod(null)}
+        />
+      ) : null}
+      {undoing ? <ConfirmDialog title={t('admUndoExtendTitle')} message={t('admUndoExtendAsk')} confirmLabel={t('admUndoExtend')} busy={busy === undoing.id} onConfirm={() => void confirmUndoExtension()} onClose={() => setUndoing(null)} /> : null}
+      {pausing ? <ConfirmDialog title={t('admPauseTitle')} message={t('admPauseAsk')} confirmLabel={t('admPause')} busy={busy === pausing.id} onConfirm={() => void confirmPause()} onClose={() => setPausing(null)} /> : null}
+      {deleting ? <ConfirmDialog title={t('admDeleteTitle')} message={t('admDeleteAsk')} confirmLabel={t('admDelete')} tone="danger" busy={busy === deleting.id} onConfirm={() => void confirmDelete()} onClose={() => setDeleting(null)} /> : null}
 
       {rejecting ? (
         <Modal title={t('admRejectTitle')} onClose={() => { setRejecting(null); setReason(''); }}>

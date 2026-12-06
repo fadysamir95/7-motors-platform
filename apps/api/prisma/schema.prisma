@@ -619,6 +619,11 @@ model CarListing {
   color         String?
   /** The seller's mobile, stored as 01XXXXXXXXX. Staff only: never part of a public select. */
   sellerPhone   String?
+  /** The seller's name as typed on the form. Staff only. */
+  sellerName    String?
+  /** Where the car can be seen: a governorate from LISTING_GOVERNORATES plus a free address. Shown on the public listing. */
+  inspectionGovernorate String?
+  inspectionAddress     String?
   description   String?
   status        CarListingStatus @default(PENDING_REVIEW)
   rejectionReason String?
@@ -628,10 +633,14 @@ model CarListing {
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   publishedAt   DateTime?
+  /** When the listing stops being public (30, 60 or 90 days from publishing, extendable). Null = no end date (never set for new listings). */
+  expiresAt     DateTime?
   soldAt        DateTime?
 
   images        CarListingImage[]
   statusHistory CarListingStatusHistory[]
+
+  @@index([status, expiresAt])
 }
 
 model CarListingImage {

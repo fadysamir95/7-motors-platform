@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, Req, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { Controller, Delete, Get, Post, Patch, Body, Param, Query, UseGuards, Req, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { MarketplaceService } from './marketplace.service';
@@ -9,7 +9,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { MAX_REPORT_BYTES } from './inspection-report';
 import { CreateListingDto } from './dto/create-listing.dto';
-import { UpdateListingStatusDto } from './dto/update-listing-status.dto';
+import { ExtendListingDto, UpdateListingStatusDto } from './dto/update-listing-status.dto';
 import { LISTING_PHOTO_COUNT } from './listing-images';
 
 @Controller('marketplace')
@@ -31,7 +31,7 @@ export class MarketplaceController {
   @UseGuards(OptionalJwtAuthGuard)
   @UseInterceptors(
     FileFieldsInterceptor([{ name: 'photos', maxCount: LISTING_PHOTO_COUNT }, { name: 'report', maxCount: 1 }], {
-      limits: { fileSize: MAX_REPORT_BYTES, files: LISTING_PHOTO_COUNT + 1, fields: 12 },
+      limits: { fileSize: MAX_REPORT_BYTES, files: LISTING_PHOTO_COUNT + 1, fields: 16 },
     }),
   )
   create(@Req() req: any, @Body() dto: CreateListingDto, @UploadedFiles() files?: { photos?: { buffer: Buffer }[]; report?: { buffer: Buffer; originalname?: string }[] }) {
@@ -49,6 +49,27 @@ export class MarketplaceController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'MARKETPLACE_MODERATOR')
   updateStatus(@Param('id') id: string, @Body() body: UpdateListingStatusDto, @CurrentUser() user: any) {
-    return this.service.updateStatus(id, body.status, body.note, user?.id, body.rejectionReason);
+    return this.service.updateStatus(id, body.status, body.note, user?.id, body.rejectionReason, body.days);
+  }
+
+  @Patch('admin/listings/:id/extend')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MARKETPLACE_MODERATOR')
+  extend(@Param('id') id: string, @Body() body: ExtendListingDto, @CurrentUser() user: any) {
+    return this.service.extendListing(id, body.days, user?.id);
+  }
+
+  @Patch('admin/listings/:id/undo-extension')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'MARKETPLACE_MODERATOR')
+  undoExtension(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.service.undoExtension(id, user?.id);
+  }
+
+  @Delete('admin/listings/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  remove(@Param('id') id: string) {
+    return this.service.deleteListing(id);
   }
 }

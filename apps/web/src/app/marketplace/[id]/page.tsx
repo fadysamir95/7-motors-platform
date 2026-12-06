@@ -10,6 +10,7 @@ import { whatsappLink } from '@/lib/whatsapp';
 import { showToast } from '@/lib/toast';
 import type { TranslationKey } from '@/lib/i18n';
 import { colorKey } from '@/lib/car-colors';
+import { governorateName } from '@/lib/governorates';
 import { useLocale } from '@/components/LocaleProvider';
 import PhotoImage from '@/components/PhotoImage';
 import PhotoLightbox from '@/components/PhotoLightbox';
@@ -33,6 +34,8 @@ type Listing = {
   publishedAt?: string | null;
   inspectionReportUrl?: string | null;
   color?: string | null;
+  inspectionGovernorate?: string | null;
+  inspectionAddress?: string | null;
   model?: { name: string } | null;
   images: { id: string; url: string }[];
 };
@@ -230,6 +233,13 @@ function MarketplaceDetail() {
               {t('mkCopyLink')}
             </button>
           </div>
+
+          {listing.inspectionGovernorate && listing.inspectionAddress ? (
+            <p className="mt-4 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+              <span className="font-bold text-brand-ink">{t('ldLocation')}: </span>
+              <span className="text-brand-ink/90">{governorateName(listing.inspectionGovernorate, locale)} · {listing.inspectionAddress}</span>
+            </p>
+          ) : null}
 
           <section aria-labelledby="ld-specs" className="mt-6">
             <h2 id="ld-specs" className="text-sm font-bold text-brand-ink">{t('ldSpecs')}</h2>

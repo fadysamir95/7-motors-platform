@@ -130,7 +130,7 @@ describe('Staff alerts (e2e)', () => {
     const model = await prisma.vehicleModel.create({ data: { slug: `al-${run}`, name: `Alert ${run}` } });
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
     let form = http().post('/marketplace/listings');
-    for (const [k, v] of Object.entries({ modelId: model.id, year: '2019', price: '123456', mileage: '1000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', color: 'red', sellerPhone: '01012345678', description: `alert-${run}` })) form = form.field(k, v);
+    for (const [k, v] of Object.entries({ modelId: model.id, year: '2019', price: '123456', mileage: '1000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', color: 'red', sellerPhone: '01012345678', sellerName: 'Test Seller', inspectionGovernorate: 'cairo', inspectionAddress: 'Nasr City, street 9', description: `alert-${run}` })) form = form.field(k, v);
     for (let i = 0; i < 5; i++) form = form.attach('photos', png, { filename: `p${i}.png`, contentType: 'image/png' });
     const listing = await form;
     expect(listing.status).toBe(201);
