@@ -11,6 +11,7 @@ import { useLocale } from '@/components/LocaleProvider';
 import { FilterBar, ListState, PageHeader, Pager, StatusBadge, filterControl } from '@/components/admin/kit';
 import BookingDetailsDialog, { isActiveBooking, type BookingDetails } from '@/components/admin/BookingDetailsDialog';
 import BusinessHoursDialog from '@/components/admin/BusinessHoursDialog';
+import BlockedHoursDialog from '@/components/admin/BlockedHoursDialog';
 import { Button } from '@/components/ui/Button';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import type { TranslationKey } from '@/lib/i18n';
@@ -36,6 +37,7 @@ function BookingsContent() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [hoursOpen, setHoursOpen] = useState(false);
+  const [blocksOpen, setBlocksOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [pending, setPending] = useState<{ booking: Booking; action: 'complete' | 'cancel' } | null>(null);
   const [gone, setGone] = useState<Set<string>>(new Set());
@@ -105,7 +107,12 @@ function BookingsContent() {
       <PageHeader
         title={t(current.title)}
         subtitle={scope === 'today' ? todayLabel : t('admBookingsSub')}
-        actions={<Button variant="secondary" onClick={() => setHoursOpen(true)}>{t('admHoursBtn')}</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setBlocksOpen(true)}>{t('admBlockBtnOpen')}</Button>
+            <Button variant="secondary" onClick={() => setHoursOpen(true)}>{t('admHoursBtn')}</Button>
+          </div>
+        }
       />
 
       <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5" aria-live="polite">
@@ -219,6 +226,7 @@ function BookingsContent() {
         />
       ) : null}
       {hoursOpen ? <BusinessHoursDialog onClose={() => setHoursOpen(false)} /> : null}
+      {blocksOpen ? <BlockedHoursDialog onClose={() => setBlocksOpen(false)} /> : null}
     </div>
   );
 }

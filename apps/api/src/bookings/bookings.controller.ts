@@ -1,9 +1,10 @@
-import { Controller, Get, Post, Patch, Put, Body, Headers, Param, ParseIntPipe, ParseUUIDPipe, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Delete, Get, Post, Patch, Put, Body, Headers, Param, ParseIntPipe, ParseUUIDPipe, Query, UseGuards, Req } from '@nestjs/common';
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { Throttle } from '@nestjs/throttler';
 import { SlotsQueryDto } from './dto/slots-query.dto';
 import { UpdateBusinessHourDto } from './dto/business-hour.dto';
+import { BlockSlotDto, CreateBlockDto, RemoveBlockQueryDto } from './dto/block.dto';
 import { BookingSummaryQueryDto, CompleteBookingDto, ListBookingsQueryDto, UpdateBookingStatusDto } from './dto/booking-admin.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
@@ -60,6 +61,28 @@ export class BookingsController {
     return this.service.summary(query.date);
   }
 
+  /** Upcoming blocked hours (declared before :id so "blocks" is not read as an id). */
+  @Get('blocks')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  blocks() {
+    return this.service.listBlocks();
+  }
+
+  @Post('blocks')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  createBlock(@Body() body: CreateBlockDto, @CurrentUser() user: any) {
+    return this.service.blockRange(body, user?.id);
+  }
+
+  @Delete('blocks')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  removeBlock(@Query() query: RemoveBlockQueryDto) {
+    return this.service.unblockRange(query);
+  }
+
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
@@ -85,7 +108,7 @@ export class BookingsController {
   @Post('block-slot')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
-  blockSlot(@Body() body: { date: string; startTime: string; reason?: string }, @CurrentUser() user: any) {
+  blockSlot(@Body() body: BlockSlotDto, @CurrentUser() user: any) {
     return this.service.blockSlot(body.date, body.startTime, body.reason, user?.id);
   }
 }

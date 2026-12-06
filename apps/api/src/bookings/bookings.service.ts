@@ -8,7 +8,8 @@ import { confirmationTokenMatches } from '../orders/order-token';
 import { ACTIVE_BOOKING_STATUSES, BOOKING_MOVES_FROM, RELEASES_SLOT } from './booking-state';
 import { ListBookingsQueryDto } from './dto/booking-admin.dto';
 import { Prisma, BookingStatus } from '@prisma/client';
-import { DEFAULT_CLOSE_TIME, DEFAULT_OPEN_TIME, SLOT_STARTS, nowInBookingZone, slotEnd, slotHasPassed, slotsWithin } from './booking-time';
+import { DEFAULT_CLOSE_TIME, DEFAULT_OPEN_TIME, SLOT_STARTS, nowInBookingZone, slotEnd, slotHasPassed, slotsWithin, toMinutes } from './booking-time';
+import { CreateBlockDto, RemoveBlockQueryDto } from './dto/block.dto';
 
 @Injectable()
 export class BookingsService {
@@ -284,12 +285,85 @@ export class BookingsService {
     return this.updateStatus(id, 'COMPLETED', note, userId);
   }
 
-  async blockSlot(dateStr: string, startTime: string, reason?: string, userId?: string) {
-    const date = new Date(dateStr);
-    await this.prisma.blockedSlot.create({ data: { date, startTime, reason, createdBy: userId } });
-    // also mark booking slot if exists
-    const slot = await this.prisma.bookingSlot.findUnique({ where: { date_startTime: { date, startTime } } });
-    if (slot) await this.prisma.bookingSlot.update({ where: { id: slot.id }, data: { isBlocked: true } });
-    return { success: true };
+  /** One slot, from the older block-slot route: the same as blocking the range of that single hour. */
+  blockSlot(dateStr: string, startTime: string, reason?: string, userId?: string) {
+    return this.blockRange({ date: dateStr, from: startTime, to: slotEnd(startTime), reason }, userId);
+  }
+
+  /** Whole-hour starts inside [from, to). */
+  private startsBetween(candidates: string[], from: string, to: string) {
+    return candidates.filter((s) => toMinutes(s) >= toMinutes(from) && toMinutes(s) < toMinutes(to));
+  }
+
+  private checkRange(dto: { from?: string; to?: string }) {
+    if (Boolean(dto.from) !== Boolean(dto.to)) throw new BadRequestException('Give both from and to, or neither for the whole day');
+    if (dto.from && dto.to && toMinutes(dto.from) >= toMinutes(dto.to)) throw new BadRequestException('from must be before to');
+  }
+
+  /**
+   * Closes the open hours of a day (or of a range inside it) for new appointments, one BlockedSlot row per hour, and marks
+   * the matching BookingSlot rows. Hours already blocked are skipped, so repeating a request changes nothing. Bookings that
+   * already sit in that time are never cancelled: they are reported (409 HAS_BOOKINGS) until the caller sends confirm.
+   */
+  async blockRange(dto: CreateBlockDto, userId?: string) {
+    this.checkRange(dto);
+    if (dto.date < nowInBookingZone().date) throw new BadRequestException('Cannot block a date that has passed');
+    const date = new Date(dto.date);
+    if (Number.isNaN(date.getTime())) throw new BadRequestException('Invalid date');
+    let starts = this.openSlotStarts(await this.hoursFor(date.getUTCDay()));
+    if (dto.from && dto.to) starts = this.startsBetween(starts, dto.from, dto.to);
+    if (starts.length === 0) throw new BadRequestException('There are no bookable hours in that range');
+
+    const existing = await this.prisma.blockedSlot.findMany({ where: { date, startTime: { in: starts } }, select: { startTime: true } });
+    const done = new Set(existing.map((b) => b.startTime));
+    const fresh = starts.filter((s) => !done.has(s));
+
+    const bookings = await this.prisma.serviceBooking.findMany({
+      where: { date, startTime: { in: starts }, status: { in: [...ACTIVE_BOOKING_STATUSES] } },
+      select: { id: true, bookingRef: true, startTime: true, fullName: true },
+      orderBy: { startTime: 'asc' },
+    });
+    if (bookings.length > 0 && !dto.confirm) {
+      throw new ConflictException({ code: 'HAS_BOOKINGS', message: 'Active bookings already sit in that time', bookings });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      if (fresh.length) await tx.blockedSlot.createMany({ data: fresh.map((startTime) => ({ date, startTime, reason: dto.reason || null, createdBy: userId })) });
+      await tx.bookingSlot.updateMany({ where: { date, startTime: { in: starts } }, data: { isBlocked: true } });
+    });
+    return { blocked: fresh.length, alreadyBlocked: done.size, bookingsInRange: bookings.length };
+  }
+
+  /** Upcoming blocks (today on), consecutive hours with the same reason merged into one range. */
+  async listBlocks() {
+    const today = new Date(nowInBookingZone().date);
+    const rows = await this.prisma.blockedSlot.findMany({ where: { date: { gte: today } }, orderBy: [{ date: 'asc' }, { startTime: 'asc' }], take: 500 });
+    const items: { date: string; from: string; to: string; reason: string | null; slots: number }[] = [];
+    for (const r of rows) {
+      const date = r.date.toISOString().slice(0, 10);
+      const last = items[items.length - 1];
+      if (last && last.date === date && last.to === r.startTime && (last.reason ?? null) === (r.reason ?? null)) {
+        last.to = slotEnd(r.startTime);
+        last.slots += 1;
+      } else {
+        items.push({ date, from: r.startTime, to: slotEnd(r.startTime), reason: r.reason ?? null, slots: 1 });
+      }
+    }
+    return { items };
+  }
+
+  /** Opens a day or a range again. 404 when nothing was blocked there. */
+  async unblockRange(q: RemoveBlockQueryDto) {
+    this.checkRange(q);
+    const date = new Date(q.date);
+    if (Number.isNaN(date.getTime())) throw new BadRequestException('Invalid date');
+    const where: Prisma.BlockedSlotWhereInput = { date, ...(q.from && q.to ? { startTime: { in: this.startsBetween(SLOT_STARTS, q.from, q.to) } } : {}) };
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.blockedSlot.findMany({ where, select: { startTime: true } });
+      if (rows.length === 0) throw new NotFoundException('Nothing is blocked there');
+      await tx.blockedSlot.deleteMany({ where });
+      await tx.bookingSlot.updateMany({ where: { date, startTime: { in: rows.map((r) => r.startTime) } }, data: { isBlocked: false } });
+      return { removed: rows.length };
+    });
   }
 }
