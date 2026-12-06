@@ -85,11 +85,13 @@ export default function AdminSearch() {
         type="button"
         onClick={() => setOpen(true)}
         aria-keyshortcuts="/"
-        className="ms-auto flex shrink-0 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-bold text-brand-ink/70 transition hover:border-brand-ink/40 hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
+        aria-label={t('asTitle')}
+        title={t('asTitle')}
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-brand-bone/90 transition hover:bg-white/10 hover:text-brand-lime focus-visible:outline-2 focus-visible:outline-brand-lime sm:flex sm:w-full sm:max-w-md sm:items-center sm:justify-start sm:gap-2 sm:border sm:border-white/15 sm:bg-white/10 sm:px-3 sm:text-sm sm:font-medium sm:text-brand-bone/70 sm:hover:text-brand-bone"
       >
-        <SearchIcon width={16} height={16} />
-        <span>{t('asOpen')}</span>
-        <kbd className="hidden rounded border border-border px-1.5 text-xs font-normal sm:inline" aria-hidden="true">/</kbd>
+        <SearchIcon width={18} height={18} className="shrink-0" />
+        <span className="hidden min-w-0 flex-1 truncate text-start sm:block">{t('asPlaceholderShort')}</span>
+        <kbd className="hidden rounded border border-white/25 px-1.5 text-xs font-normal sm:inline" aria-hidden="true">/</kbd>
       </button>
 
       {open ? (

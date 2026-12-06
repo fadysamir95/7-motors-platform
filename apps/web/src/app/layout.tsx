@@ -7,6 +7,7 @@ import { LocaleFrame, LocaleProvider } from '@/components/LocaleProvider';
 import { LOCALE_COOKIE } from '@/lib/locale-cookie';
 import type { Locale } from '@/lib/i18n';
 import Header from '@/components/Header';
+import StorefrontOnly from '@/components/StorefrontOnly';
 import Footer from '@/components/Footer';
 import ToastHost from '@/components/ToastHost';
 import CartPreviewHost from '@/components/CartPreviewHost';
@@ -89,12 +90,14 @@ async function LocaleShell({ children }: { children: React.ReactNode }) {
   return (
     <LocaleProvider initialLocale={initialLocale}>
       <LocaleFrame>
-        <Header />
+        <StorefrontOnly><Header /></StorefrontOnly>
         <main id="main" className="min-h-screen">{children}</main>
-        <Footer />
+        <StorefrontOnly><Footer /></StorefrontOnly>
         <ToastHost />
-        <CartPreviewHost />
-        <MyCarHost />
+        <StorefrontOnly>
+          <CartPreviewHost />
+          <MyCarHost />
+        </StorefrontOnly>
         <CompareBar />
       </LocaleFrame>
     </LocaleProvider>
