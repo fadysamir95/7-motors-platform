@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { formatDateTime, formatPrice } from '@/lib/format';
 import { partName } from '@/lib/part-name';
 import { showToast } from '@/lib/toast';
@@ -8,7 +9,7 @@ import { useAdminList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import type { TranslationKey } from '@/lib/i18n';
 import { Button } from '@/components/ui/Button';
-import { Column, DataTable, FilterBar, ListState, PageHeader, Pager, StatusBadge } from '@/components/admin/kit';
+import { Column, DataTable, FilterBar, ListState, filterControl, PageHeader, Pager, StatusBadge } from '@/components/admin/kit';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import OrderDetailsDialog from '@/components/admin/OrderDetailsDialog';
 
@@ -47,8 +48,25 @@ const CONFIRM: Record<OrderAction, { title: TranslationKey; ask: TranslationKey;
  * One list for the three order screens (see BoardMode). The row actions ask for confirmation, call the API and only then
  * refresh the list: the order leaves this screen because the server moved it, not because the browser hid it.
  */
-export default function OrdersBoard({ mode: start }: { mode: BoardMode }) {
+const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+const dayParam = (v: string | null) => (v && DAY.test(v) ? v : "");
+
+export default function OrdersBoard({ mode }: { mode: BoardMode }) {
+  // useSearchParams needs a Suspense boundary; the three order pages share this one.
+  return (
+    <Suspense fallback={null}>
+      <OrdersBoardContent mode={mode} />
+    </Suspense>
+  );
+}
+
+function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
   const { t, locale } = useLocale();
+  const params = useSearchParams();
+  // The dashboard links here with ?from=&to= (Cairo days); anything that is not YYYY-MM-DD is ignored.
+  const [from, setFrom] = useState(dayParam(params.get("from")));
+  const [to, setTo] = useState(dayParam(params.get("to")));
+  const badRange = Boolean(from && to && from > to);
   // Sales history and returns are one screen with two tabs; `start` only picks the tab it opens on.
   const [group, setGroup] = useState<BoardMode>(start);
   const mode: BoardMode = start === 'active' ? 'active' : group;
@@ -58,7 +76,7 @@ export default function OrdersBoard({ mode: start }: { mode: BoardMode }) {
   const [pending, setPending] = useState<{ order: Order; action: OrderAction } | null>(null);
   const actions = useOrderActions();
   const view = mode === 'active' && cancelled ? 'cancelled' : mode;
-  const list = useAdminList<Order>('/orders', { page, limit: 20, view });
+  const list = useAdminList<Order>('/orders', { page, limit: 20, view, from: badRange ? '' : from, to: badRange ? '' : to });
 
   const confirm = async () => {
     if (!pending) return;
@@ -133,6 +151,16 @@ export default function OrdersBoard({ mode: start }: { mode: BoardMode }) {
           <button type="button" aria-pressed={cancelled} className={tab(cancelled)} onClick={() => { setCancelled(true); setPage(1); }}>{t('ordViewCancelled')}</button>
         </FilterBar>
       ) : null}
+      <FilterBar>
+        <label className="flex items-center gap-2 text-sm font-bold text-brand-ink">{t('ordDateFrom')}
+          <input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setPage(1); }} className={filterControl} dir="ltr" />
+        </label>
+        <label className="flex items-center gap-2 text-sm font-bold text-brand-ink">{t('ordDateTo')}
+          <input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setPage(1); }} className={filterControl} dir="ltr" />
+        </label>
+        {from || to ? <button type="button" className={tab(false)} onClick={() => { setFrom(''); setTo(''); setPage(1); }}>{t('ordDateClear')}</button> : null}
+        <span className="text-xs text-muted">{badRange ? <span role="alert" className="font-bold text-red-700">{t('ordDateBad')}</span> : t('ordDateNote')}</span>
+      </FilterBar>
       {!list.loading && !list.failed ? <p className="mt-4 text-sm text-muted" aria-live="polite">{t('admCount').replace('{n}', String(list.total))}</p> : null}
       <ListState loading={list.loading} failed={list.failed} empty={list.items.length === 0} onRetry={list.reload}>
         <DataTable rows={list.items} columns={shown} />

@@ -167,7 +167,7 @@ export default function AdminDashboard() {
                     {sales.orders === 0 ? <EmptyNote icon={<ReportsIcon />} title={t('dbxEmptyRevenue')} hint={t('dbxEmptyRevenueHint')} minHeight="min-h-60" /> : <RevenueLineChart series={sales.series} bucket={data.period.bucket} money={money} ordersLabel={t('dbxOrderUnit')} />}
                   </DashCard>
                   <DashCard title={t('dbxOrdersTitle')} icon={<OrdersIcon width={16} height={16} />} className="lg:order-2">
-                    {statusTotal === 0 ? <EmptyNote icon={<OrdersIcon />} title={t('dbxEmptyOrdersChart')} hint={t('dbxEmptyOrdersChartHint')} minHeight="min-h-60" /> : <OrdersDonut statuses={sales.ordersByStatus} num={num} />}
+                    {statusTotal === 0 ? <EmptyNote icon={<OrdersIcon />} title={t('dbxEmptyOrdersChart')} hint={t('dbxEmptyOrdersChartHint')} minHeight="min-h-60" /> : <OrdersDonut statuses={sales.ordersByStatus} num={num} period={data.period} />}
                   </DashCard>
                   <DashCard title={t('dbxCatTitle')} icon={<PartsIcon width={16} height={16} />} className="lg:order-1 ltr:lg:order-3">
                     {sales.salesByCategory.length === 0 ? <EmptyNote icon={<PartsIcon />} title={t('dbxEmptyCat')} hint={t('dbxEmptyCatHint')} minHeight="min-h-60" /> : <CategoryBars rows={sales.salesByCategory} money={money} />}

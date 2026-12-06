@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { cairoCreatedAtFilter } from './cairo-range';
 import { pageParams } from '../common/paging';
 import { OrderStatus, PaymentStatus, Prisma } from '@prisma/client';
 import { ACTIVE_STATUSES, canTransition, SALE_STATUSES, StockEffect, stockEffect } from './order-state';
@@ -216,13 +217,16 @@ export class OrdersService {
   }
 
   async listOrders(query: any) {
-    const { status, paymentStatus, view, customerId, profileId, page = 1, limit = 20 } = query;
+    const { status, paymentStatus, view, customerId, profileId, from, to, page = 1, limit = 20 } = query;
     const where: any = {};
     if (status) where.status = status;
     if (paymentStatus) where.paymentStatus = paymentStatus;
     // The admin pages: active orders, sales history (shipped), returns, cancelled. An unknown view matches nothing.
     const views: Record<string, OrderStatus[]> = { active: [...ACTIVE_STATUSES], sales: [...SALE_STATUSES], returns: ['RETURNED'], cancelled: ['CANCELLED'] };
     if (view) where.status = { in: views[String(view)] ?? [] };
+    // Orders placed between two Cairo days (both included), the same day rule as the dashboard.
+    const placed = cairoCreatedAtFilter(from, to);
+    if (placed) where.createdAt = placed;
     if (profileId) where.customerId = profileId;
     if (customerId) {
       // Admin filter: customerId is a user id. An unresolvable id must match nothing,

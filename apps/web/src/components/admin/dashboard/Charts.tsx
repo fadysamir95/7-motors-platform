@@ -127,11 +127,13 @@ const TONE: Record<Tone, { stroke: string; dot: string }> = {
   red: { stroke: 'stroke-red-600', dot: 'bg-red-600' },
   gray: { stroke: 'stroke-slate-400', dot: 'bg-slate-400' },
 };
-const STATUS_HREF = (k: string) => (k === 'SHIPPED' || k === 'DELIVERED' || k === 'COMPLETED' ? '/admin/sales' : k === 'RETURNED' ? '/admin/returns' : '/admin/orders');
+const STATUS_PATH = (k: string) => (k === 'SHIPPED' || k === 'DELIVERED' || k === 'COMPLETED' ? '/admin/sales' : k === 'RETURNED' ? '/admin/returns' : '/admin/orders');
 
 /** Orders placed in the period by status: a donut with the total in the middle and a legend of real counts that link to the lists. */
-export function OrdersDonut({ statuses, num }: { statuses: Record<string, number>; num: (n: number) => string }) {
+export function OrdersDonut({ statuses, num, period }: { statuses: Record<string, number>; num: (n: number) => string; period?: { from: string; to: string } }) {
   const { t } = useLocale();
+  // The legend counts orders placed in the period, so the list opens on the same days (Cairo, placed date).
+  const STATUS_HREF = (k: string) => (period ? `${STATUS_PATH(k)}?from=${period.from}&to=${period.to}` : STATUS_PATH(k));
   const kinds = Object.keys(STATUS.order).filter((k) => statuses[k] > 0);
   const total = kinds.reduce((s, k) => s + statuses[k], 0);
   const R = 50;
