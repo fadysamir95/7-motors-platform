@@ -11,6 +11,7 @@ import InspectionBadge from '@/components/InspectionBadge';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Feedback';
 import CarInterest from '@/components/CarInterest';
+import ShareListing from '@/components/ShareListing';
 import { ArrowIcon, CarIcon, CloseIcon, FuelIcon, GaugeIcon, TransmissionIcon } from '@/components/ui/Icons';
 
 type Listing = {
@@ -307,8 +308,11 @@ export default function MarketplacePage() {
                     <span className="mt-3 block h-11" aria-hidden="true" />
                   </div>
                 </Link>
-                <div className="absolute inset-x-5 bottom-5">
-                  <CarInterest listingId={l.id} carName={`${title} ${l.year}`} priceText={formatPrice(l.price, locale)} compact />
+                <div className="absolute inset-x-5 bottom-5 flex items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <CarInterest listingId={l.id} carName={`${title} ${l.year}`} priceText={formatPrice(l.price, locale)} compact />
+                  </div>
+                  <ShareListing listingId={l.id} carName={`${title} ${l.year}`} priceText={formatPrice(l.price, locale)} />
                 </div>
               </li>
             );
