@@ -12,6 +12,7 @@ import { FilterBar, ListState, PageHeader, Pager, StatusBadge, filterControl } f
 import BookingDetailsDialog, { isActiveBooking, type BookingDetails } from '@/components/admin/BookingDetailsDialog';
 import BusinessHoursDialog from '@/components/admin/BusinessHoursDialog';
 import BlockedHoursDialog from '@/components/admin/BlockedHoursDialog';
+import BookingRemindersDialog from '@/components/admin/BookingRemindersDialog';
 import { Button } from '@/components/ui/Button';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import type { TranslationKey } from '@/lib/i18n';
@@ -38,6 +39,9 @@ function BookingsContent() {
   const [page, setPage] = useState(1);
   const [hoursOpen, setHoursOpen] = useState(false);
   const [blocksOpen, setBlocksOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(false);
+  // Tomorrow's bookings not yet reminded (null until known); the dialog refreshes it.
+  const [remindersLeft, setRemindersLeft] = useState<number | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [pending, setPending] = useState<{ booking: Booking; action: 'complete' | 'cancel' } | null>(null);
   const [gone, setGone] = useState<Set<string>>(new Set());
@@ -45,6 +49,16 @@ function BookingsContent() {
   const [summaryKey, setSummaryKey] = useState(0);
   const actions = useBookingActions();
   const list = useAdminList<Booking>('/bookings', { scope, status: scope === 'all' ? status : '', search, page, limit: 20 });
+
+  useEffect(() => {
+    let alive = true;
+    apiGet<{ items: { remindedAt: string | null }[] }>('/bookings/reminders')
+      .then((d) => alive && setRemindersLeft(d.items.filter((i) => !i.remindedAt).length))
+      .catch(() => undefined); // only a number on a button; the dialog reports its own failure
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Search waits for a pause in typing so it does not call the API on every key.
   useEffect(() => {
@@ -109,6 +123,10 @@ function BookingsContent() {
         subtitle={scope === 'today' ? todayLabel : t('admBookingsSub')}
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setRemindersOpen(true)}>
+              {t('bkrBtn')}
+              {remindersLeft ? <span className="ms-2 rounded-full bg-brand-lime px-2 py-0.5 text-xs font-extrabold text-brand-ink">{remindersLeft}</span> : null}
+            </Button>
             <Button variant="secondary" onClick={() => setBlocksOpen(true)}>{t('admBlockBtnOpen')}</Button>
             <Button variant="secondary" onClick={() => setHoursOpen(true)}>{t('admHoursBtn')}</Button>
           </div>
@@ -226,6 +244,7 @@ function BookingsContent() {
         />
       ) : null}
       {hoursOpen ? <BusinessHoursDialog onClose={() => setHoursOpen(false)} /> : null}
+      {remindersOpen ? <BookingRemindersDialog onClose={() => setRemindersOpen(false)} onCount={setRemindersLeft} /> : null}
       {blocksOpen ? <BlockedHoursDialog onClose={() => setBlocksOpen(false)} /> : null}
     </div>
   );

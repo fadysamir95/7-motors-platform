@@ -16,3 +16,6 @@ export const vehicleUrl = (id: string) => `${SITE_URL}/vehicles/${id}`;
 
 /** The public tracking page with the order number filled in (the customer still types the phone to see anything). */
 export const trackUrl = (orderNumber: string) => `${SITE_URL}/track?n=${encodeURIComponent(orderNumber)}`;
+
+/** The tracking page opened on a service booking (the customer still has to type the phone, so the link alone shows nothing). */
+export const bookingTrackUrl = (bookingRef: string) => `${SITE_URL}/track?b=${encodeURIComponent(bookingRef)}`;

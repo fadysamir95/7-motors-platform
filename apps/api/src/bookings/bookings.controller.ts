@@ -69,6 +69,14 @@ export class BookingsController {
     return this.service.summary(query.date);
   }
 
+  /** Tomorrow's bookings for the reminder list (declared before :id so "reminders" is not read as an id). */
+  @Get('reminders')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  reminders() {
+    return this.service.listReminders();
+  }
+
   /** Upcoming blocked hours (declared before :id so "blocks" is not read as an id). */
   @Get('blocks')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -111,6 +119,14 @@ export class BookingsController {
   @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
   complete(@Param('id', ParseUUIDPipe) id: string, @Body() body: CompleteBookingDto, @CurrentUser() user: any) {
     return this.service.complete(id, user?.id, body.note);
+  }
+
+  /** The team opened the reminder for this booking. Once only: a repeat answers 409. */
+  @Post(':id/reminded')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  reminded(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
+    return this.service.markReminded(id, user?.id);
   }
 
   @Post('block-slot')

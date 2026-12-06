@@ -157,7 +157,9 @@ export default function MarketplacePage() {
     return () => clearTimeout(timer);
   }, [draft, filters]);
 
-  const key = `${queryOf(filters, page, sort ?? 'newest')}#${attempt}`;
+  // The marker makes the key change once the address has been read: without it the key of an address with no filters is
+  // the same before and after, the fetch below never re-runs and the page stays on its skeleton for ever.
+  const key = `${queryOf(filters, page, sort ?? 'newest')}#${attempt}${sort === null ? '#waiting' : ''}`;
   useEffect(() => {
     if (sort === null) return; // wait until the address has been read
     let alive = true;

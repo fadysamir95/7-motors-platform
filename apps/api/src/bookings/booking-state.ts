@@ -18,3 +18,10 @@ export const BOOKING_MOVES_FROM: Record<BookingStatus, readonly BookingStatus[]>
 
 /** A cancelled or rejected booking gives its time slot back. */
 export const RELEASES_SLOT = (to: BookingStatus) => to === 'CANCELLED' || to === 'REJECTED';
+
+/**
+ * The note of the history line that marks "the team opened the reminder for this booking". It is stored as a normal
+ * history line (the booking's own status at that moment), so no schema change is needed; the public tracking page and the
+ * completion lookups ignore lines with this note.
+ */
+export const REMINDER_NOTE = 'Reminder opened';

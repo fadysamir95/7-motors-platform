@@ -79,7 +79,8 @@ function BookingContent() {
 
   useEffect(() => {
     let alive = true;
-    apiGet('/vehicles?active=true').then((d) => alive && setModels(Array.isArray(d) ? d : d.items || [])).catch(() => undefined);
+    // Top-level models only: the versions (Megane 2, 3, 4) are not offered in this form.
+    apiGet('/vehicles?active=true&topLevel=true').then((d) => alive && setModels(Array.isArray(d) ? d : d.items || [])).catch(() => undefined);
     apiGet('/bookings/service-types')
       .then((d) => {
         if (!alive) return;

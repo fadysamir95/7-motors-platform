@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 import { pageParams } from '../common/paging';
 import { PrismaService } from '../prisma/prisma.service';
@@ -6,7 +7,7 @@ import { UpdateBusinessHourDto } from './dto/business-hour.dto';
 import { confirmationTokenMatches } from '../orders/order-token';
 import { phoneKey } from '../orders/phone';
 
-import { ACTIVE_BOOKING_STATUSES, BOOKING_MOVES_FROM, RELEASES_SLOT } from './booking-state';
+import { ACTIVE_BOOKING_STATUSES, BOOKING_MOVES_FROM, RELEASES_SLOT, REMINDER_NOTE } from './booking-state';
 import { ListBookingsQueryDto } from './dto/booking-admin.dto';
 import { Prisma, BookingStatus } from '@prisma/client';
 import { DEFAULT_CLOSE_TIME, DEFAULT_OPEN_TIME, SLOT_STARTS, nowInBookingZone, slotEnd, slotHasPassed, slotsWithin, toMinutes } from './booking-time';
@@ -35,7 +36,7 @@ export class BookingsService {
             customer: { select: { phone: true } },
             model: { select: { name: true } },
             services: { include: { serviceType: { select: { slug: true, translations: { select: { locale: true, name: true } } } } } },
-            statusHistory: { select: { status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+            statusHistory: { where: { OR: [{ note: null }, { note: { not: REMINDER_NOTE } }] }, select: { status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
           },
         })
       : null;
@@ -270,6 +271,59 @@ export class BookingsService {
       this.prisma.serviceBooking.count({ where }),
     ]);
     return { items: await this.withCompletion(rows), total, page: pageNo, limit: pageSize };
+  }
+
+  /**
+   * Tomorrow's active bookings (the workshop's tomorrow, Cairo), earliest first, for the team to remind by phone or
+   * WhatsApp. "remindedAt/remindedBy" come from the history line left by markReminded().
+   */
+  async listReminders() {
+    const today = new Date(nowInBookingZone().date);
+    const tomorrow = new Date(today.getTime() + 86_400_000);
+    const rows = await this.prisma.serviceBooking.findMany({
+      where: { date: tomorrow, status: { in: [...ACTIVE_BOOKING_STATUSES] } },
+      select: {
+        id: true, bookingRef: true, fullName: true, phone: true, date: true, startTime: true, status: true,
+        model: { select: { name: true } },
+        services: { select: { serviceType: { select: { slug: true, translations: { select: { locale: true, name: true } } } } } },
+        statusHistory: { where: { note: REMINDER_NOTE }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true, changedBy: true } },
+      },
+      orderBy: [{ startTime: 'asc' }, { createdAt: 'asc' }],
+      take: 200,
+    });
+    const ids = [...new Set(rows.flatMap((r) => r.statusHistory.map((h) => h.changedBy).filter((x): x is string => Boolean(x))))];
+    const users = ids.length ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, firstName: true, lastName: true } }) : [];
+    const nameOf = new Map(users.map((u) => [u.id, [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email.split('@')[0]]));
+    const items = rows.map(({ statusHistory, services, model, ...r }) => ({
+      ...r,
+      model: model?.name ?? null,
+      services: services.map((x) => ({ slug: x.serviceType.slug, translations: x.serviceType.translations })),
+      remindedAt: statusHistory[0]?.createdAt ?? null,
+      remindedBy: statusHistory[0]?.changedBy ? nameOf.get(statusHistory[0].changedBy) ?? null : null,
+    }));
+    return { date: tomorrow.toISOString().slice(0, 10), items };
+  }
+
+  /**
+   * Marks a booking as "reminder opened" once. One conditional INSERT does the check and the write together (only for an
+   * active booking with no reminder line yet), so two people clicking at the same moment leave one line and the second
+   * gets 409. Nothing is sent: this only records that the team opened the reminder.
+   */
+  async markReminded(id: string, userId?: string) {
+    const added = await this.prisma.$executeRaw`
+      INSERT INTO "BookingStatusHistory" ("id", "bookingId", "status", "note", "changedBy", "createdAt")
+      SELECT ${randomUUID()}, b."id", b."status", ${REMINDER_NOTE}, ${userId ?? null}, NOW()
+      FROM "ServiceBooking" b
+      WHERE b."id" = ${id}
+        AND b."status" IN ('PENDING_CONFIRMATION', 'CONFIRMED', 'RESCHEDULED')
+        AND NOT EXISTS (SELECT 1 FROM "BookingStatusHistory" h WHERE h."bookingId" = b."id" AND h."note" = ${REMINDER_NOTE})`;
+    if (added === 0) {
+      const b = await this.prisma.serviceBooking.findUnique({ where: { id }, select: { status: true } });
+      if (!b) throw new NotFoundException('Booking not found');
+      if (!ACTIVE_BOOKING_STATUSES.includes(b.status)) throw new ConflictException(`A ${b.status} booking does not need a reminder`);
+      throw new ConflictException('This booking was already marked as reminded');
+    }
+    return { id, reminded: true };
   }
 
   /** The day's counts by status (default: today in Cairo), for the small summary at the top of the bookings page. */
