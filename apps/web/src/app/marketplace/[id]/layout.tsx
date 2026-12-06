@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: Pick<Props, 'params'>): Promi
   const { id } = await params;
   const listing = await fetchListingCached(id).catch(() => null);
   // Missing, pending, rejected, expired or paused listings must not be listed by search engines.
-  if (!isPublic(listing)) return { title: BRAND, robots: { index: false } };
+  if (!isPublic(listing)) return { title: BRAND, robots: { index: false }, alternates: {} };
   const locale = await visitorLocale();
   const { title, description, image } = describe(listing, locale);
   const full = `${title} | ${BRAND}`;

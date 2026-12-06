@@ -30,6 +30,7 @@ const geistMono = localFont({
   variable: '--font-geist-mono',
   src: [{ path: '../fonts/geist-mono-latin-100-900.woff2', weight: '100 900', style: 'normal' }],
   display: 'swap',
+  preload: false, // order numbers and codes only: downloaded when such text is on the page, not on every page
   adjustFontFallback: false,
 });
 const tajawal = localFont({
@@ -67,6 +68,7 @@ const archivo = localFont({
   src: [{ path: '../fonts/archivo-italic-latin-100-900.woff2', weight: '100 900', style: 'italic' }],
   declarations: [{ prop: 'font-stretch', value: '62% 125%' }],
   display: 'swap',
+  preload: false, // English headings only (100 KB): an Arabic page never needs it
   adjustFontFallback: false,
 });
 

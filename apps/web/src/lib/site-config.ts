@@ -19,7 +19,7 @@ export const siteConfig = {
   /** Delivery time in days, "3" or "2-4". Empty = no delivery-time promise is shown. */
   deliveryDays: (() => {
     const v = clean(process.env.NEXT_PUBLIC_DELIVERY_DAYS);
-    return v && /^d{1,2}(-d{1,2})?$/.test(v) ? v : undefined;
+    return v && /^\d{1,2}(-\d{1,2})?$/.test(v) ? v : undefined;
   })(),
 };
 
