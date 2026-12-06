@@ -35,3 +35,37 @@ export async function listPartsForSitemap(): Promise<{ id: string; updatedAt?: s
   }
   return found;
 }
+
+export type PublicVehicle = {
+  id: string;
+  slug: string;
+  name: string;
+  imageUrl?: string | null;
+  yearFrom?: number | null;
+  yearTo?: number | null;
+  isActive: boolean;
+  images?: { url: string }[];
+  parent?: { id: string; name: string; slug: string } | null;
+  variants?: { engineType?: { name: string } | null }[];
+};
+
+/** One vehicle model or version, or null when it does not exist. */
+export async function fetchVehicle(id: string): Promise<PublicVehicle | null> {
+  if (!UUID.test(id)) return null;
+  const res = await fetch(`${API}/vehicles/${id}`, { signal: AbortSignal.timeout(8000) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`The catalog answered ${res.status}`);
+  return (await res.json()) as PublicVehicle;
+}
+
+/** Every active vehicle model and version, for the sitemap. Empty on failure (the fixed pages still go out). */
+export async function listVehiclesForSitemap(): Promise<{ id: string; updatedAt?: string }[]> {
+  try {
+    const res = await fetch(`${API}/vehicles?active=true`, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return [];
+    const rows = (await res.json()) as { id: string; updatedAt?: string }[];
+    return Array.isArray(rows) ? rows.map((v) => ({ id: v.id, updatedAt: v.updatedAt })) : [];
+  } catch {
+    return [];
+  }
+}

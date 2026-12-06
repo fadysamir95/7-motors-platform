@@ -10,3 +10,6 @@ export const listingUrl = (id: string) => `${SITE_URL}/marketplace/${id}`;
 
 /** The address of one part's own page. */
 export const partUrl = (id: string) => `${SITE_URL}/parts/${id}`;
+
+/** The address of one vehicle model's own page. */
+export const vehicleUrl = (id: string) => `${SITE_URL}/vehicles/${id}`;
