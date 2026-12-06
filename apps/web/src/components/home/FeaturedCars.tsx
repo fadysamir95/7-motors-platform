@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { apiGet } from '@/lib/api';
+import { useNearViewport } from '@/lib/use-near-viewport';
 import { formatNumber, formatPrice } from '@/lib/format';
 import InspectionBadge from '@/components/InspectionBadge';
 import type { ListingCard } from '@/lib/mock-listings'; // type only: erased at build, the data file is not bundled
@@ -47,6 +48,8 @@ export default function FeaturedCars() {
   const { t, locale } = useLocale();
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  // The listings are requested when the section is about to be seen, not when the page opens.
+  const [ref, near] = useNearViewport<HTMLElement>();
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });
@@ -54,6 +57,7 @@ export default function FeaturedCars() {
   }, []);
 
   useEffect(() => {
+    if (!near) return;
     let cancelled = false;
     const done = (s: State) => !cancelled && setState(s);
     apiGet(`/marketplace/listings?limit=${LIMIT}`)
@@ -70,7 +74,7 @@ export default function FeaturedCars() {
     return () => {
       cancelled = true;
     };
-  }, [attempt]);
+  }, [attempt, near]);
 
   const label = (v?: string) => {
     if (!v) return undefined;
@@ -79,7 +83,7 @@ export default function FeaturedCars() {
   };
 
   return (
-    <section aria-labelledby="cars-title" className="bg-card py-16 md:py-20">
+    <section ref={ref} aria-labelledby="cars-title" className="bg-card py-16 md:py-20">
       <div className="container-xl">
         <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
           <div>

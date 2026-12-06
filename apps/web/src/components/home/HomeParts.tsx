@@ -5,6 +5,7 @@ import { apiGet } from '@/lib/api';
 import { addToCartWithPreview } from '@/lib/cart';
 import { partName } from '@/lib/part-name';
 import { carLabel, openMyCar, useMyCar } from '@/lib/my-car';
+import { useNearViewport } from '@/lib/use-near-viewport';
 import { clearRecentlyViewed, useRecentlyViewed } from '@/lib/recently-viewed';
 import { showToast } from '@/lib/toast';
 import PhotoImage from '@/components/PhotoImage';
@@ -24,8 +25,11 @@ function PartsRow({ row }: { row: Row }) {
   const { t } = useLocale();
   const [items, setItems] = useState<PartProduct[] | null>(null);
   const [state, setState] = useState<Record<string, 'adding' | 'added'>>({});
+  // The request starts when the row is about to be seen, not when the page opens (the rows far down wait).
+  const [ref, near] = useNearViewport<HTMLElement>();
 
   useEffect(() => {
+    if (!near) return;
     let alive = true;
     apiGet<PartProduct[] | { items: PartProduct[] }>(row.path)
       .then((d) => alive && setItems(Array.isArray(d) ? d : d.items ?? []))
@@ -33,7 +37,7 @@ function PartsRow({ row }: { row: Row }) {
     return () => {
       alive = false;
     };
-  }, [row.path]);
+  }, [row.path, near]);
 
   const shown = items?.filter((p) => !row.exclude?.includes(p.id));
   if (shown && shown.length === 0) return null;
@@ -51,7 +55,7 @@ function PartsRow({ row }: { row: Row }) {
   };
 
   return (
-    <section aria-labelledby={`hp-${row.id}`} className="container-xl py-8">
+    <section ref={ref} aria-labelledby={`hp-${row.id}`} className="container-xl py-8">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id={`hp-${row.id}`} className="text-2xl font-extrabold text-brand-ink">{row.title}</h2>
         {row.action}
