@@ -127,8 +127,8 @@ export default function CompareCarsPage() {
                     return (
                       <th key={l.id} scope="col" className="px-3 py-3 text-start align-top font-normal">
                         <Link href={`/marketplace/${l.id}`} className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
-                          <span className="relative block aspect-[4/3] overflow-hidden rounded-xl bg-slate-100">
-                            {photo ? <PhotoImage url={photo} alt={title(l)} sizes="(min-width: 768px) 25vw, 40vw" className="object-cover" /> : <span className="grid h-full w-full place-items-center bg-brand-ink text-white/30"><CarIcon width={40} height={40} strokeWidth={1.3} /></span>}
+                          <span className="relative block aspect-[4/5] overflow-hidden rounded-xl bg-black">
+                            {photo ? <PhotoImage url={photo} alt={title(l)} sizes="(min-width: 768px) 25vw, 40vw" className="object-contain" /> : <span className="grid h-full w-full place-items-center bg-brand-ink text-white/30"><CarIcon width={40} height={40} strokeWidth={1.3} /></span>}
                           </span>
                           <span className="mt-2 line-clamp-2 block text-sm font-bold leading-snug text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>{title(l)}</span>
                         </Link>

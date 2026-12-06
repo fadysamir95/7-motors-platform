@@ -362,15 +362,18 @@ export default function MarketplacePage() {
                   href={`/marketplace/${l.id}`}
                   className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgb(30_31_28/0.06),0_12px_28px_-14px_rgb(30_31_28/0.25)] transition duration-300 hover:-translate-y-1.5 hover:shadow-[0_2px_4px_rgb(30_31_28/0.08),0_24px_44px_-18px_rgb(30_31_28/0.4)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
                 >
-                  <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
+                  <div className="relative aspect-[4/5] overflow-hidden bg-black">
                     {photo ? (
-                      <PhotoImage url={photo} alt={`${title} ${l.year}`} sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" priority={index === 0} className="object-cover transition duration-700 group-hover:scale-105" />
+                      <PhotoImage url={photo} alt={`${title} ${l.year}`} sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" priority={index === 0} className="object-contain" />
                     ) : (
                       <div className="grid h-full w-full place-items-center bg-brand-ink text-white/30" aria-hidden="true"><CarIcon width={56} height={56} strokeWidth={1.2} /></div>
                     )}
                     <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/3 bg-linear-to-t from-black/35 to-transparent" />
-                    <span className="absolute start-3 top-3 rounded-full bg-brand-ink px-3 py-1 text-sm font-bold text-brand-bone shadow">{l.year}</span>
-                    {label(l.condition) ? <span className="absolute end-3 top-3 rounded-full bg-brand-lime px-3 py-1 text-sm font-bold text-brand-ink shadow">{label(l.condition)}</span> : null}
+                    {/* The 7 MOTORS frame is drawn in the photo's top-left corner (either language), so the chips stay on the physical right. */}
+                    <div className="absolute right-3 top-3 flex flex-col items-end gap-1.5">
+                      <span className="rounded-full bg-brand-ink px-3 py-1 text-sm font-bold text-brand-bone shadow">{l.year}</span>
+                      {label(l.condition) ? <span className="rounded-full bg-brand-lime px-3 py-1 text-sm font-bold text-brand-ink shadow">{label(l.condition)}</span> : null}
+                    </div>
                   </div>
                   <div className="flex flex-1 flex-col p-5">
                     <h3 className="text-lg font-bold leading-snug text-brand-ink">{title}</h3>
@@ -395,7 +398,7 @@ export default function MarketplacePage() {
                   </div>
                 </Link>
                 {/* Outside the card link (a button cannot live in a link); it sits on the photo, below the condition badge. */}
-                <CompareCarButton listingId={l.id} className="absolute end-3 top-14 z-10" />
+                <CompareCarButton listingId={l.id} className="absolute right-3 top-[5.5rem] z-10" />
                 <div className="absolute inset-x-5 bottom-5 flex items-end gap-2">
                   <div className="min-w-0 flex-1">
                     <CarInterest listingId={l.id} carName={`${title} ${l.year}`} priceText={formatPrice(l.price, locale)} compact />

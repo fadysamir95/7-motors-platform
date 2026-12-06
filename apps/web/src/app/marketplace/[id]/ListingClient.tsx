@@ -173,11 +173,11 @@ function MarketplaceDetail() {
             disabled={!current}
             onClick={() => setViewer(true)}
             aria-label={t('ldOpenPhoto').replace('{n}', String(photo + 1))}
-            className="group relative block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-2xl border border-border bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-default"
+            className="group relative block aspect-[4/5] max-h-[78vh] w-full cursor-zoom-in overflow-hidden rounded-2xl border border-border bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-default"
           >
             {current ? (
               <>
-                <PhotoImage key={current.url} url={current.url} alt={`${title} (${photo + 1}/${images.length})`} sizes="(min-width: 1024px) 55vw, 100vw" priority className="object-cover transition duration-500 group-hover:scale-[1.02]" />
+                <PhotoImage key={current.url} url={current.url} alt={`${title} (${photo + 1}/${images.length})`} sizes="(min-width: 1024px) 55vw, 100vw" priority className="object-contain" />
                 <span className="pointer-events-none absolute bottom-3 end-3 inline-flex items-center gap-1.5 rounded-full bg-brand-ink/80 px-3 py-1.5 text-sm font-bold text-brand-bone backdrop-blur">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
                   {t('ldZoom')}
@@ -198,9 +198,9 @@ function MarketplaceDetail() {
                     onDoubleClick={() => setViewer(true)}
                     aria-label={t('ldPhotoOf').replace('{n}', String(i + 1)).replace('{total}', String(images.length))}
                     aria-current={i === photo}
-                    className={`relative block aspect-[4/3] w-full overflow-hidden rounded-lg border-2 bg-slate-100 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${i === photo ? 'border-brand-ink' : 'border-transparent opacity-70 hover:opacity-100'}`}
+                    className={`relative block aspect-[4/3] w-full overflow-hidden rounded-lg border-2 bg-black transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${i === photo ? 'border-brand-ink' : 'border-transparent opacity-70 hover:opacity-100'}`}
                   >
-                    <PhotoImage url={img.url} alt="" sizes="(min-width: 1024px) 12vw, 20vw" priority={i === 0} className="object-cover" />
+                    <PhotoImage url={img.url} alt="" sizes="(min-width: 1024px) 12vw, 20vw" priority={i === 0} className="object-contain" />
                   </button>
                 </li>
               ))}

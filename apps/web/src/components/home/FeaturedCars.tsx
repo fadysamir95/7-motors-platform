@@ -143,7 +143,7 @@ export default function FeaturedCars() {
                     href={href}
                     className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgb(30_31_28/0.06),0_12px_28px_-14px_rgb(30_31_28/0.25)] transition duration-300 hover:-translate-y-1.5 hover:shadow-[0_2px_4px_rgb(30_31_28/0.08),0_24px_44px_-18px_rgb(30_31_28/0.4)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
                   >
-                    <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
+                    <div className="relative aspect-[4/5] overflow-hidden bg-black">
                       {photo?.url ? (
                         photo.url.startsWith('/') ? (
                           <Image
@@ -153,7 +153,7 @@ export default function FeaturedCars() {
                             sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
                             placeholder={photo.blur ? 'blur' : 'empty'}
                             blurDataURL={photo.blur}
-                            className="object-cover transition duration-700 group-hover:scale-105"
+                            className="object-contain"
                           />
                         ) : (
                           // User-supplied listing photo from an arbitrary host, so next/image's remotePatterns can't be known.
@@ -163,7 +163,7 @@ export default function FeaturedCars() {
                             alt={title}
                             loading="lazy"
                             referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                            className="h-full w-full object-contain"
                           />
                         )
                       ) : (

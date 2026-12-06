@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { BadRequestException } from '@nestjs/common';
-import { IMAGE_MIME, MAX_IMAGE_BYTES, sniffImage } from '../vehicles/vehicle-images';
+import { MAX_IMAGE_BYTES, sniffImage } from '../vehicles/vehicle-images';
+import { applyBrandFrame } from './brand-frame';
 import { deleteFile, putFile } from '../storage/file-store';
 
 /** Car listing photos are served under this path (see UploadsController) and stored in CarListingImage.url. */
@@ -10,20 +11,21 @@ export const LISTING_IMAGE_PREFIX = '/uploads/listings/';
 export const LISTING_PHOTO_COUNT = 5;
 
 /**
- * Checks every photo first (type from the bytes, never from the name or the declared type), and only then writes
- * them, so a bad fifth photo leaves nothing on disk. Returns the addresses in the same order.
+ * Checks every photo first (type from the bytes, never from the name or the declared type), puts the 7 MOTORS frame
+ * on each (a JPEG is stored, see brand-frame.ts) and only then writes them, so a bad fifth photo leaves nothing on
+ * disk. Returns the addresses in the same order.
  */
 export async function saveListingImages(buffers: Buffer[]): Promise<string[]> {
   if (buffers.length !== LISTING_PHOTO_COUNT) throw new BadRequestException(`Exactly ${LISTING_PHOTO_COUNT} photos required`);
-  const kinds = buffers.map((b) => {
+  buffers.forEach((b) => {
     if (!b?.length || b.length > MAX_IMAGE_BYTES) throw new BadRequestException('A photo is empty or too large');
     const kind = sniffImage(b);
     if (!kind) throw new BadRequestException('Only PNG, JPEG or WebP photos are accepted');
-    return kind;
   });
-  const names = kinds.map((k) => `${randomUUID()}.${k.ext}`);
+  const framed = await Promise.all(buffers.map((b) => applyBrandFrame(b)));
+  const names = framed.map(() => `${randomUUID()}.jpg`);
   try {
-    await Promise.all(names.map((name, i) => putFile('listings', name, buffers[i], IMAGE_MIME[kinds[i].ext])));
+    await Promise.all(names.map((name, i) => putFile('listings', name, framed[i], 'image/jpeg')));
   } catch (e) {
     await removeListingImages(names.map((n) => `${LISTING_IMAGE_PREFIX}${n}`));
     throw e;

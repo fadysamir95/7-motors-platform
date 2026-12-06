@@ -10,7 +10,7 @@ import { createTestApp } from './create-test-app';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n');
-const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+const JPEG = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAEAAQDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKwAf//Z', 'base64');
 
 /** A seller submits a car with exactly five photos. Everything is checked before a file is written, and only a reference comes back. */
 describe('Marketplace: submitting a listing (e2e)', () => {
@@ -89,6 +89,7 @@ describe('Marketplace: submitting a listing (e2e)', () => {
     ['no photos', {}, []],
     ['a file that is not an image', {}, [PNG, PNG, Buffer.from('<?php echo 1;'), PNG, PNG]],
     ['an empty photo', {}, [PNG, PNG, Buffer.alloc(0), PNG, PNG]],
+    ['a photo with image bytes at the start that cannot be decoded', {}, [PNG, PNG, Buffer.concat([PNG.subarray(0, 20), Buffer.alloc(40, 7)]), PNG, PNG]],
   ] as [string, Record<string, string>, Buffer[]][])('rejects %s with 400 and writes nothing', async (_label, over, photos) => {
     const before = { rows: await rows(), files: files() };
     const res = await submit(over, photos);

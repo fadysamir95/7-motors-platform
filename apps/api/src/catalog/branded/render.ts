@@ -7,7 +7,7 @@ import { cutout, visibleBox } from './cutout';
 import { iconSvg } from './icons';
 
 /** Finds a file or folder by walking up from this file (works from `src` under ts-node and from `dist`). */
-function findUp(relative: string): string | null {
+export function findUp(relative: string): string | null {
   let dir = __dirname;
   for (let i = 0; i < 10; i++) {
     const candidate = join(dir, relative);
@@ -19,7 +19,7 @@ function findUp(relative: string): string | null {
   return null;
 }
 
-const templatePath = () => {
+export const templatePath = () => {
   const fromEnv = process.env.BRAND_TEMPLATE_PATH?.trim();
   const found = fromEnv && existsSync(resolve(fromEnv)) ? resolve(fromEnv) : findUp(join('apps', 'web', 'public', 'images', TEMPLATE_FILE)) ?? findUp(join('web', 'public', 'images', TEMPLATE_FILE));
   if (!found) throw new Error(`The 7 MOTORS template was not found (set BRAND_TEMPLATE_PATH): ${TEMPLATE_FILE}`);
