@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { UpdateBusinessHourDto } from './dto/business-hour.dto';
 import { confirmationTokenMatches } from '../orders/order-token';
+import { phoneKey } from '../orders/phone';
 
 import { ACTIVE_BOOKING_STATUSES, BOOKING_MOVES_FROM, RELEASES_SLOT } from './booking-state';
 import { ListBookingsQueryDto } from './dto/booking-admin.dto';
@@ -17,6 +18,40 @@ export class BookingsService {
 
   listServiceTypes() {
     return this.prisma.serviceType.findMany({ where: { isActive: true }, include: { translations: true }, orderBy: { sortOrder: 'asc' } });
+  }
+
+  /**
+   * Booking tracking for people without an account: the booking reference plus the phone used when booking. References
+   * are built from the time, so they can be guessed; the phone is the second factor, and the route is rate limited. A
+   * wrong reference, a wrong phone and a missing booking all answer the same 404, so nothing can be probed. Only a
+   * summary and the status dates go back: no staff notes, staff names, plate, VIN or contact details.
+   */
+  async track(bookingRef: string, phone: string) {
+    const wanted = phoneKey(phone);
+    const booking = wanted
+      ? await this.prisma.serviceBooking.findUnique({
+          where: { bookingRef: bookingRef.trim().toUpperCase() },
+          include: {
+            customer: { select: { phone: true } },
+            model: { select: { name: true } },
+            services: { include: { serviceType: { select: { slug: true, translations: { select: { locale: true, name: true } } } } } },
+            statusHistory: { select: { status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+          },
+        })
+      : null;
+    const matches = booking && (phoneKey(booking.phone) === wanted || phoneKey(booking.customer?.phone) === wanted);
+    if (!booking || !matches) throw new NotFoundException('No booking found with these details');
+    return {
+      bookingRef: booking.bookingRef,
+      status: booking.status,
+      date: booking.date,
+      startTime: booking.startTime,
+      endTime: booking.endTime,
+      createdAt: booking.createdAt,
+      vehicle: { model: booking.model?.name ?? null, year: booking.vehicleYear },
+      services: booking.services.map((x) => ({ slug: x.serviceType.slug, translations: x.serviceType.translations })),
+      history: booking.statusHistory,
+    };
   }
 
   async availableSlots(dateStr: string) {

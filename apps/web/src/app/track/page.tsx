@@ -9,6 +9,8 @@ import { useLocale } from '@/components/LocaleProvider';
 import CarLoader from '@/components/ui/CarLoader';
 import PriceText from '@/components/PriceText';
 import { CheckIcon } from '@/components/ui/Icons';
+import BookingTrack from './BookingTrack';
+import ForgotNumber from './ForgotNumber';
 
 type Tracked = {
   orderNumber: string;
@@ -38,7 +40,11 @@ function remembered(): { orderNumber: string; phone: string } {
 
 function TrackForm() {
   const { t, locale } = useLocale();
-  const fromLink = useSearchParams().get('n') ?? '';
+  const params = useSearchParams();
+  const fromLink = params.get('n') ?? '';
+  const bookingFromLink = params.get('b') ?? '';
+  // A link with ?b= opens the booking tab; anything else opens the order tab.
+  const [tab, setTab] = useState<'order' | 'booking'>(bookingFromLink && !fromLink ? 'booking' : 'order');
   const [orderNumber, setOrderNumber] = useState(fromLink);
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -81,6 +87,20 @@ function TrackForm() {
     <div className="container-xl py-10 md:py-14">
       <div className="mx-auto max-w-xl">
         <h1 className="font-display text-3xl font-extrabold text-brand-ink md:text-4xl">{t('trkTitle')}</h1>
+
+        <div role="tablist" aria-label={t('trkTitle')} className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-brand-ink/5 p-1">
+          {(['order', 'booking'] as const).map((k) => (
+            <button key={k} type="button" role="tab" id={`trk-tab-${k}`} aria-selected={tab === k} aria-controls={`trk-panel-${k}`} onClick={() => setTab(k)} className={`h-11 rounded-lg text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${tab === k ? 'bg-card text-brand-ink shadow-sm' : 'text-muted hover:text-brand-ink'}`}>
+              {k === 'order' ? t('trkTabOrder') : t('trkTabBooking')}
+            </button>
+          ))}
+        </div>
+
+        <div role="tabpanel" id="trk-panel-booking" aria-labelledby="trk-tab-booking" hidden={tab !== 'booking'}>
+          {tab === 'booking' ? <BookingTrack initialRef={bookingFromLink} /> : null}
+        </div>
+
+        <div role="tabpanel" id="trk-panel-order" aria-labelledby="trk-tab-order" hidden={tab !== 'order'}>
         <p className="mt-2 text-muted">{t('trkSub')}</p>
 
         <form onSubmit={submit} noValidate className="mt-6 space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
@@ -97,6 +117,7 @@ function TrackForm() {
             {busy ? (<><CarLoader size="xs" className="[&>svg]:w-9" />{t('trkSearching')}</>) : t('trkSubmit')}
           </button>
         </form>
+        <ForgotNumber kind="order" />
 
         {order ? (
           <section aria-live="polite" className="mt-6 space-y-4">
@@ -141,6 +162,7 @@ function TrackForm() {
             </div>
           </section>
         ) : null}
+        </div>
       </div>
     </div>
   );

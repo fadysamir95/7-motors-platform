@@ -2,6 +2,7 @@ import { Controller, Delete, Get, Post, Patch, Put, Body, Headers, Param, ParseI
 import { BookingsService } from './bookings.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { Throttle } from '@nestjs/throttler';
+import { TrackBookingDto } from './dto/track-booking.dto';
 import { SlotsQueryDto } from './dto/slots-query.dto';
 import { UpdateBusinessHourDto } from './dto/business-hour.dto';
 import { BlockSlotDto, CreateBlockDto, RemoveBlockQueryDto } from './dto/block.dto';
@@ -19,6 +20,13 @@ export class BookingsController {
   @Get('service-types')
   serviceTypes() {
     return this.service.listServiceTypes();
+  }
+
+  /** Public booking tracking: reference plus phone (a POST so the phone never appears in a URL or a log). */
+  @Post('track')
+  @Throttle({ default: { limit: 10, ttl: 600_000 } })
+  track(@Body() dto: TrackBookingDto) {
+    return this.service.track(dto.bookingRef, dto.phone);
   }
 
   /** The weekly opening hours, public so the booking page can say why a day has no appointments. */

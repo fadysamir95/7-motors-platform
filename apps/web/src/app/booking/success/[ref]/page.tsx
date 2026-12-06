@@ -104,6 +104,7 @@ export default function BookingSuccessPage() {
               <ArrowIcon width={16} height={16} />
             </ButtonLink>
             <div className="flex flex-wrap items-center justify-center gap-6 text-sm font-semibold text-brand-ink">
+              <Link href={`/track?b=${encodeURIComponent(ref)}`} className="underline underline-offset-4">{t('trkBkFollow')}</Link>
               <Link href="/booking" className="underline underline-offset-4">{t('bkAnother')}</Link>
               <Link href="/" className="underline underline-offset-4">{t('home')}</Link>
             </div>
