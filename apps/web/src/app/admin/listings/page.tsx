@@ -9,6 +9,7 @@ import { useAdminList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import Modal from '@/components/ui/Modal';
 import PriceText from '@/components/PriceText';
+import type { TranslationKey } from '@/lib/i18n';
 import ListingReviewDialog from '@/components/admin/ListingReviewDialog';
 import ListingDurationDialog from '@/components/admin/ListingDurationDialog';
 import ListingMoreMenu from '@/components/admin/ListingMoreMenu';
@@ -35,6 +36,7 @@ type Listing = {
   inspectionGovernorate?: string | null;
   inspectionAddress?: string | null;
   expiresAt?: string | null;
+  interestCount?: number;
   statusHistory?: { note?: string | null }[];
   rejectionReason?: string | null;
   createdAt: string;
@@ -42,6 +44,9 @@ type Listing = {
   seller?: { fullName?: string | null; phone?: string | null } | null;
   images: { id: string; url: string }[];
 };
+
+/** The words the listing form stores, shown in the page language (an unknown word is shown as it is). */
+const VALUE_LABELS: Record<string, TranslationKey> = { automatic: 'valAutomatic', manual: 'valManual', petrol: 'valPetrol', diesel: 'valDiesel', excellent: 'mkCondExcellent', good: 'mkCondGood', fair: 'mkCondFair' };
 
 /** Whole days until a date (never below 0). */
 function daysLeft(iso?: string | null): number | null {
@@ -53,6 +58,7 @@ function ListingsContent() {
   const params = useSearchParams();
   const [status, setStatus] = useState(params.get('status') ?? '');
   const [page, setPage] = useState(1);
+  const [sortBy, setSortBy] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<Listing | null>(null);
   const [reviewing, setReviewing] = useState<string | null>(null);
@@ -63,7 +69,7 @@ function ListingsContent() {
   const [deleting, setDeleting] = useState<Listing | null>(null);
   const [undoing, setUndoing] = useState<Listing | null>(null);
   const [reason, setReason] = useState('');
-  const list = useAdminList<Listing>('/marketplace/admin/listings', { page, limit: 12, status });
+  const list = useAdminList<Listing>('/marketplace/admin/listings', { page, limit: 12, status, sortBy });
 
   const move = async (l: Listing, next: string, rejectionReason?: string, days?: number) => {
     if (busy) return;
@@ -156,8 +162,12 @@ function ListingsContent() {
           <option value="">{t('admFilterAllStatuses')}</option>
           {Object.keys(STATUS.listing).map((s) => <option key={s} value={s}>{t(STATUS.listing[s].label)}</option>)}
         </select>
-        {status ? (
-          <button type="button" onClick={() => { setStatus(''); setPage(1); }} className="inline-flex items-center gap-1 text-sm font-bold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">
+        <select suppressHydrationWarning aria-label={t('admSortBy')} value={sortBy} onChange={(e) => { setSortBy(e.target.value); setPage(1); }} className={filterControl}>
+          <option value="">{t('mkSortNewest')}</option>
+          <option value="interest">{t('admSortInterest')}</option>
+        </select>
+        {status || sortBy ? (
+          <button type="button" onClick={() => { setStatus(''); setSortBy(''); setPage(1); }} className="inline-flex items-center gap-1 text-sm font-bold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">
             <CloseIcon width={14} height={14} />{t('admClearFilters')}
           </button>
         ) : null}
@@ -169,14 +179,18 @@ function ListingsContent() {
           {list.items.map((l) => (
             <li key={l.id} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
               <div className="relative aspect-[16/10] max-h-64 overflow-hidden bg-slate-100">
+                {/* The photo opens the full review, like the "Review details" button. */}
+                <button type="button" onClick={() => setReviewing(l.id)} aria-label={`${t('admReviewBtn')}: ${l.model?.name ?? ''} ${l.year}`} className="group absolute inset-0 z-0 block cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink">
+                  <span className="pointer-events-none absolute inset-0 z-10 bg-black/0 transition group-hover:bg-black/10" aria-hidden="true" />
+                </button>
                 {l.images[0]?.url ? (
                   // Seller photos come from arbitrary hosts, so next/image's remotePatterns can't be known.
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={l.images[0].url} alt={l.model?.name ?? ''} loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" />
+                  <img src={l.images[0].url} alt={l.model?.name ?? ''} loading="lazy" referrerPolicy="no-referrer" className="pointer-events-none absolute inset-0 -z-0 h-full w-full object-cover" />
                 ) : (
                   <div className="grid h-full w-full place-items-center text-slate-400"><span className="flex flex-col items-center gap-1 text-sm font-semibold"><CarIcon width={40} height={40} strokeWidth={1.2} />{t('admNoPhotos')}</span></div>
                 )}
-                <span className="absolute start-3 top-3"><StatusBadge kind="listing" status={l.status} /></span>
+                <span className="pointer-events-none absolute start-3 top-3 z-20"><StatusBadge kind="listing" status={l.status} /></span>
               </div>
               <div className="flex flex-1 flex-col p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -186,14 +200,19 @@ function ListingsContent() {
                   </div>
                   <p className="shrink-0 text-xl text-brand-ink" dir="ltr"><PriceText value={formatPrice(l.price, locale)} /></p>
                 </div>
-                <p className="mt-2 text-sm text-muted">{[l.transmission, l.fuelType, l.condition].filter(Boolean).join(' · ')}</p>
+                <p className="mt-2 text-sm text-muted">{[l.transmission, l.fuelType, l.condition].filter(Boolean).map((v) => { const k = VALUE_LABELS[v.trim().toLowerCase()]; return k ? t(k) : v; }).join(' · ')}</p>
                 {l.description ? <p className="mt-2 line-clamp-2 text-sm text-brand-ink/80" title={l.description}>{l.description}</p> : null}
                 {l.status === 'REJECTED' && l.rejectionReason ? <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{l.rejectionReason}</p> : null}
-                <p className="mt-3 text-xs text-muted">
-                  {t('admSeller')}: <span className="font-semibold text-brand-ink">{l.sellerName || l.seller?.fullName || '—'}</span>
-                  {l.sellerPhone || l.seller?.phone ? <span dir="ltr"> · {l.sellerPhone || l.seller?.phone}</span> : null} · {formatDateTime(l.createdAt, locale, false)}
-                </p>
+                {/* Name, phone and date are separate pieces with their own direction, so Arabic and Latin text never mix into one line. */}
+                <div className="mt-3 space-y-0.5 text-xs text-muted">
+                  <p className="flex flex-wrap items-baseline gap-x-2">
+                    <span>{t('admSeller')}: <bdi className="font-semibold text-brand-ink">{l.sellerName || l.seller?.fullName || '—'}</bdi></span>
+                    {l.sellerPhone || l.seller?.phone ? <bdi dir="ltr">{l.sellerPhone || l.seller?.phone}</bdi> : null}
+                  </p>
+                  <p>{formatDateTime(l.createdAt, locale, false)}</p>
+                </div>
 
+                {l.interestCount !== undefined ? <p className="mt-2 text-xs font-semibold text-brand-ink">{t('admInterestLine').replace('{n}', String(l.interestCount))}</p> : null}
                 {l.status === 'PUBLISHED' && l.expiresAt ? <p className="mt-2 text-xs font-semibold text-brand-ink">{t('admExpiresLine').replace('{date}', formatDateTime(l.expiresAt, locale, false)).replace('{n}', String(daysLeft(l.expiresAt)))}</p> : null}
 
                 {/* What to do next comes first (solid), then the review button, then the rare actions in the menu. */}

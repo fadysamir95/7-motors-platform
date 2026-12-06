@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { pageParams } from '../common/paging';
+import { CAR_INTEREST_TYPE } from '../wholesale/wholesale.service';
 import { CarListingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -163,23 +164,48 @@ export class MarketplaceService {
     return l;
   }
 
+  /**
+   * How many "I am interested" requests each car has had (all of them, open or closed: it measures demand, not work
+   * left). They are stored as wholesale requests of type CAR_INTEREST whose item's partCode is `car:<listing id>`, so
+   * this reads them in one grouped query, never one per listing. Staff only: the public list never carries it.
+   */
+  private async interestCounts(listingIds: string[]): Promise<Map<string, number>> {
+    if (listingIds.length === 0) return new Map();
+    const rows = await this.prisma.wholesaleRequestItem.groupBy({
+      by: ['partCode'],
+      where: { partCode: { in: listingIds.map((id) => `car:${id}`) }, request: { businessType: CAR_INTEREST_TYPE } },
+      _count: { _all: true },
+    });
+    return new Map(rows.map((r) => [(r.partCode as string).slice(4), r._count._all]));
+  }
+
   async listAdmin(query: any) {
-    const { status, page = 1, limit = 50 } = query;
+    const { status, sortBy, page = 1, limit = 50 } = query;
+    if (sortBy !== undefined && sortBy !== 'newest' && sortBy !== 'interest') throw new BadRequestException('sortBy must be one of: newest, interest');
     const where: any = {};
     if (status) where.status = status;
     const { skip, take, page: pageNo, limit: pageSize } = pageParams(page, limit, 50);
-    const [items, total] = await Promise.all([
-      this.prisma.carListing.findMany({
-        where,
-        // The latest history line tells the staff page whether an extension can still be undone.
-        include: { images: { orderBy: { sortOrder: 'asc' } }, model: true, seller: true, statusHistory: { orderBy: { createdAt: 'desc' }, take: 1, select: { note: true } } },
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take,
-      }),
+    // The latest history line tells the staff page whether an extension can still be undone.
+    const include = { images: { orderBy: { sortOrder: 'asc' as const } }, model: true, seller: true, statusHistory: { orderBy: { createdAt: 'desc' as const }, take: 1, select: { note: true } } };
+
+    if (sortBy === 'interest') {
+      // The count is not a column, so order the (bounded) matching ids by it first, then load only the page asked for.
+      const all = await this.prisma.carListing.findMany({ where, select: { id: true }, orderBy: { createdAt: 'desc' }, take: 2000 });
+      const counts = await this.interestCounts(all.map((l) => l.id));
+      const ordered = all.map((l) => l.id).sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0)); // stable: ties stay newest first
+      const ids = ordered.slice(skip, skip + take);
+      const rows = await this.prisma.carListing.findMany({ where: { id: { in: ids } }, include });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const items = ids.map((id) => ({ ...byId.get(id)!, interestCount: counts.get(id) ?? 0 }));
+      return { items, total: all.length, page: pageNo, limit: pageSize };
+    }
+
+    const [rows, total] = await Promise.all([
+      this.prisma.carListing.findMany({ where, include, orderBy: { createdAt: 'desc' }, skip, take }),
       this.prisma.carListing.count({ where }),
     ]);
-    return { items, total, page: pageNo, limit: pageSize };
+    const counts = await this.interestCounts(rows.map((r) => r.id));
+    return { items: rows.map((r) => ({ ...r, interestCount: counts.get(r.id) ?? 0 })), total, page: pageNo, limit: pageSize };
   }
 
   /**
