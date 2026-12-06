@@ -1,4 +1,5 @@
 'use client';
+import { ACTIVITY, type ActivityKind } from '@/lib/audit-actions';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useLocale } from '@/components/LocaleProvider';
@@ -81,24 +82,7 @@ export function RecentTabs({ orders, bookings, onRetry, className = '' }: { orde
   );
 }
 
-type Kind = 'part' | 'order' | 'booking' | 'listing' | 'vehicle' | 'request';
-const ACTIVITY: { test: RegExp; label: TranslationKey; kind: Kind }[] = [
-  { test: /^POST \/products$/, label: 'dbxActPartAdded', kind: 'part' },
-  { test: /^PATCH \/products\/:id$/, label: 'dbxActPartEdited', kind: 'part' },
-  { test: /^DELETE \/products\/:id$|^product\.delete$/, label: 'dbxActPartDeleted', kind: 'part' },
-  { test: /^POST \/inventory\/:productId\/adjust$/, label: 'dbxActStock', kind: 'part' },
-  { test: /^PATCH \/orders\/:id\/status$/, label: 'dbxActOrderStatus', kind: 'order' },
-  { test: /^POST \/orders\/:id\/payment$/, label: 'dbxActOrderPayment', kind: 'order' },
-  { test: /^PATCH \/orders\/:id\/shipping$/, label: 'dbxActOrderShipping', kind: 'order' },
-  { test: /^POST \/bookings\/:id\/complete$/, label: 'dbxActBookingDone', kind: 'booking' },
-  { test: /^PATCH \/bookings\/:id\/status$/, label: 'dbxActBookingStatus', kind: 'booking' },
-  { test: /^PATCH \/marketplace\/admin\/listings\/:id\/status$/, label: 'dbxActListingStatus', kind: 'listing' },
-  { test: /^PATCH \/marketplace\/admin\/listings\/:id\/extend$/, label: 'dbxActListingExtended', kind: 'listing' },
-  { test: /^DELETE \/marketplace\/admin\/listings\/:id$/, label: 'dbxActListingDeleted', kind: 'listing' },
-  { test: /^POST \/vehicles$/, label: 'dbxActVehicleAdded', kind: 'vehicle' },
-  { test: /^PATCH \/vehicles\/:id$/, label: 'dbxActVehicleEdited', kind: 'vehicle' },
-  { test: /^PATCH \/wholesale\/requests\/:id\/status$/, label: 'dbxActRequest', kind: 'request' },
-];
+type Kind = ActivityKind;
 const ACTIVITY_ICON: Record<Kind, React.ReactNode> = {
   part: <PackageIcon width={18} height={18} />, order: <OrdersIcon width={18} height={18} />, booking: <CalendarIcon width={18} height={18} />,
   listing: <TagIcon width={18} height={18} />, vehicle: <CarIcon width={18} height={18} />, request: <InboxIcon width={18} height={18} />,

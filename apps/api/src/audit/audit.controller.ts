@@ -12,4 +12,10 @@ export class AuditController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN')
   list(@Query() query: AuditQueryDto) { return this.service.list(query); }
+
+  /** What the filters of the activity page offer. Declared next to the list; there is no :id route to clash with. */
+  @Get('facets')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  facets() { return this.service.facets(); }
 }
