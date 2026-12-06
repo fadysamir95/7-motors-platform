@@ -62,6 +62,32 @@ const control =
 /** Only whole, positive numbers are sent: the API turns anything else into a database error. */
 const digits = (value: string) => value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10);
 
+/** Names of the filters in the address (kept short so a shared link stays readable). */
+const PARAMS: Record<keyof Filters, string> = { modelId: 'model', year: 'year', transmission: 'gear', fuelType: 'fuel', minPrice: 'min', maxPrice: 'max', mileage: 'km' };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Reads the filters and page from an address; anything that is not a valid value is ignored, never trusted. */
+function readAddress(search: string, maxYear: number): { filters: Filters; page: number; sort: Sort } {
+  const q = new URLSearchParams(search);
+  const filters: Filters = { ...BLANK };
+  const model = q.get(PARAMS.modelId) ?? '';
+  if (UUID_RE.test(model)) filters.modelId = model;
+  const year = q.get(PARAMS.year) ?? '';
+  if (/^\d{4}$/.test(year) && Number(year) >= 1995 && Number(year) <= maxYear) filters.year = year;
+  const gear = q.get(PARAMS.transmission);
+  if (TRANSMISSIONS.some(([v]) => v === gear)) filters.transmission = gear as string;
+  const fuel = q.get(PARAMS.fuelType);
+  if (FUELS.some(([v]) => v === fuel)) filters.fuelType = fuel as string;
+  for (const k of ['minPrice', 'maxPrice', 'mileage'] as const) {
+    const raw = q.get(PARAMS[k]) ?? '';
+    // Plain digits only: "-5" or "12abc" are not numbers someone typed in a box, so they are ignored, not cleaned up.
+    if (/^\d{1,10}$/.test(raw) && Number(raw) > 0) filters[k] = digits(raw);
+  }
+  const page = Number(q.get('page'));
+  const sort = q.get('sort');
+  return { filters, page: Number.isInteger(page) && page >= 1 && page <= 1000 ? page : 1, sort: isSort(sort) ? sort : 'newest' };
+}
+
 function queryOf(f: Filters, page: number, sort: Sort) {
   const q = new URLSearchParams({ page: String(page), limit: String(LIMIT) });
   if (sort !== 'newest') q.set('sortBy', sort);
@@ -97,11 +123,29 @@ export default function MarketplacePage() {
     };
   }, []);
 
+  // The address is read once, after the first render (reading it earlier would make the server and client disagree).
   useEffect(() => {
-    const wanted = new URLSearchParams(window.location.search).get('sort');
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSort(isSort(wanted) ? wanted : 'newest');
+    const from = readAddress(window.location.search, new Date().getFullYear() + 1);
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setDraft(from.filters);
+    setFilters(from.filters);
+    setPage(from.page);
+    setSort(from.sort);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
+
+  // Keep the address in step with what is on screen, so the page can be shared, reloaded and come back to.
+  useEffect(() => {
+    if (sort === null) return;
+    const url = new URL(window.location.href);
+    for (const name of [...Object.values(PARAMS), 'page', 'sort']) url.searchParams.delete(name);
+    (Object.keys(PARAMS) as (keyof Filters)[]).forEach((k) => {
+      if (filters[k] && !(['minPrice', 'maxPrice', 'mileage'].includes(k) && Number(filters[k]) <= 0)) url.searchParams.set(PARAMS[k], filters[k]);
+    });
+    if (page > 1) url.searchParams.set('page', String(page));
+    if (sort !== 'newest') url.searchParams.set('sort', sort);
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
+  }, [filters, page, sort]);
 
   // Typing in a number box waits a moment before it searches; the lists apply at once through the same path.
   useEffect(() => {
@@ -118,7 +162,16 @@ export default function MarketplacePage() {
     if (sort === null) return; // wait until the address has been read
     let alive = true;
     apiGet<{ items: Listing[]; total: number }>(`/marketplace/listings?${queryOf(filters, page, sort)}`)
-      .then((d) => alive && setResult({ key, items: d.items ?? [], total: d.total ?? 0, totalPages: Math.max(1, Math.ceil((d.total ?? 0) / LIMIT)), failed: false }))
+      .then((d) => {
+        if (!alive) return;
+        const totalPages = Math.max(1, Math.ceil((d.total ?? 0) / LIMIT));
+        // A page number from an old address can be past the last page (listings were sold since): go to the last one.
+        if (page > totalPages) {
+          setPage(totalPages);
+          return;
+        }
+        setResult({ key, items: d.items ?? [], total: d.total ?? 0, totalPages, failed: false });
+      })
       .catch(() => alive && setResult({ key, items: [], total: 0, totalPages: 1, failed: true }));
     return () => {
       alive = false;
@@ -134,10 +187,6 @@ export default function MarketplacePage() {
   const chooseSort = (next: Sort) => {
     setSort(next);
     setPage(1);
-    const url = new URL(window.location.href);
-    if (next === 'newest') url.searchParams.delete('sort');
-    else url.searchParams.set('sort', next);
-    window.history.replaceState(null, '', url);
   };
 
   const set = (k: keyof Filters, numeric = false) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
