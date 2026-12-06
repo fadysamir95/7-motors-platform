@@ -21,7 +21,7 @@ describe('Marketplace: submitting a listing (e2e)', () => {
 
   const http = () => request(app.getHttpServer());
   const fields = (over: Record<string, string | undefined> = {}) => ({
-    modelId, year: '2019', price: '350000', mileage: '82000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', description: `ml-${run}`, ...over,
+    modelId, year: '2019', price: '350000', mileage: '82000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', color: 'red', sellerPhone: '01012345678', description: `ml-${run}`, ...over,
   });
   const submit = (over: Record<string, string | undefined> = {}, photos: Buffer[] = [PNG, PNG, JPEG, PNG, PNG], name = 'photo.png', report?: { data: Buffer; filename: string; contentType: string }) => {
     let req = http().post('/marketplace/listings');
@@ -117,6 +117,11 @@ describe('Marketplace: submitting a listing (e2e)', () => {
     ['unknown transmission', { transmission: 'CVT' }],
     ['unknown fuel', { fuelType: 'Steam' }],
     ['unknown condition', { condition: 'Used' }],
+    ['missing color', { color: undefined }],
+    ['unknown color', { color: 'purple-ish' }],
+    ['missing seller phone', { sellerPhone: undefined }],
+    ['landline as seller phone', { sellerPhone: '0225551234' }],
+    ['letters as seller phone', { sellerPhone: 'call me' }],
     ['description too long', { description: 'x'.repeat(2001) }],
     ['unknown field', { status: 'PUBLISHED' }],
   ])('rejects %s with 400 and writes nothing', async (_label, over) => {
@@ -202,6 +207,15 @@ describe('Marketplace: submitting a listing (e2e)', () => {
       expect(list.find((l) => l.id === created.body.id)?.inspectionReportUrl).toBeTruthy();
       expect(list.find((l) => l.id === plain.body.id)?.inspectionReportUrl).toBeNull();
     });
+  });
+
+  it('stores the color and the seller phone (any usual way of writing it, saved as 01XXXXXXXXX) without returning them', async () => {
+    const res = await submit({ color: 'blue', sellerPhone: '+20 10 1234 5678' });
+    expect(res.status).toBe(201);
+    expect(Object.keys(res.body).sort()).toEqual(['createdAt', 'id', 'status']);
+    const row = await prisma.carListing.findUnique({ where: { id: res.body.id } });
+    expect(row).toMatchObject({ color: 'blue', sellerPhone: '01012345678' });
+    await prisma.carListing.delete({ where: { id: res.body.id } });
   });
 
   it('accepts a listing without a description', async () => {

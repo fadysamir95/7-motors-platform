@@ -47,8 +47,11 @@ const CONFIRM: Record<OrderAction, { title: TranslationKey; ask: TranslationKey;
  * One list for the three order screens (see BoardMode). The row actions ask for confirmation, call the API and only then
  * refresh the list: the order leaves this screen because the server moved it, not because the browser hid it.
  */
-export default function OrdersBoard({ mode }: { mode: BoardMode }) {
+export default function OrdersBoard({ mode: start }: { mode: BoardMode }) {
   const { t, locale } = useLocale();
+  // Sales history and returns are one screen with two tabs; `start` only picks the tab it opens on.
+  const [group, setGroup] = useState<BoardMode>(start);
+  const mode: BoardMode = start === 'active' ? 'active' : group;
   const [cancelled, setCancelled] = useState(false);
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -117,7 +120,13 @@ export default function OrdersBoard({ mode }: { mode: BoardMode }) {
 
   return (
     <div className="container-xl py-6 md:py-8">
-      <PageHeader title={t(COPY[mode].title)} subtitle={t(COPY[mode].sub)} />
+      <PageHeader title={t(mode === 'active' ? COPY.active.title : COPY.sales.title)} subtitle={t(COPY[mode].sub)} />
+      {mode !== 'active' ? (
+        <FilterBar>
+          <button type="button" aria-pressed={mode === 'sales'} className={tab(mode === 'sales')} onClick={() => { setGroup('sales'); setPage(1); }}>{t('ordTabSales')}</button>
+          <button type="button" aria-pressed={mode === 'returns'} className={tab(mode === 'returns')} onClick={() => { setGroup('returns'); setPage(1); }}>{t('ordTabReturns')}</button>
+        </FilterBar>
+      ) : null}
       {mode === 'active' ? (
         <FilterBar>
           <button type="button" aria-pressed={!cancelled} className={tab(!cancelled)} onClick={() => { setCancelled(false); setPage(1); }}>{t('ordViewActive')}</button>

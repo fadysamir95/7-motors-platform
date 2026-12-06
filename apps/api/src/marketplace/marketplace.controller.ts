@@ -9,6 +9,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { MAX_REPORT_BYTES } from './inspection-report';
 import { CreateListingDto } from './dto/create-listing.dto';
+import { UpdateListingStatusDto } from './dto/update-listing-status.dto';
 import { LISTING_PHOTO_COUNT } from './listing-images';
 
 @Controller('marketplace')
@@ -47,7 +48,7 @@ export class MarketplaceController {
   @Patch('admin/listings/:id/status')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'MARKETPLACE_MODERATOR')
-  updateStatus(@Param('id') id: string, @Body() body: any, @CurrentUser() user: any) {
+  updateStatus(@Param('id') id: string, @Body() body: UpdateListingStatusDto, @CurrentUser() user: any) {
     return this.service.updateStatus(id, body.status, body.note, user?.id, body.rejectionReason);
   }
 }

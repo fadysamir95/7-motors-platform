@@ -615,6 +615,10 @@ model CarListing {
   transmission  String
   fuelType      String
   condition     String
+  /** One of LISTING_COLORS (marketplace/dto/create-listing.dto.ts); null on listings made before the field existed. */
+  color         String?
+  /** The seller's mobile, stored as 01XXXXXXXXX. Staff only: never part of a public select. */
+  sellerPhone   String?
   description   String?
   status        CarListingStatus @default(PENDING_REVIEW)
   rejectionReason String?

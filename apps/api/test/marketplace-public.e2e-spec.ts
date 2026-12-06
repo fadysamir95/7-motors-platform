@@ -5,7 +5,7 @@ import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './create-test-app';
 
-const SAFE_KEYS = ['condition', 'description', 'fuelType', 'id', 'images', 'inspectionReportUrl', 'mileage', 'model', 'price', 'publishedAt', 'status', 'transmission', 'year'];
+const SAFE_KEYS = ['color', 'condition', 'description', 'fuelType', 'id', 'images', 'inspectionReportUrl', 'mileage', 'model', 'price', 'publishedAt', 'status', 'transmission', 'year'];
 
 /** What a visitor can read of a car listing: only published or sold ones, and never anything internal. */
 describe('Marketplace: public listing data (e2e)', () => {
@@ -29,6 +29,8 @@ describe('Marketplace: public listing data (e2e)', () => {
         transmission: 'Manual',
         fuelType: 'Petrol',
         condition: 'Good',
+        color: 'red',
+        sellerPhone: '01099887766',
         description: `mp-${run}`,
         status,
         publishedAt: status === 'PUBLISHED' || status === 'SOLD' ? new Date() : null,
@@ -74,7 +76,7 @@ describe('Marketplace: public listing data (e2e)', () => {
 
   it('never reveals the seller, the creating account, the rejection reason or the moderators history', async () => {
     const text = JSON.stringify((await http().get(`/marketplace/listings/${ids.PUBLISHED}`)).body);
-    for (const secret of [userId, 'sellerId', 'createdBy', 'statusHistory', 'rejectionReason', `internal note ${run}`]) expect(text).not.toContain(secret);
+    for (const secret of [userId, 'sellerId', 'createdBy', 'statusHistory', 'rejectionReason', 'sellerPhone', '01099887766', `internal note ${run}`]) expect(text).not.toContain(secret);
   });
 
   it.each(['PENDING_REVIEW', 'APPROVED', 'REJECTED', 'EXPIRED'] as const)('answers 404 for a %s listing, as for one that does not exist', async (status) => {
@@ -94,7 +96,7 @@ describe('Marketplace: public listing data (e2e)', () => {
     const mine = (res.body.items as { id: string; status: string }[]).filter((l) => Object.values(ids).includes(l.id));
     expect(mine.map((l) => l.id)).toEqual([ids.PUBLISHED]);
     const text = JSON.stringify(res.body.items);
-    for (const secret of ['sellerId', 'createdBy', 'statusHistory', 'rejectionReason', `internal note ${run}`, userId]) expect(text).not.toContain(secret);
+    for (const secret of ['sellerId', 'createdBy', 'statusHistory', 'rejectionReason', 'sellerPhone', '01099887766', `internal note ${run}`, userId]) expect(text).not.toContain(secret);
     expect(Object.keys(mine[0]).sort()).toEqual(SAFE_KEYS);
   });
 });

@@ -9,6 +9,7 @@ import { useAdminList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import Modal from '@/components/ui/Modal';
 import PriceText from '@/components/PriceText';
+import ListingReviewDialog from '@/components/admin/ListingReviewDialog';
 import { FilterBar, ListState, PageHeader, Pager, StatusBadge, StatusSelect, filterControl } from '@/components/admin/kit';
 import { CarIcon, CloseIcon } from '@/components/ui/Icons';
 
@@ -22,6 +23,10 @@ type Listing = {
   fuelType: string;
   condition: string;
   description?: string | null;
+  inspectionReportUrl?: string | null;
+  inspectionReportName?: string | null;
+  color?: string | null;
+  sellerPhone?: string | null;
   rejectionReason?: string | null;
   createdAt: string;
   model?: { name: string } | null;
@@ -34,6 +39,9 @@ const NEXT: Record<string, string[]> = {
   APPROVED: ['PUBLISHED', 'REJECTED'],
   PUBLISHED: ['SOLD', 'EXPIRED', 'REJECTED'],
   REJECTED: ['APPROVED'],
+  // Not dead ends: "sold" by mistake goes back to published, an expired listing can be published again.
+  SOLD: ['PUBLISHED'],
+  EXPIRED: ['PUBLISHED'],
 };
 
 function ListingsContent() {
@@ -43,6 +51,7 @@ function ListingsContent() {
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<Listing | null>(null);
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const list = useAdminList<Listing>('/marketplace/admin/listings', { page, limit: 12, status });
 
@@ -114,10 +123,11 @@ function ListingsContent() {
                 {l.status === 'REJECTED' && l.rejectionReason ? <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{l.rejectionReason}</p> : null}
                 <p className="mt-3 text-xs text-muted">
                   {t('admSeller')}: <span className="font-semibold text-brand-ink">{l.seller?.fullName || '—'}</span>
-                  {l.seller?.phone ? <span dir="ltr"> · {l.seller.phone}</span> : null} · {formatDateTime(l.createdAt, locale, false)}
+                  {l.sellerPhone || l.seller?.phone ? <span dir="ltr"> · {l.sellerPhone || l.seller?.phone}</span> : null} · {formatDateTime(l.createdAt, locale, false)}
                 </p>
 
                 <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                  <button type="button" onClick={() => setReviewing(l.id)} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">{t('admReviewBtn')}</button>
                   {l.status === 'PENDING_REVIEW' ? (
                     <>
                       <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'APPROVED')} className="rounded-lg bg-brand-lime px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admApprove')}</button>
@@ -125,6 +135,8 @@ function ListingsContent() {
                     </>
                   ) : l.status === 'APPROVED' ? (
                     <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'PUBLISHED')} className="rounded-lg bg-brand-lime px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admPublish')}</button>
+                  ) : l.status === 'SOLD' || l.status === 'EXPIRED' ? (
+                    <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'PUBLISHED')} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{l.status === 'SOLD' ? t('admUndoSold') : t('admRepublish')}</button>
                   ) : null}
                   <span className="ms-auto">
                     <StatusSelect kind="listing" value={l.status} options={(NEXT[l.status] ?? []).filter((s) => s !== 'REJECTED')} disabled={busy === l.id} label={`${t('admFilterStatus')}: ${l.model?.name ?? ''}`} onChange={(next) => void move(l, next)} />
@@ -136,6 +148,16 @@ function ListingsContent() {
         </ul>
         <Pager page={page} totalPages={list.totalPages} onPage={setPage} />
       </ListState>
+
+      {reviewing && list.items.find((x) => x.id === reviewing) ? (
+        <ListingReviewDialog
+          listing={list.items.find((x) => x.id === reviewing) as Listing}
+          busy={busy === reviewing}
+          onClose={() => setReviewing(null)}
+          onApprove={() => { const l = list.items.find((x) => x.id === reviewing); if (l) void move(l, 'APPROVED'); }}
+          onReject={() => { const l = list.items.find((x) => x.id === reviewing); setReviewing(null); if (l) setRejecting(l); }}
+        />
+      ) : null}
 
       {rejecting ? (
         <Modal title={t('admRejectTitle')} onClose={() => { setRejecting(null); setReason(''); }}>

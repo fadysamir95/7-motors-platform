@@ -1,9 +1,11 @@
 import { Transform, Type } from 'class-transformer';
-import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { normalizeEgyptMobile } from '../../orders/phone';
 
 export const LISTING_TRANSMISSIONS = ['Manual', 'Automatic'] as const;
 export const LISTING_FUELS = ['Petrol', 'Diesel'] as const;
 export const LISTING_CONDITIONS = ['Excellent', 'Good', 'Fair'] as const;
+export const LISTING_COLORS = ['white', 'black', 'silver', 'gray', 'red', 'blue', 'green', 'yellow', 'orange', 'brown', 'beige', 'gold', 'other'] as const;
 
 /**
  * The fields of a new car listing. It arrives as multipart form data next to the five photos, so every value is
@@ -30,6 +32,14 @@ export class CreateListingDto {
 
   @IsIn(LISTING_CONDITIONS)
   condition: (typeof LISTING_CONDITIONS)[number];
+
+  @IsIn(LISTING_COLORS)
+  color: (typeof LISTING_COLORS)[number];
+
+  /** Any usual way of writing an Egyptian mobile; stored as 01XXXXXXXXX and shown to staff only. */
+  @Transform(({ value }) => normalizeEgyptMobile(value) ?? value)
+  @Matches(/^01[0125]\d{8}$/, { message: 'sellerPhone must be an Egyptian mobile number, like 01012345678' })
+  sellerPhone: string;
 
   @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value))
   @IsOptional() @IsString() @MaxLength(2000)

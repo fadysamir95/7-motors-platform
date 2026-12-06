@@ -9,6 +9,7 @@ import { listingUrl } from '@/lib/site-url';
 import { whatsappLink } from '@/lib/whatsapp';
 import { showToast } from '@/lib/toast';
 import type { TranslationKey } from '@/lib/i18n';
+import { colorKey } from '@/lib/car-colors';
 import { useLocale } from '@/components/LocaleProvider';
 import PhotoImage from '@/components/PhotoImage';
 import PhotoLightbox from '@/components/PhotoLightbox';
@@ -31,6 +32,7 @@ type Listing = {
   status: string;
   publishedAt?: string | null;
   inspectionReportUrl?: string | null;
+  color?: string | null;
   model?: { name: string } | null;
   images: { id: string; url: string }[];
 };
@@ -138,6 +140,7 @@ function MarketplaceDetail() {
     { icon: FuelIcon, name: t('fuelType'), value: label(listing.fuelType) },
     { icon: CarIcon, name: t('condition'), value: label(listing.condition) },
     { icon: CarIcon, name: t('year'), value: String(listing.year) },
+    { icon: CarIcon, name: t('nlColor'), value: colorKey(listing.color) ? t(colorKey(listing.color) as TranslationKey) : '' },
   ].filter((s) => s.value);
   const reference = listing.id.slice(0, 8).toUpperCase();
   const url = listingUrl(listing.id);

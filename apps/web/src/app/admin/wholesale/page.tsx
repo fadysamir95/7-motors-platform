@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { apiPatch } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { STATUS } from '@/lib/admin-status';
+import type { TranslationKey } from '@/lib/i18n';
 import { showToast } from '@/lib/toast';
 import { useAdminList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
@@ -88,25 +89,24 @@ function WholesaleContent() {
     { key: 'status', header: t('admFilterStatus'), actions: true, cell: (r) => <StatusSelect kind="wholesale" value={r.status} options={NEXT[r.status] ?? []} disabled={busy === r.id} label={`${t('admFilterStatus')}: ${r.businessName}`} onChange={(next) => void move(r, next)} /> },
   ];
 
-  const filtered = Boolean(status || type);
+  const filtered = Boolean(status);
+  const tabs: [string, TranslationKey][] = [['', 'admTabAll'], ['wholesale', 'admTypeWholesale'], ['parts', 'admTypeParts'], ['alerts', 'admTypeAlert'], ['cars', 'admTypeCar']];
 
   return (
     <div className="container-xl py-6 md:py-8">
       <PageHeader title={t('admWholesaleTitle')} subtitle={t('admWholesaleSub')} />
+      <div role="group" aria-label={t('admType')} className="mt-4 flex gap-2 overflow-x-auto pb-1">
+        {tabs.map(([v, label]) => (
+          <button key={v || 'all'} type="button" aria-pressed={type === v} onClick={() => { setType(v); setPage(1); }} className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${type === v ? 'border-brand-ink bg-brand-ink text-white' : 'border-border bg-card text-brand-ink hover:bg-brand-ink/5'}`}>{t(label)}</button>
+        ))}
+      </div>
       <FilterBar>
         <select suppressHydrationWarning aria-label={t('admFilterStatus')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={filterControl}>
           <option value="">{t('admFilterAllStatuses')}</option>
           {Object.keys(STATUS.wholesale).map((s) => <option key={s} value={s}>{t(STATUS.wholesale[s].label)}</option>)}
         </select>
-        <select suppressHydrationWarning aria-label={t('admType')} value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} className={filterControl}>
-          <option value="">{t('admType')}: {t('admAll')}</option>
-          <option value="parts">{t('admTypeParts')}</option>
-          <option value="alerts">{t('admTypeAlert')}</option>
-          <option value="cars">{t('admTypeCar')}</option>
-          <option value="wholesale">{t('admTypeWholesale')}</option>
-        </select>
         {filtered ? (
-          <button type="button" onClick={() => { setStatus(''); setType(''); setPage(1); }} className="inline-flex items-center gap-1 text-sm font-bold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">
+          <button type="button" onClick={() => { setStatus(''); setPage(1); }} className="inline-flex items-center gap-1 text-sm font-bold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">
             <CloseIcon width={14} height={14} />{t('admClearFilters')}
           </button>
         ) : null}

@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { pageParams } from '../common/paging';
-import { Prisma } from '@prisma/client';
+import { CarListingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateListingDto } from './dto/create-listing.dto';
+import { LISTING_MOVES_FROM } from './listing-state';
 import { removeListingImages, saveListingImages } from './listing-images';
 import { cleanReportName, removeInspectionReport, saveInspectionReport } from './inspection-report';
 
@@ -19,6 +20,7 @@ const PUBLIC_LISTING_SELECT = {
   transmission: true,
   fuelType: true,
   condition: true,
+  color: true,
   description: true,
   status: true,
   publishedAt: true,
@@ -68,6 +70,8 @@ export class MarketplaceService {
           transmission: dto.transmission,
           fuelType: dto.fuelType,
           condition: dto.condition,
+          color: dto.color,
+          sellerPhone: dto.sellerPhone,
           description: dto.description,
           status: 'PENDING_REVIEW',
           inspectionReportUrl: reportUrl,
@@ -151,14 +155,29 @@ export class MarketplaceService {
     return { items, total, page: pageNo, limit: pageSize };
   }
 
-  async updateStatus(id: string, status: string, note?: string, userId?: string, rejectionReason?: string) {
-    const listing = await this.getListing(id);
-    const data: any = { status };
-    if (status === 'PUBLISHED') data.publishedAt = new Date();
+  /**
+   * Moves a listing to a new status if that move is allowed (listing-state.ts). The change is one conditional update on
+   * the status the listing has now, so a repeat or a concurrent click cannot apply twice (409), and the history row is
+   * written in the same transaction. Leaving SOLD clears the sold date; republishing keeps the first publish date.
+   */
+  async updateStatus(id: string, status: CarListingStatus, note?: string, userId?: string, rejectionReason?: string) {
+    const listing = await this.prisma.carListing.findUnique({ where: { id }, select: { id: true, status: true, publishedAt: true } });
+    if (!listing) throw new NotFoundException('Listing not found');
+    const from = LISTING_MOVES_FROM[status];
+    if (!from.includes(listing.status)) throw new ConflictException(`A ${listing.status} listing cannot become ${status}`);
+
+    const data: Prisma.CarListingUpdateManyMutationInput = { status };
+    if (status === 'PUBLISHED' && (listing.status === 'APPROVED' || listing.status === 'REJECTED' || !listing.publishedAt)) data.publishedAt = new Date();
     if (status === 'SOLD') data.soldAt = new Date();
+    if (listing.status === 'SOLD') data.soldAt = null;
     if (rejectionReason) data.rejectionReason = rejectionReason;
-    const updated = await this.prisma.carListing.update({ where: { id }, data });
-    await this.prisma.carListingStatusHistory.create({ data: { listingId: id, status: status as any, note, changedBy: userId } });
-    return updated;
+    if (status !== 'REJECTED' && listing.status === 'REJECTED') data.rejectionReason = null;
+
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.carListing.updateMany({ where: { id, status: listing.status }, data });
+      if (claimed.count !== 1) throw new ConflictException('The listing was changed by someone else, reload and try again');
+      await tx.carListingStatusHistory.create({ data: { listingId: id, status, note, changedBy: userId } });
+      return tx.carListing.findUniqueOrThrow({ where: { id } });
+    });
   }
 }

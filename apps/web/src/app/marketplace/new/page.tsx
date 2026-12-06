@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { apiGet, apiPostForm } from '@/lib/api';
 import { newId } from '@/lib/uuid';
 import type { TranslationKey } from '@/lib/i18n';
+import { CAR_COLORS } from '@/lib/car-colors';
+import { normalizeEgyptMobile } from '@/lib/phone';
 import { useLocale } from '@/components/LocaleProvider';
 import CarLoader from '@/components/ui/CarLoader';
 import { ButtonLink } from '@/components/ui/Button';
@@ -27,9 +29,9 @@ const CONDITIONS: [string, TranslationKey][] = [['Excellent', 'mkCondExcellent']
 
 type Model = { id: string; name: string };
 type Photo = { id: string; blob: Blob; preview: string };
-type Form = { modelId: string; year: string; condition: string; transmission: string; fuelType: string; mileage: string; price: string; description: string };
+type Form = { modelId: string; year: string; condition: string; color: string; sellerPhone: string; transmission: string; fuelType: string; mileage: string; price: string; description: string };
 
-const BLANK: Form = { modelId: '', year: '', condition: 'Good', transmission: 'Manual', fuelType: 'Petrol', mileage: '', price: '', description: '' };
+const BLANK: Form = { modelId: '', year: '', condition: 'Good', color: '', sellerPhone: '', transmission: 'Manual', fuelType: 'Petrol', mileage: '', price: '', description: '' };
 const digits = (v: string) => v.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10);
 
 /** True when the first bytes are those of a PNG, JPEG or WebP: the file name and the type the browser reports come from the extension and prove nothing. */
@@ -39,9 +41,32 @@ async function looksLikeImage(file: Blob): Promise<boolean> {
   return (b[0] === 0x89 && ascii(1, 4) === 'PNG') || (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) || (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP');
 }
 
+/** Loads the brand logo once; null if it cannot be loaded (the photo is then sent without a watermark). */
+let logoPromise: Promise<ImageBitmap | null> | null = null;
+function loadLogo(): Promise<ImageBitmap | null> {
+  logoPromise ??= fetch('/brand/logo-dark-bg.png')
+    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('logo'))))
+    .then((b) => createImageBitmap(b))
+    .catch(() => null);
+  return logoPromise;
+}
+
+/** Stamps the logo in the bottom corner, about a quarter of the photo wide, with a soft shadow so it reads on light and dark photos. */
+function stampLogo(ctx: CanvasRenderingContext2D, logo: ImageBitmap, width: number, height: number) {
+  const w = Math.max(80, Math.round(width * 0.24));
+  const h = Math.round((w * logo.height) / logo.width);
+  const margin = Math.round(width * 0.025);
+  ctx.save();
+  ctx.globalAlpha = 0.85;
+  ctx.shadowColor = 'rgba(0,0,0,0.65)';
+  ctx.shadowBlur = Math.round(w * 0.06);
+  ctx.drawImage(logo, width - w - margin, height - h - margin, w, h);
+  ctx.restore();
+}
+
 /**
  * Shrinks a phone photo (often 5-10 MB) to a JPEG of at most 1600 px on the long side, which is plenty for the
- * marketplace and far below the upload limit. If the browser cannot decode it, the original is used only when its bytes
+ * marketplace and far below the upload limit, and stamps the 7 MOTORS logo on it. If the browser cannot decode it, the original is used only when its bytes
  * really are an accepted image and it is small enough; otherwise null.
  */
 async function prepare(file: File): Promise<Blob | null> {
@@ -51,8 +76,11 @@ async function prepare(file: File): Promise<Blob | null> {
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const ctx = canvas.getContext('2d');
+    ctx?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
+    const logo = await loadLogo();
+    if (ctx && logo) stampLogo(ctx, logo, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
     if (blob && blob.size <= MAX_BYTES) return blob;
   } catch {
@@ -80,7 +108,7 @@ export default function NewListingPage() {
 
   useEffect(() => {
     let alive = true;
-    apiGet<Model[] | { items: Model[] }>('/vehicles?active=true')
+    apiGet<Model[] | { items: Model[] }>('/vehicles?active=true&topLevel=true')
       .then((d) => alive && setModels((Array.isArray(d) ? d : d.items ?? []).map((m) => ({ id: m.id, name: m.name }))))
       .catch(() => alive && setProblem(t('nlError')));
     return () => {
@@ -125,6 +153,15 @@ export default function NewListingPage() {
     else if (picked.length > room) setPhotoNote(t('nlPhotoExtra'));
   };
 
+  // Moves a photo to the first place: the first photo is the main one.
+  const makeMain = (id: string) => {
+    setPhotos((list) => {
+      const picked = list.find((p) => p.id === id);
+      return picked ? [picked, ...list.filter((p) => p.id !== id)] : list;
+    });
+    setPhotoNote('');
+  };
+
   const removePhoto = (id: string) => {
     setPhotos((list) => {
       const gone = list.find((p) => p.id === id);
@@ -145,6 +182,8 @@ export default function NewListingPage() {
     if (!form.year) next.year = t('prRequired');
     if (!form.price || Number(form.price) <= 0) next.price = t('nlPriceInvalid');
     if (form.mileage === '') next.mileage = t('nlMileageInvalid');
+    if (!form.color) next.color = t('prRequired');
+    if (!normalizeEgyptMobile(form.sellerPhone)) next.sellerPhone = t('prPhoneInvalid');
     if (photos.length !== PHOTOS) next.photos = t('nlPhotosNeed');
     setErrors(next);
     setProblem('');
@@ -157,7 +196,8 @@ export default function NewListingPage() {
     setSending(true);
     try {
       const body = new FormData();
-      (['modelId', 'year', 'price', 'mileage', 'transmission', 'fuelType', 'condition'] as const).forEach((k) => body.append(k, form[k]));
+      (['modelId', 'year', 'price', 'mileage', 'transmission', 'fuelType', 'condition', 'color'] as const).forEach((k) => body.append(k, form[k]));
+      body.append('sellerPhone', normalizeEgyptMobile(form.sellerPhone) ?? form.sellerPhone);
       if (form.description.trim()) body.append('description', form.description.trim());
       photos.forEach((p, i) => body.append('photos', p.blob, `photo-${i + 1}.jpg`));
       if (report) body.append('report', report, report.name);
@@ -223,8 +263,8 @@ export default function NewListingPage() {
     <div>
       <label htmlFor={id} className={label}>{t(labelKey)}</label>
       <div className="relative">
-        <input id={id} inputMode="numeric" dir="ltr" autoComplete="off" className={`${field} pe-16 text-start`} value={form[key]} onChange={set(key, true)} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `${id}-err` : undefined} />
-        <span className="pointer-events-none absolute end-4 top-1/2 mt-[3px] -translate-y-1/2 text-sm font-bold text-muted">{suffix}</span>
+        <input id={id} inputMode="numeric" dir="ltr" autoComplete="off" className={`${field} pr-16 text-left`} value={form[key]} onChange={set(key, true)} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `${id}-err` : undefined} />
+        <span className="pointer-events-none absolute right-4 top-1/2 mt-[3px] -translate-y-1/2 text-sm font-bold text-muted">{suffix}</span>
       </div>
       {errors[key] ? <p id={`${id}-err`} className={errorText}>{errors[key]}</p> : null}
     </div>
@@ -244,6 +284,7 @@ export default function NewListingPage() {
               {select('nl-modelId', 'modelId', 'model', models.map((m) => [m.id, m.name]), t('nlPickModel'))}
               {select('nl-year', 'year', 'year', years.map((y) => [y, y]), '—')}
               {select('nl-condition', 'condition', 'condition', CONDITIONS.map(([v, k]) => [v, t(k)]))}
+              {select('nl-color', 'color', 'nlColor', CAR_COLORS.map(([v, k]) => [v, t(k)]), t('nlColorPick'))}
             </div>
           </section>
 
@@ -254,6 +295,12 @@ export default function NewListingPage() {
               {select('nl-fuelType', 'fuelType', 'fuelType', FUELS.map(([v, k]) => [v, t(k)]))}
               {number('nl-mileage', 'mileage', 'mileage', t('km'))}
               {number('nl-price', 'price', 'askingPrice', 'EGP')}
+            </div>
+            <div>
+              <label htmlFor="nl-sellerPhone" className={label}>{t('nlSellerPhone')}</label>
+              <input id="nl-sellerPhone" type="tel" inputMode="tel" dir="ltr" autoComplete="tel" className={`${field} text-left`} value={form.sellerPhone} onChange={set('sellerPhone')} aria-invalid={Boolean(errors.sellerPhone)} aria-describedby="nl-sellerPhone-hint" />
+              <p id="nl-sellerPhone-hint" className="mt-1 text-xs text-muted">{t('nlSellerPhoneHint')}</p>
+              {errors.sellerPhone ? <p className={errorText}>{errors.sellerPhone}</p> : null}
             </div>
             <div>
               <label htmlFor="nl-description" className={label}>{t('description')}</label>
@@ -282,6 +329,7 @@ export default function NewListingPage() {
                         <button type="button" onClick={() => removePhoto(photo.id)} aria-label={t('nlRemovePhoto').replace('{n}', String(i + 1))} className="absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-brand-ink/80 text-brand-bone transition hover:bg-brand-ink focus-visible:outline-2 focus-visible:outline-brand-lime">
                           <CloseIcon width={14} height={14} />
                         </button>
+                        {i > 0 ? <button type="button" onClick={() => makeMain(photo.id)} className="absolute inset-x-2 bottom-2 rounded-lg bg-brand-ink/85 px-2 py-1.5 text-xs font-bold text-brand-bone transition hover:bg-brand-ink focus-visible:outline-2 focus-visible:outline-brand-lime">{t('nlMakeMain')}</button> : null}
                       </>
                     ) : (
                       <span className="grid h-full w-full place-items-center text-xl font-bold text-slate-300" aria-hidden="true">{i + 1}</span>
