@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/components/LocaleProvider';
 import { useCartCount } from '@/lib/cart';
 import HeaderSearch from '@/components/HeaderSearch';
+import MyCarButton from '@/components/MyCarButton';
 import { apiGet } from '@/lib/api';
 import { STAFF_ROLES } from '@/components/admin/AdminContext';
 import { CartIcon, CloseIcon, MenuIcon } from '@/components/ui/Icons';
@@ -190,6 +191,7 @@ export default function Header() {
             </Link>
           ) : null}
           <HeaderSearch />
+          <MyCarButton variant="bar" />
           <Link
             href="/cart"
             aria-label={cartCount > 0 ? `${t('cart')} (${cartCount})` : t('cart')}
@@ -259,6 +261,9 @@ export default function Header() {
                 </li>
               );
             })}
+            <li className="sm:hidden">
+              <MyCarButton variant="menu" onOpen={() => setOpen(false)} />
+            </li>
             {isStaff ? (
               <li className="sm:hidden">
                 <Link href="/admin/notifications" className="flex items-center justify-between rounded-lg px-3 py-3 text-base font-medium text-brand-bone/90 transition hover:bg-white/5">

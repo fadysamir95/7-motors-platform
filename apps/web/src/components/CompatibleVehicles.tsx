@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { useLocale } from '@/components/LocaleProvider';
 
 export type CompatLink = {
+  modelId?: string;
   model?: { name: string; parent?: { name: string } | null } | null;
   years?: { year: number; variantId?: string | null; variant?: { engineType?: { name: string } | null } | null }[];
 };

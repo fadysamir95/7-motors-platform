@@ -12,6 +12,7 @@ import PriceTag from '@/components/PriceTag';
 import EnglishName from '@/components/EnglishName';
 import CountryOrigin from '@/components/CountryOrigin';
 import CompatibleVehicles, { type CompatLink } from '@/components/CompatibleVehicles';
+import FitBadge from '@/components/FitBadge';
 import { partName } from '@/lib/part-name';
 import { ArrowIcon, CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
 
@@ -172,6 +173,7 @@ export default function PartDetails({
           {inStock && available <= 5 ? <span className="text-sm font-semibold text-red-700">{t('pdStockLeft').replace('{n}', String(available))}</span> : null}
         </div>
         <Title id={titleId} className="mt-3 text-2xl font-extrabold leading-snug text-brand-ink">{name}</Title>
+        <FitBadge compatibility={product.compatibility} className="mt-2" />
         <EnglishName translations={product.translations} />
         <CountryOrigin value={product.countryOfOrigin} size="md" className="mt-3" />
         <p className="mt-3 text-3xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>

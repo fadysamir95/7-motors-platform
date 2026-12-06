@@ -9,6 +9,7 @@ import PhotoImage from '@/components/PhotoImage';
 import { useLocale } from '@/components/LocaleProvider';
 import { Button } from '@/components/ui/Button';
 import PriceTag from '@/components/PriceTag';
+import FitBadge from '@/components/FitBadge';
 import { CartIcon, CheckIcon, PartsIcon } from '@/components/ui/Icons';
 import type { PartProduct } from '@/components/PartDetails';
 
@@ -70,6 +71,7 @@ export default function RelatedParts({ ids }: { ids: string[] }) {
                 <h3 className="line-clamp-2 min-h-[2.75rem] px-3 pt-3 text-sm font-bold leading-snug text-brand-ink">{name}</h3>
               </Link>
               <div className="mt-auto p-3 pt-2">
+                <FitBadge compatibility={p.compatibility} className="mb-1.5" />
                 <p className="text-lg text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}><PriceTag product={p} /></p>
                 <Button className={`mt-2 w-full whitespace-nowrap px-3 py-2 text-sm ${done ? 'bg-brand-ink text-brand-bone hover:bg-brand-ink' : ''}`} disabled={state[p.id] === 'adding'} aria-busy={state[p.id] === 'adding'} onClick={() => void add(p)}>
                   {done ? (<><CheckIcon width={16} height={16} className="text-brand-lime" />{t('cartAddedShort')}</>) : (<><CartIcon width={16} height={16} />{t('addToCart')}</>)}

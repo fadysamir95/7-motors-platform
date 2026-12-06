@@ -9,6 +9,7 @@ import HoverGallery from '@/components/HoverGallery';
 import CountryOrigin from '@/components/CountryOrigin';
 import PriceTag from '@/components/PriceTag';
 import EnglishName from '@/components/EnglishName';
+import FitBadge from '@/components/FitBadge';
 import { partName } from '@/lib/part-name';
 import { useLocale } from '@/components/LocaleProvider';
 import { Badge, Skeleton } from '@/components/ui/Feedback';
@@ -365,6 +366,7 @@ export default function VehiclePartsPage() {
                           </button>
                         </h2>
                         <EnglishName translations={p.translations} compact />
+                        <FitBadge compatibility={p.compatibility} className="mt-2" />
                         <CountryOrigin value={p.countryOfOrigin} className="mt-2" />
                         <dl className="mt-2 space-y-0.5 text-sm text-muted">
                           {p.partCode ? (

@@ -13,6 +13,8 @@ import CarLoader from '@/components/ui/CarLoader';
 import HoverGallery from '@/components/HoverGallery';
 import CountryOrigin from '@/components/CountryOrigin';
 import PriceTag from '@/components/PriceTag';
+import FitBadge from '@/components/FitBadge';
+import { useMyCar } from '@/lib/my-car';
 import type { PartProduct } from '@/components/PartDetails';
 import { CartIcon, CloseIcon, PartsIcon, SearchIcon } from '@/components/ui/Icons';
 
@@ -30,6 +32,9 @@ export default function SearchResults() {
   const [result, setResult] = useState<Result | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [prevQ, setPrevQ] = useState(q);
+  const car = useMyCar();
+  const [onlyMine, setOnlyMine] = useState(false);
+  const filterByCar = onlyMine && car !== null;
 
   // A new search starts again from the first page (state adjusted while rendering, not in an effect).
   if (prevQ !== q) {
@@ -38,11 +43,16 @@ export default function SearchResults() {
     setPage(1);
   }
 
-  const key = `${q}|${attempt}`;
+  const key = `${q}|${attempt}|${filterByCar ? `${car?.modelId}|${car?.variantId ?? ''}|${car?.year ?? ''}` : ''}`;
   useEffect(() => {
     if (!q) return;
     let alive = true;
     const qs = new URLSearchParams({ search: q, limit: String(PAGE_SIZE), page: String(page) });
+    if (filterByCar && car) {
+      qs.set('modelId', car.modelId);
+      if (car.variantId) qs.set('variantId', car.variantId);
+      if (car.year) qs.set('year', String(car.year));
+    }
     apiGet(`/products?${qs.toString()}`)
       .then((d) => {
         if (!alive) return;
@@ -53,7 +63,7 @@ export default function SearchResults() {
     return () => {
       alive = false;
     };
-  }, [q, page, key]);
+  }, [q, page, key, filterByCar, car]);
 
   const loadingFirst = Boolean(q) && result?.key !== key;
   const loadingMore = !loadingFirst && result !== null && result.page !== page;
@@ -103,6 +113,13 @@ export default function SearchResults() {
         </button>
       </form>
 
+      {q && car ? (
+        <label className="mt-4 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-brand-ink">
+          <input type="checkbox" checked={onlyMine} onChange={(e) => { setOnlyMine(e.target.checked); setPage(1); }} className="h-4 w-4" />
+          {t('mcOnlyMine')}
+        </label>
+      ) : null}
+
       {!q ? (
         <p className="mt-8 text-muted">{t('hsEmptyHint')}</p>
       ) : loadingFirst ? (
@@ -144,6 +161,7 @@ export default function SearchResults() {
                     </Link>
                     <div className="flex flex-1 flex-col px-4 pb-4">
                       <CountryOrigin value={p.countryOfOrigin} className="mt-2 self-start" />
+                      <FitBadge compatibility={p.compatibility} className="mt-2" />
                       {p.partCode ? <p className="mt-2 text-sm text-muted">{t('partsCode')}: <span className="font-semibold text-slate-700" dir="ltr">{p.partCode}</span></p> : null}
                       <p className="mt-3 text-xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}><PriceTag product={p} /></p>
                       <Button className="mt-3 w-full whitespace-nowrap px-3" disabled={!inStock || adding === p.id} aria-busy={adding === p.id} onClick={() => void add(p)}>
