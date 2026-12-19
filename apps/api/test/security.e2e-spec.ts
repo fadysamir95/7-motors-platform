@@ -130,6 +130,7 @@ describe('Staff area security (e2e)', () => {
         'public POST /auth/login',
         'public POST /auth/register',
         'optional POST /cart/items',
+        'login POST /cart/merge',
         'public POST /cart/session',
         'optional POST /marketplace/listings',
         'optional POST /orders/checkout',

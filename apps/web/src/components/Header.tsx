@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/components/LocaleProvider';
-import { useCartCount } from '@/lib/cart';
+import { notifyCartChanged, useCartCount } from '@/lib/cart';
 import HeaderSearch from '@/components/HeaderSearch';
 import MyCarButton from '@/components/MyCarButton';
 import FavoritesLink from '@/components/FavoritesLink';
@@ -46,6 +46,7 @@ export default function Header() {
     } catch {
       // Storage can be blocked; the state below still clears the UI.
     }
+    notifyCartChanged(); // the badge must stop showing the account's cart
     setSignedIn(false);
     setIsStaff(false);
     setOpenAt(null);

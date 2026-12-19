@@ -40,19 +40,52 @@ export async function ensureSession(): Promise<string> {
   return sessionId;
 }
 
+/** Whether this browser could have a cart to ask the API about: a guest secret or a signed-in account. */
+function hasToken(): boolean {
+  try {
+    return Boolean(localStorage.getItem('token'));
+  } catch {
+    return false;
+  }
+}
+
+function hasCartSource(): boolean {
+  return Boolean(getSessionId()) || hasToken();
+}
+
+/** The API says there is no cart to read (no guest secret and no valid sign-in): same as an empty cart. */
+const isNoCart = (e: unknown) => e instanceof Error && /Sign in or start a cart session/i.test(e.message);
+
 /** Tells the header badge (and any open cart page) that the cart changed. */
 export function notifyCartChanged() {
   window.dispatchEvent(new Event(CHANGED_EVENT));
 }
 
+/**
+ * Right after sign-in: moves the guest cart into the account's cart, forgets the guest secret and refreshes the badge.
+ * If the call fails the guest cart and its secret are kept (nothing is lost) and the next sign-in tries again.
+ */
+export async function mergeGuestCart() {
+  if (getSessionId()) {
+    try {
+      await apiPost('/cart/merge');
+      forgetSession();
+    } catch (e) {
+      if (isStaleSession(e)) forgetSession(); // the guest cart no longer exists
+    }
+  }
+  notifyCartChanged();
+}
+
 export async function addToCart(productId: string, quantity = 1) {
   const qty = Math.min(99, Math.max(1, Math.round(quantity) || 1));
-  await ensureSession();
+  if (!hasToken()) await ensureSession(); // a signed-in account has its own cart: no guest cart is made for it
   try {
     await apiPost('/cart/items', { productId, quantity: qty });
   } catch (e) {
-    if (!isStaleSession(e)) throw e;
-    forgetSession();
+    // A stale guest secret, or a saved sign-in the server no longer accepts: start a fresh guest cart and try once more.
+    if (!isStaleSession(e) && !isNoCart(e)) throw e;
+    if (isStaleSession(e)) forgetSession();
     await ensureSession();
     await apiPost('/cart/items', { productId, quantity: qty });
   }
@@ -64,15 +97,15 @@ export function useCartCount(): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
     const refresh = () => {
-      const sessionId = getSessionId();
-      if (!sessionId) return; // never asks the API (and never creates a cart) for visitors who have not added anything
+      if (!hasCartSource()) {
+        setCount(0); // never asks the API (and never creates a cart) for visitors who have not added anything; also clears the badge after sign-out
+        return;
+      }
       apiGet('/cart')
         .then((cart) => setCount((cart?.items ?? []).reduce((sum: number, i: { quantity: number }) => sum + i.quantity, 0)))
         .catch((e) => {
-          if (isStaleSession(e)) {
-            forgetSession();
-            setCount(0);
-          }
+          if (isStaleSession(e)) forgetSession();
+          if (isStaleSession(e) || isNoCart(e)) setCount(0);
         });
     };
     refresh();
@@ -105,11 +138,10 @@ export type CartItem = {
 
 /** The current cart. Resolves to an empty cart without calling the API when nothing was ever added in this browser. */
 export function fetchCart(): Promise<{ items: CartItem[] }> {
-  const sessionId = getSessionId();
-  if (!sessionId) return Promise.resolve({ items: [] });
+  if (!hasCartSource()) return Promise.resolve({ items: [] });
   return apiGet('/cart').catch((e) => {
-    if (!isStaleSession(e)) throw e;
-    forgetSession();
+    if (isStaleSession(e)) forgetSession();
+    else if (!isNoCart(e)) throw e;
     return { items: [] };
   });
 }

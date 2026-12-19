@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { notFound, usePathname, useRouter } from 'next/navigation';
 import { apiGet } from '@/lib/api';
+import { notifyCartChanged } from '@/lib/cart';
 import { useLocale } from '@/components/LocaleProvider';
 import CarLoader from '@/components/ui/CarLoader';
 import { AdminContext, STAFF_ROLES } from '@/components/admin/AdminContext';
@@ -173,6 +174,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     } catch {
       // Storage can be blocked; leaving the page still ends the session in this tab.
     }
+    notifyCartChanged();
     router.push('/');
   }, [router]);
 

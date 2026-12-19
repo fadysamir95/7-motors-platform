@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { apiGet, apiPost } from '@/lib/api';
+import { mergeGuestCart } from '@/lib/cart';
 import { useLocale } from '@/components/LocaleProvider';
 import { STAFF_ROLES } from '@/components/admin/AdminContext';
 import CarLoader from '@/components/ui/CarLoader';
@@ -38,6 +39,7 @@ function LoginForm() {
     try {
       const res = await apiPost('/auth/login', { email: email.trim(), password });
       localStorage.setItem('token', res.accessToken);
+      await mergeGuestCart(); // the cart built before signing in follows the account (never blocks the sign-in)
       // Staff land on the dashboard, everyone else where they came from (or the home page).
       let staff = false;
       try {

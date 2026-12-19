@@ -76,6 +76,35 @@ export class CartService {
     return this.prisma.cartItem.delete({ where: { id: itemId } });
   }
 
+  /**
+   * Moves a guest cart into the signed-in account's cart (called right after sign-in).
+   * The guest cart is claimed by deleting it inside the transaction, so two simultaneous calls cannot add its lines twice
+   * (the loser finds nothing). A part that is no longer on sale is dropped; a merged line is held at the cap.
+   */
+  async mergeGuestCart(userId: string, sessionId: string | undefined) {
+    if (!sessionId || !SESSION_ID_RE.test(sessionId)) throw new BadRequestException('Invalid cart session');
+    return this.prisma.$transaction(async (tx) => {
+      const guest = await tx.cart.findUnique({ where: { sessionId }, include: { items: { include: { product: { select: { isActive: true, isPublished: true } } } } } });
+      if (!guest || guest.userId) return { merged: 0 }; // unknown or already merged: nothing to do
+      const claimed = await tx.cart.deleteMany({ where: { id: guest.id } });
+      if (claimed.count === 0) return { merged: 0 };
+      let account = await tx.cart.findUnique({ where: { userId } });
+      if (!account) account = await tx.cart.create({ data: { userId } });
+      let merged = 0;
+      for (const line of guest.items) {
+        if (!line.product.isActive || !line.product.isPublished) continue;
+        const item = await tx.cartItem.upsert({
+          where: { cartId_productId: { cartId: account.id, productId: line.productId } },
+          create: { cartId: account.id, productId: line.productId, quantity: Math.min(line.quantity, MAX_CART_QUANTITY) },
+          update: { quantity: { increment: line.quantity } },
+        });
+        if (item.quantity > MAX_CART_QUANTITY) await tx.cartItem.update({ where: { id: item.id }, data: { quantity: MAX_CART_QUANTITY } });
+        merged += 1;
+      }
+      return { merged };
+    });
+  }
+
   async clear(userId?: string, sessionId?: string) {
     const cart = await this.getOrCreateCart(userId, sessionId);
     await this.prisma.cartItem.deleteMany({ where: { cartId: cart.id } });

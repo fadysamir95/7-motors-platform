@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { CartService } from './cart.service';
 import { AddCartItemDto, UpdateCartItemDto } from './dto/cart-item.dto';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @Controller('cart')
 export class CartController {
@@ -25,6 +26,13 @@ export class CartController {
   get(@Req() req: any, @Headers('x-session-id') sessionId?: string) {
     const { userId, sessionId: sid } = this.ids(req, sessionId);
     return this.service.getCart(userId, sid);
+  }
+
+  /** After sign-in: moves this browser's guest cart (x-session-id) into the account's cart. */
+  @Post('merge')
+  @UseGuards(JwtAuthGuard)
+  merge(@Req() req: any, @Headers('x-session-id') sessionId?: string) {
+    return this.service.mergeGuestCart(req.user.id as string, sessionId);
   }
 
   @Post('items')

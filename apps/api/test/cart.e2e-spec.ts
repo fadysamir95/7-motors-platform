@@ -185,6 +185,91 @@ describe('Cart (e2e)', () => {
     });
   });
 
+  describe('merging a guest cart at sign-in', () => {
+    const register = async (tag: string) => {
+      const email = `cart-merge-${tag}-${run}@example.test`;
+      emails.push(email);
+      return (await http().post('/auth/register').send({ email, password: PASSWORD })).body.accessToken as string;
+    };
+    const merge = (token: string | undefined, sid?: string) => {
+      let req = http().post('/cart/merge');
+      if (token) req = req.set('Authorization', `Bearer ${token}`);
+      if (sid) req = req.set(withSession(sid));
+      return req;
+    };
+    const mineLines = async (token: string) => (await http().get('/cart').set('Authorization', `Bearer ${token}`)).body.items as { productId: string; quantity: number }[];
+    const newProduct = async () => {
+      const p = await prisma.product.create({ data: { sku: `CT-${run}-${seq++}`, price: 10, inventory: { create: { stock: 500 } } } });
+      productIds.push(p.id);
+      return p.id;
+    };
+
+    it('needs a signed-in account', async () => {
+      const sid = await mint();
+      await add(sid, { productId, quantity: 1 });
+      expect((await merge(undefined, sid)).status).toBe(401);
+      expect(await lines(sid)).toHaveLength(1);
+    });
+
+    it('moves the guest lines into the account, adds quantities of the same part, and removes the guest cart', async () => {
+      const token = await register('a');
+      const other = await newProduct();
+      const sid = await mint();
+      await add(sid, { productId, quantity: 4 });
+      await add(sid, { productId: other, quantity: 2 });
+      await http().post('/cart/items').set('Authorization', `Bearer ${token}`).send({ productId, quantity: 1 });
+
+      const res = await merge(token, sid);
+      expect(res.status).toBe(201);
+      expect(res.body.merged).toBe(2);
+      const mine = await mineLines(token);
+      expect(mine).toHaveLength(2);
+      expect(mine.find((l) => l.productId === productId)?.quantity).toBe(5);
+      expect(mine.find((l) => l.productId === other)?.quantity).toBe(2);
+      expect(await prisma.cart.count({ where: { sessionId: sid } })).toBe(0);
+    });
+
+    it('holds a merged line at 99', async () => {
+      const token = await register('cap');
+      const sid = await mint();
+      await add(sid, { productId, quantity: 70 });
+      await http().post('/cart/items').set('Authorization', `Bearer ${token}`).send({ productId, quantity: 70 });
+      await merge(token, sid);
+      expect((await mineLines(token))[0].quantity).toBe(99);
+    });
+
+    it('leaves out a part that is no longer on sale', async () => {
+      const token = await register('hidden');
+      const gone = await newProduct();
+      const sid = await mint();
+      await add(sid, { productId: gone, quantity: 1 });
+      await add(sid, { productId, quantity: 1 });
+      await prisma.product.update({ where: { id: gone }, data: { isPublished: false } });
+      const res = await merge(token, sid);
+      expect(res.body.merged).toBe(1);
+      expect((await mineLines(token)).map((l) => l.productId)).toEqual([productId]);
+    });
+
+    it('does nothing for an unknown session and refuses a malformed one', async () => {
+      const token = await register('unknown');
+      const res = await merge(token, randomBytes(32).toString('base64url'));
+      expect([res.status, res.body.merged]).toEqual([201, 0]);
+      expect((await merge(token, 'abc')).status).toBe(400);
+      expect((await merge(token)).status).toBe(400);
+      expect(await mineLines(token)).toHaveLength(0);
+    });
+
+    it('adds the guest lines only once when called twice at the same time', async () => {
+      const token = await register('race');
+      const sid = await mint();
+      await add(sid, { productId, quantity: 3 });
+      const results = await Promise.all([merge(token, sid), merge(token, sid), merge(token, sid)]);
+      expect(results.every((r) => r.status === 201)).toBe(true);
+      expect(results.map((r) => r.body.merged).sort()).toEqual([0, 0, 1]);
+      expect((await mineLines(token))[0].quantity).toBe(3);
+    });
+  });
+
   describe('checkout', () => {
     const body = { paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP', guestName: 'Guest', guestPhone: '01000000000' };
 
