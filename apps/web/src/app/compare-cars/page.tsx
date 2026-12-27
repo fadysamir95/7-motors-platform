@@ -5,7 +5,8 @@ import { apiGet } from '@/lib/api';
 import { clearCarCompare, removeCarCompare, useCarCompare } from '@/lib/compare-cars';
 import { colorKey } from '@/lib/car-colors';
 import { formatNumber, formatPrice } from '@/lib/format';
-import { governorateName } from '@/lib/governorates';
+import { listingPlace } from '@/lib/governorates';
+import { conditionLabels } from '@/lib/car-condition';
 import type { TranslationKey } from '@/lib/i18n';
 import { useLocale } from '@/components/LocaleProvider';
 import CarInterest from '@/components/CarInterest';
@@ -26,6 +27,8 @@ type Listing = {
   condition: string;
   color?: string | null;
   inspectionGovernorate?: string | null;
+  trafficUnit?: string | null;
+  trimLevel?: string | null;
   inspectionReportUrl?: string | null;
   model?: { name: string } | null;
   images?: { url: string; sortOrder?: number }[];
@@ -34,7 +37,7 @@ type Listing = {
 const noop = () => () => {};
 
 /** The words the listing form stores, shown in the page language (an unknown word is shown as it is). */
-const VALUE_LABELS: Record<string, TranslationKey> = { automatic: 'valAutomatic', manual: 'valManual', petrol: 'valPetrol', diesel: 'valDiesel', excellent: 'mkCondExcellent', good: 'mkCondGood', fair: 'mkCondFair' };
+const VALUE_LABELS: Record<string, TranslationKey> = { automatic: 'valAutomatic', manual: 'valManual', petrol: 'valPetrol', diesel: 'valDiesel' };
 
 /** Up to three cars side by side. The list is in this browser; the API only supplies the public listing details. */
 export default function CompareCarsPage() {
@@ -171,7 +174,11 @@ export default function CompareCarsPage() {
                 </tr>
                 <tr>
                   <th scope="row" className={label}>{t('condition')}</th>
-                  {items.map((l) => <td key={l.id} className={cell(differs(items.map((x) => x.condition)))}>{word(l.condition)}</td>)}
+                  {items.map((l) => <td key={l.id} className={cell(differs(items.map((x) => x.condition)))}>{conditionLabels(l.condition, t).join(' · ') || '—'}</td>)}
+                </tr>
+                <tr>
+                  <th scope="row" className={label}>{t('nlTrim')}</th>
+                  {items.map((l) => <td key={l.id} className={cell(differs(items.map((x) => x.trimLevel)))}>{l.trimLevel ? t(`trim${l.trimLevel}` as TranslationKey) : '—'}</td>)}
                 </tr>
                 <tr>
                   <th scope="row" className={label}>{t('nlColor')}</th>
@@ -179,7 +186,7 @@ export default function CompareCarsPage() {
                 </tr>
                 <tr>
                   <th scope="row" className={label}>{t('ldLocation')}</th>
-                  {items.map((l) => <td key={l.id} className={cell(differs(items.map((x) => x.inspectionGovernorate)))}>{governorateName(l.inspectionGovernorate, locale) || '—'}</td>)}
+                  {items.map((l) => <td key={l.id} className={cell(differs(items.map((x) => listingPlace(x, locale))))}>{listingPlace(l, locale) || '—'}</td>)}
                 </tr>
                 <tr>
                   <th scope="row" className={label}>{t('ccReport')}</th>

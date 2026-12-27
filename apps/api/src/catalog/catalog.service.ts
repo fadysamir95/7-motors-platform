@@ -19,8 +19,6 @@ import { assertValidSale } from './pricing';
 
 type Tx = Prisma.TransactionClient;
 
-/** Stock at or below this counts as "low" in the admin list (matches the default lowStockThreshold of an inventory row). */
-export const LOW_STOCK = 5;
 const IMPORT_DEFAULT_YEAR_FROM = 2010;
 
 /** undefined stays "leave unchanged"; text that was cleared becomes null. */
@@ -292,7 +290,7 @@ export class CatalogService {
           },
         });
         await this.writeChildren(tx, product.id, dto);
-        const inventory = await tx.inventory.create({ data: { productId: product.id, stock: dto.stock ?? 0 } });
+        const inventory = await tx.inventory.create({ data: { productId: product.id, stock: dto.stock ?? 0, lowStockThreshold: dto.lowStockThreshold, lowStockIgnored: dto.lowStockIgnored ?? false } });
         if (dto.stock) {
           await tx.inventoryMovement.create({ data: { inventoryId: inventory.id, type: 'IN', quantity: dto.stock, note: 'Opening stock' } });
         }
@@ -334,6 +332,9 @@ export class CatalogService {
           },
         });
         await this.writeChildren(tx, id, dto);
+        if (dto.lowStockThreshold !== undefined || dto.lowStockIgnored !== undefined) {
+          await tx.inventory.updateMany({ where: { productId: id }, data: { lowStockThreshold: dto.lowStockThreshold, lowStockIgnored: dto.lowStockIgnored } });
+        }
       });
       if (dto.images !== undefined) await removeUnusedPartImages(this.prisma, before.filter((u) => !dto.images!.includes(u)));
       if (dto.originalImageUrl !== undefined && current.originalImageUrl && current.originalImageUrl !== dto.originalImageUrl) await removeUnusedPartImages(this.prisma, [current.originalImageUrl]);
@@ -369,8 +370,13 @@ export class CatalogService {
     if (q.status === 'inactive') where.isActive = false;
     if (q.status === 'unpublished') Object.assign(where, { isActive: true, isPublished: false });
     if (q.categoryId) where.categoryId = q.categoryId;
-    if (q.lowStock) where.inventory = { is: { stock: { lte: LOW_STOCK } } };
-    const ranked = q.search ? await rankedProductIds(this.prisma, q.search) : null;
+    let ranked = q.search ? await rankedProductIds(this.prisma, q.search) : null;
+    if (q.lowStock) {
+      // Out of stock always; low only against the part's own level, and not when its warning is ignored.
+      const low = new Set((await this.prisma.$queryRaw<{ productId: string }[]>`
+        SELECT "productId" FROM "Inventory" WHERE "stock" <= 0 OR (NOT "lowStockIgnored" AND "stock" <= "lowStockThreshold")`).map((r) => r.productId));
+      ranked = ranked ? ranked.filter((id) => low.has(id)) : [...low];
+    }
     if (ranked) {
       if (ranked.length === 0) return { items: [], total: 0, page, limit, totalPages: 0 };
       where.id = { in: ranked };

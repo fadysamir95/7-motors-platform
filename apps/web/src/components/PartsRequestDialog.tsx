@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { apiPost } from '@/lib/api';
+import { apiGet, apiPost } from '@/lib/api';
+import { getMyCar } from '@/lib/my-car';
 import { useLocale } from '@/components/LocaleProvider';
 import { CheckIcon, CloseIcon } from '@/components/ui/Icons';
 
@@ -27,9 +28,11 @@ export default function PartsRequestDialog({
 }) {
   const { t } = useLocale();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // The car being browsed comes first; otherwise the car saved in the header ("my car"). The list below still offers every car.
+  const [options, setOptions] = useState<Model[]>(models);
   const [form, setForm] = useState({
     partName: '',
-    modelId: defaultModelId ?? '',
+    modelId: defaultModelId ?? getMyCar()?.modelId ?? '',
     quantity: '1',
     fullName: '',
     phone: '',
@@ -45,6 +48,23 @@ export default function PartsRequestDialog({
     const d = dialogRef.current;
     if (d && !d.open) d.showModal();
   }, []);
+
+  // Every active car is offered, not only the one on the page. If this call fails the dialog still works with the car it was given.
+  useEffect(() => {
+    let alive = true;
+    apiGet<Model[]>('/vehicles?active=true')
+      .then((all) => {
+        if (!alive || !Array.isArray(all)) return;
+        setOptions((current) => [...all, ...current.filter((m) => !all.some((x) => x.id === m.id))]);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // A saved car that is not in the list (hidden since) is shown and sent as "not specified".
+  const chosenModelId = options.some((m) => m.id === form.modelId) ? form.modelId : '';
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
   {
@@ -70,7 +90,7 @@ export default function PartsRequestDialog({
         fullName: form.fullName.trim(),
         phone: form.phone.trim(),
         quantity: qty,
-        ...(form.modelId ? { modelId: form.modelId } : {}),
+        ...(chosenModelId ? { modelId: chosenModelId } : {}),
         ...(form.email.trim() ? { email: form.email.trim() } : {}),
         ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
       });
@@ -138,9 +158,9 @@ export default function PartsRequestDialog({
           <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
             <div>
               <label htmlFor="pr-model" className="text-sm font-bold text-brand-ink">{t('prVehicle')}</label>
-              <select id="pr-model" className={field} value={form.modelId} onChange={set('modelId')}>
+              <select id="pr-model" className={field} value={chosenModelId} onChange={set('modelId')}>
                 <option value="">{t('prVehicleNone')}</option>
-                {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                {options.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
             </div>
             <div>

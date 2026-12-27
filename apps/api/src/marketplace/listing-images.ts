@@ -7,8 +7,9 @@ import { deleteFile, putFile } from '../storage/file-store';
 /** Car listing photos are served under this path (see UploadsController) and stored in CarListingImage.url. */
 export const LISTING_IMAGE_PREFIX = '/uploads/listings/';
 
-/** A listing needs exactly this many photos. */
-export const LISTING_PHOTO_COUNT = 5;
+/** A listing needs at least this many photos and takes at most this many (the first is the main one). */
+export const LISTING_PHOTO_MIN = 5;
+export const LISTING_PHOTO_MAX = 10;
 
 /**
  * Checks every photo first (type from the bytes, never from the name or the declared type), puts the 7 MOTORS frame
@@ -16,7 +17,9 @@ export const LISTING_PHOTO_COUNT = 5;
  * disk. Returns the addresses in the same order.
  */
 export async function saveListingImages(buffers: Buffer[]): Promise<string[]> {
-  if (buffers.length !== LISTING_PHOTO_COUNT) throw new BadRequestException(`Exactly ${LISTING_PHOTO_COUNT} photos required`);
+  if (buffers.length < LISTING_PHOTO_MIN || buffers.length > LISTING_PHOTO_MAX) {
+    throw new BadRequestException(`Between ${LISTING_PHOTO_MIN} and ${LISTING_PHOTO_MAX} photos required`);
+  }
   buffers.forEach((b) => {
     if (!b?.length || b.length > MAX_IMAGE_BYTES) throw new BadRequestException('A photo is empty or too large');
     const kind = sniffImage(b);

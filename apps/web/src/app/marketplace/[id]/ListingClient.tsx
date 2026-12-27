@@ -11,7 +11,8 @@ import CompareCarButton from '@/components/CompareCarButton';
 import { showToast } from '@/lib/toast';
 import type { TranslationKey } from '@/lib/i18n';
 import { colorKey } from '@/lib/car-colors';
-import { governorateName } from '@/lib/governorates';
+import { listingPlace } from '@/lib/governorates';
+import { conditionLabels } from '@/lib/car-condition';
 import { useLocale } from '@/components/LocaleProvider';
 import PhotoImage from '@/components/PhotoImage';
 import PhotoLightbox from '@/components/PhotoLightbox';
@@ -36,6 +37,8 @@ type Listing = {
   inspectionReportUrl?: string | null;
   color?: string | null;
   inspectionGovernorate?: string | null;
+  trafficUnit?: string | null;
+  trimLevel?: string | null;
   inspectionAddress?: string | null;
   model?: { name: string } | null;
   images: { id: string; url: string }[];
@@ -50,9 +53,6 @@ const VALUE_LABELS: Record<string, TranslationKey> = {
   diesel: 'valDiesel',
   hybrid: 'valHybrid',
   electric: 'valElectric',
-  excellent: 'mkCondExcellent',
-  good: 'mkCondGood',
-  fair: 'mkCondFair',
 };
 
 function WhatsAppGlyph() {
@@ -142,8 +142,9 @@ function MarketplaceDetail() {
     { icon: GaugeIcon, name: t('mileage'), value: `${formatNumber(listing.mileage, locale)} ${t('km')}` },
     { icon: TransmissionIcon, name: t('transmission'), value: label(listing.transmission) },
     { icon: FuelIcon, name: t('fuelType'), value: label(listing.fuelType) },
-    { icon: CarIcon, name: t('condition'), value: label(listing.condition) },
+    { icon: CarIcon, name: t('condition'), value: conditionLabels(listing.condition, t).join(' · ') },
     { icon: CarIcon, name: t('year'), value: String(listing.year) },
+    { icon: CarIcon, name: t('nlTrim'), value: listing.trimLevel ? t(`trim${listing.trimLevel}` as TranslationKey) : '' },
     { icon: CarIcon, name: t('nlColor'), value: colorKey(listing.color) ? t(colorKey(listing.color) as TranslationKey) : '' },
   ].filter((s) => s.value);
   const reference = listing.id.slice(0, 8).toUpperCase();
@@ -236,10 +237,10 @@ function MarketplaceDetail() {
             </button>
           </div>
 
-          {listing.inspectionGovernorate && listing.inspectionAddress ? (
+          {(listing.trafficUnit || listing.inspectionGovernorate) && listing.inspectionAddress ? (
             <p className="mt-4 rounded-xl border border-border bg-card px-4 py-3 text-sm">
               <span className="font-bold text-brand-ink">{t('ldLocation')}: </span>
-              <span className="text-brand-ink/90">{governorateName(listing.inspectionGovernorate, locale)} · {listing.inspectionAddress}</span>
+              <span className="text-brand-ink/90">{listingPlace(listing, locale)} · {listing.inspectionAddress}</span>
             </p>
           ) : null}
 

@@ -1,7 +1,7 @@
 /** Booking calendar rules: the workshop's timezone, default hours, slot length and "has this slot passed". */
 export const BOOKING_TIMEZONE = 'Africa/Cairo';
 export const DEFAULT_OPEN_TIME = '10:00';
-export const DEFAULT_CLOSE_TIME = '19:00';
+export const DEFAULT_CLOSE_TIME = '20:00';
 export const SLOT_MINUTES = 60;
 
 const pad = (n: number) => String(n).padStart(2, '0');

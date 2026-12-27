@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { apiPatch } from '@/lib/api';
 
-export type OrderAction = 'SHIPPED' | 'CANCELLED' | 'RETURNED';
+export type OrderAction = 'SHIPPED' | 'DELIVERED' | 'CANCELLED' | 'RETURNED';
 export type OrderActionResult = 'done' | 'conflict' | 'failed';
 
 /**

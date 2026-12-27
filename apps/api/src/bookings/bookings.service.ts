@@ -7,15 +7,36 @@ import { UpdateBusinessHourDto } from './dto/business-hour.dto';
 import { confirmationTokenMatches } from '../orders/order-token';
 import { phoneKey } from '../orders/phone';
 
-import { ACTIVE_BOOKING_STATUSES, BOOKING_MOVES_FROM, RELEASES_SLOT, REMINDER_NOTE } from './booking-state';
+import { ACTIVE_BOOKING_STATUSES, BOOKING_MOVES_FROM, RELEASES_SLOT, REMINDER_NOTE, WHATSAPP_CONFIRM_NOTE } from './booking-state';
 import { ListBookingsQueryDto } from './dto/booking-admin.dto';
 import { Prisma, BookingStatus } from '@prisma/client';
+import { CONFIRMATION_TEMPLATE_KEY, DEFAULT_CONFIRMATION_TEMPLATE } from './confirmation-template';
 import { DEFAULT_CLOSE_TIME, DEFAULT_OPEN_TIME, SLOT_STARTS, nowInBookingZone, slotEnd, slotHasPassed, slotsWithin, toMinutes } from './booking-time';
 import { CreateBlockDto, RemoveBlockQueryDto } from './dto/block.dto';
 
 @Injectable()
 export class BookingsService {
   constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
+
+  async getConfirmationTemplate() {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key: CONFIRMATION_TEMPLATE_KEY } });
+    const saved = typeof row?.value === 'string' && row.value.trim() ? row.value : null;
+    return { template: saved ?? DEFAULT_CONFIRMATION_TEMPLATE, isDefault: saved === null, defaultTemplate: DEFAULT_CONFIRMATION_TEMPLATE };
+  }
+
+  async setConfirmationTemplate(template: string, userId?: string) {
+    await this.prisma.systemSetting.upsert({
+      where: { key: CONFIRMATION_TEMPLATE_KEY },
+      update: { value: template, updatedBy: userId },
+      create: { key: CONFIRMATION_TEMPLATE_KEY, value: template, updatedBy: userId },
+    });
+    return this.getConfirmationTemplate();
+  }
+
+  async resetConfirmationTemplate() {
+    await this.prisma.systemSetting.deleteMany({ where: { key: CONFIRMATION_TEMPLATE_KEY } });
+    return this.getConfirmationTemplate();
+  }
 
   listServiceTypes() {
     return this.prisma.serviceType.findMany({ where: { isActive: true }, include: { translations: true }, orderBy: { sortOrder: 'asc' } });
@@ -36,7 +57,7 @@ export class BookingsService {
             customer: { select: { phone: true } },
             model: { select: { name: true } },
             services: { include: { serviceType: { select: { slug: true, translations: { select: { locale: true, name: true } } } } } },
-            statusHistory: { where: { OR: [{ note: null }, { note: { not: REMINDER_NOTE } }] }, select: { status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+            statusHistory: { where: { OR: [{ note: null }, { note: { notIn: [REMINDER_NOTE, WHATSAPP_CONFIRM_NOTE] } }] }, select: { status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
           },
         })
       : null;
@@ -83,7 +104,7 @@ export class BookingsService {
     }));
   }
 
-  /** A day with no saved hours is open 10:00 to 19:00 (the booking defaults). */
+  /** A day with no saved hours is open 10:00 to 20:00 (the booking defaults). */
   private async hoursFor(dayOfWeek: number) {
     const bh = await this.prisma.businessHour.findUnique({ where: { dayOfWeek } });
     return { isClosed: bh?.isClosed ?? false, openTime: bh?.openTime ?? DEFAULT_OPEN_TIME, closeTime: bh?.closeTime ?? DEFAULT_CLOSE_TIME };
@@ -234,6 +255,44 @@ export class BookingsService {
     });
   }
 
+  /** Adds whatsappConfirmedAt / whatsappConfirmedBy (the staff member's name) from the history line markWhatsAppConfirmed() leaves. */
+  private async withWhatsApp<T extends { id: string }>(rows: T[]) {
+    if (rows.length === 0) return rows.map((r) => ({ ...r, whatsappConfirmedAt: null as Date | null, whatsappConfirmedBy: null as string | null }));
+    const lines = await this.prisma.bookingStatusHistory.findMany({ where: { bookingId: { in: rows.map((r) => r.id) }, note: WHATSAPP_CONFIRM_NOTE }, orderBy: { createdAt: 'asc' }, select: { bookingId: true, createdAt: true, changedBy: true } });
+    const ids = [...new Set(lines.map((l) => l.changedBy).filter((x): x is string => Boolean(x)))];
+    const users = ids.length ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, firstName: true, lastName: true } }) : [];
+    const nameOf = new Map(users.map((u) => [u.id, [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email.split('@')[0]]));
+    const first = new Map(lines.map((l) => [l.bookingId, l] as const).reverse());
+    return rows.map((r) => {
+      const l = first.get(r.id);
+      return { ...r, whatsappConfirmedAt: l?.createdAt ?? null, whatsappConfirmedBy: l?.changedBy ? nameOf.get(l.changedBy) ?? null : null };
+    });
+  }
+
+  /**
+   * Records that staff opened the confirmation message on WhatsApp. Once only (one conditional INSERT, like markReminded), but a
+   * repeat is not an error: the button can be pressed again to reopen the message and the first mark stays.
+   */
+  async markWhatsAppConfirmed(id: string, userId?: string) {
+    // The row lock makes simultaneous clicks take turns, so the NOT EXISTS check below sees the first click's line.
+    const added = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "ServiceBooking" WHERE "id" = ${id} FOR UPDATE`;
+      return tx.$executeRaw`
+      INSERT INTO "BookingStatusHistory" ("id", "bookingId", "status", "note", "changedBy", "createdAt")
+      SELECT ${randomUUID()}, b."id", b."status", ${WHATSAPP_CONFIRM_NOTE}, ${userId ?? null}, NOW()
+      FROM "ServiceBooking" b
+      WHERE b."id" = ${id}
+        AND b."status" IN ('PENDING_CONFIRMATION', 'CONFIRMED', 'RESCHEDULED')
+        AND NOT EXISTS (SELECT 1 FROM "BookingStatusHistory" h WHERE h."bookingId" = b."id" AND h."note" = ${WHATSAPP_CONFIRM_NOTE})`;
+    });
+    if (added === 0) {
+      const b = await this.prisma.serviceBooking.findUnique({ where: { id }, select: { status: true } });
+      if (!b) throw new NotFoundException('Booking not found');
+      if (!ACTIVE_BOOKING_STATUSES.includes(b.status)) throw new ConflictException(`A ${b.status} booking is not confirmed on WhatsApp`);
+    }
+    return { id, whatsappConfirmed: true, first: added > 0 };
+  }
+
   /** The filter for a list scope. "Today" is the workshop's today (Cairo), not the server's. */
   private listWhere(q: ListBookingsQueryDto): Prisma.ServiceBookingWhereInput {
     const today = new Date(nowInBookingZone().date);
@@ -270,7 +329,7 @@ export class BookingsService {
       }),
       this.prisma.serviceBooking.count({ where }),
     ]);
-    return { items: await this.withCompletion(rows), total, page: pageNo, limit: pageSize };
+    return { items: await this.withWhatsApp(await this.withCompletion(rows)), total, page: pageNo, limit: pageSize };
   }
 
   /**
@@ -345,7 +404,8 @@ export class BookingsService {
     const [withDone] = await this.withCompletion([
       { ...b, statusHistory: b.statusHistory.filter((h) => h.status === 'COMPLETED').slice(-1) },
     ]);
-    return { ...withDone, statusHistory: b.statusHistory };
+    const [withWa] = await this.withWhatsApp([withDone]);
+    return { ...withWa, statusHistory: b.statusHistory };
   }
 
   /**

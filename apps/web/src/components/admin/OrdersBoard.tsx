@@ -12,17 +12,27 @@ import { Button } from '@/components/ui/Button';
 import { Column, DataTable, FilterBar, ListState, filterControl, PageHeader, Pager, StatusBadge } from '@/components/admin/kit';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import OrderDetailsDialog from '@/components/admin/OrderDetailsDialog';
+import ExportButton from '@/components/admin/ExportButton';
+import WhatsAppConfirmedBadge from '@/components/admin/WhatsAppConfirmedBadge';
+import ConfirmOrderWhatsAppButton from '@/components/admin/ConfirmOrderWhatsAppButton';
+import ConfirmationTemplateDialog from '@/components/admin/ConfirmationTemplateDialog';
 
 type Order = {
   id: string;
   orderNumber: string;
   status: string;
   fulfillmentMethod: 'PICKUP' | 'DELIVERY';
+  paymentMethod?: string;
+  subtotal: string | number;
+  shippingFee: string | number;
+  shippingPending?: boolean;
   total: string | number;
   createdAt: string;
   shippedAt?: string | null;
   returnedAt?: string | null;
   cancelledAt?: string | null;
+  whatsappConfirmedAt?: string | null;
+  whatsappConfirmedBy?: string | null;
   guestName?: string | null;
   guestPhone?: string | null;
   customer?: { fullName?: string | null; phone?: string | null } | null;
@@ -30,16 +40,18 @@ type Order = {
 };
 
 /** Which orders a board shows: the ones being handled, the sales (shipped), or the returns. Cancelled ones are a second tab of the first. */
-export type BoardMode = 'active' | 'sales' | 'returns';
+export type BoardMode = 'active' | 'sales' | 'returns' | 'shipping';
 
 const COPY: Record<BoardMode, { title: TranslationKey; sub: TranslationKey }> = {
   active: { title: 'admOrdersTitle', sub: 'admOrdersSub' },
   sales: { title: 'ordSalesTitle', sub: 'ordSalesSub' },
   returns: { title: 'ordReturnsTitle', sub: 'ordReturnsSub' },
+  shipping: { title: 'ordShippingTitle', sub: 'ordShippingSub' },
 };
 
 const CONFIRM: Record<OrderAction, { title: TranslationKey; ask: TranslationKey; done: TranslationKey; tone: 'primary' | 'danger' }> = {
   SHIPPED: { title: 'ordShipBtn', ask: 'ordShipAsk', done: 'ordShippedToast', tone: 'primary' },
+  DELIVERED: { title: 'ordDeliverBtn', ask: 'ordDeliverAsk', done: 'ordDeliveredToast', tone: 'primary' },
   CANCELLED: { title: 'ordCancelBtn', ask: 'ordCancelAsk', done: 'ordCancelledToast', tone: 'danger' },
   RETURNED: { title: 'ordReturnBtn', ask: 'ordReturnAsk', done: 'ordReturnedToast', tone: 'danger' },
 };
@@ -74,14 +86,17 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
   const badRange = Boolean(from && to && from > to);
   // Sales history and returns are one screen with two tabs; `start` only picks the tab it opens on.
   const [group, setGroup] = useState<BoardMode>(start);
-  const mode: BoardMode = start === 'active' ? 'active' : group;
+  const mode: BoardMode = start === 'active' || start === 'shipping' ? start : group;
   const [cancelled, setCancelled] = useState(false);
   const [page, setPage] = useState(1);
+  const [fulfillment, setFulfillment] = useState<'' | 'PICKUP' | 'DELIVERY'>('');
+  const [whatsapp, setWhatsapp] = useState<'' | 'confirmed' | 'pending'>('');
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [pending, setPending] = useState<{ order: Order; action: OrderAction } | null>(null);
   const actions = useOrderActions();
   const view = mode === 'active' && cancelled ? 'cancelled' : mode;
-  const list = useAdminList<Order>('/orders', { page, limit: 20, view, from: badRange ? '' : from, to: badRange ? '' : to });
+  const list = useAdminList<Order>('/orders', { page, limit: 20, view, fulfillment, whatsapp, from: badRange ? '' : from, to: badRange ? '' : to });
 
   const confirm = async () => {
     if (!pending) return;
@@ -100,34 +115,56 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
     return o.items.length > 1 ? `${label} · ${t('admMoreItems').replace('{n}', String(o.items.length - 1))}` : label;
   };
   const units = (o: Order) => o.items.reduce((n, i) => n + i.quantity, 0);
-  const dateOf = (o: Order) => (view === 'returns' ? o.returnedAt : view === 'sales' ? o.shippedAt ?? o.createdAt : view === 'cancelled' ? o.cancelledAt : null);
-  const dateHeader = view === 'returns' ? t('ordReturnedOn') : view === 'sales' ? t('ordShippedOn') : t('ordCancelledOn');
+  const dateOf = (o: Order) => (view === 'returns' ? o.returnedAt : view === 'sales' || view === 'shipping' ? o.shippedAt ?? o.createdAt : view === 'cancelled' ? o.cancelledAt : null);
+  const dateHeader = view === 'returns' ? t('ordReturnedOn') : view === 'sales' || view === 'shipping' ? t('ordShippedOn') : t('ordCancelledOn');
 
   const columns: Column<Order>[] = [
     {
-      key: 'order', header: t('admOrderNo'), primary: true,
+      key: 'order', header: t('admOrderNo'), primary: true, className: 'whitespace-nowrap',
       cell: (o) => (
         <button type="button" onClick={() => setOpenId(o.id)} className="text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
-          <span className="block font-mono text-sm font-extrabold text-brand-ink underline-offset-4 hover:underline" dir="ltr">{o.orderNumber}</span>
+          <span className="block font-mono text-[13px] font-extrabold text-brand-ink underline-offset-4 hover:underline" dir="ltr">{o.orderNumber}</span>
           <span className="block text-xs text-muted">{formatDateTime(o.createdAt, locale)}</span>
         </button>
       ),
     },
-    { key: 'customer', header: t('admCustomer'), cell: (o) => (<span className="block"><span className="block font-semibold text-brand-ink">{o.customer?.fullName || o.guestName || t('admGuest')}</span><span className="block text-xs text-muted" dir="ltr" style={{ textAlign: 'start' }}>{o.customer?.phone || o.guestPhone || ''}</span></span>) },
-    { key: 'items', header: t('admItems'), cell: (o) => <span className="line-clamp-2">{itemName(o)} <span className="text-xs text-muted">· {t('ordQty')} <span dir="ltr">{units(o)}</span></span></span> },
-    { key: 'total', header: t('admTotal'), cell: (o) => <span className="font-extrabold text-brand-ink" dir="ltr">{formatPrice(o.total, locale)}</span> },
-    { key: 'fulfillment', header: t('ordFulfillment'), cell: (o) => <span className="text-xs">{o.fulfillmentMethod === 'PICKUP' ? t('branchPickup') : t('homeDelivery')}</span> },
-    ...(mode === 'active' && !cancelled ? [] : [{ key: 'date', header: dateHeader, cell: (o: Order) => <span className="text-xs">{dateOf(o) ? formatDateTime(dateOf(o) as string, locale) : '—'}</span> }]),
-    { key: 'status', header: t('admFilterStatus'), cell: (o) => <StatusBadge kind="order" status={o.status} /> },
+    { key: 'customer', header: t('admCustomer'), className: 'whitespace-nowrap', cell: (o) => (<span className="block"><span className="block max-w-[11rem] truncate font-semibold text-brand-ink">{o.customer?.fullName || o.guestName || t('admGuest')}</span><span className="block text-xs text-muted" dir="ltr" style={{ textAlign: 'start' }}>{o.customer?.phone || o.guestPhone || ''}</span></span>) },
+    { key: 'items', header: t('admItems'), className: 'min-w-[11rem]', cell: (o) => <span className="block"><span className="line-clamp-2 font-semibold text-brand-ink">{itemName(o)}</span><span className="mt-0.5 block text-xs text-muted">{t('ordQty')} <span dir="ltr">{units(o)}</span></span></span> },
+    { key: 'total', header: t('admTotal'), className: 'whitespace-nowrap', cell: (o) => <span className="font-extrabold tabular-nums text-brand-ink" dir="ltr">{formatPrice(o.total, locale)}</span> },
+    { key: 'fulfillment', header: t('ordFulfillment'), className: 'whitespace-nowrap', cell: (o) => <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${o.fulfillmentMethod === 'PICKUP' ? 'bg-slate-200 text-brand-ink' : 'bg-blue-100 text-blue-900'}`}>{o.fulfillmentMethod === 'PICKUP' ? t('branchPickup') : t('homeDelivery')}</span> },
+    ...(mode === 'active' && !cancelled ? [] : [{ key: 'date', header: dateHeader, className: 'whitespace-nowrap', cell: (o: Order) => <span className="text-xs">{dateOf(o) ? formatDateTime(dateOf(o) as string, locale) : '—'}</span> }]),
+    { key: 'status', header: t('admFilterStatus'), className: 'whitespace-nowrap', cell: (o) => {
+      // An open order is always "confirmed", so its state is whether the customer was told on WhatsApp; later states keep their own badge.
+      const open = o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT';
+      return (
+        <span className="flex flex-col items-start gap-1.5">
+          {open ? null : <StatusBadge kind="order" status={o.status} />}
+          <WhatsAppConfirmedBadge at={o.whatsappConfirmedAt} by={o.whatsappConfirmedBy} showPending={open} />
+        </span>
+      );
+    } },
     {
-      key: 'actions', header: t('ordActions'), actions: true,
+      key: 'actions', header: t('ordActions'), actions: true, className: 'whitespace-nowrap',
       cell: (o) => {
         const working = actions.busy === o.id;
         if (mode === 'active' && !cancelled) {
           return (
+            <span className="flex flex-wrap items-center gap-1.5 md:flex-nowrap">
+              {/* A branch pickup order is handed over directly; a delivery order goes to the shipping company first. */}
+              {o.fulfillmentMethod === 'PICKUP'
+                ? <Button size="sm" disabled={working} onClick={() => setPending({ order: o, action: 'DELIVERED' })}>{t('ordDeliverBtn')}</Button>
+                : <Button size="sm" disabled={working} onClick={() => setPending({ order: o, action: 'SHIPPED' })}>{t('ordShipBtn')}</Button>}
+              <ConfirmOrderWhatsAppButton order={o} onMarked={list.reload} />
+              <Button size="sm" variant="outline" className="border-red-200 text-red-700 hover:bg-red-50" disabled={working} onClick={() => setPending({ order: o, action: 'CANCELLED' })}>{t('ordCancelBtn')}</Button>
+            </span>
+          );
+        }
+        // A shipped order can still come back (the customer refused it, or the shipping company returned it).
+        if (mode === 'shipping') {
+          return (
             <span className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={working} onClick={() => setPending({ order: o, action: 'SHIPPED' })}>{t('ordShipBtn')}</Button>
-              <Button size="sm" variant="danger" disabled={working} onClick={() => setPending({ order: o, action: 'CANCELLED' })}>{t('ordCancelBtn')}</Button>
+              <Button size="sm" disabled={working} onClick={() => setPending({ order: o, action: 'DELIVERED' })}>{t('ordDeliverBtn')}</Button>
+              <Button size="sm" variant="danger" disabled={working} onClick={() => setPending({ order: o, action: 'RETURNED' })}>{t('ordReturnBtn')}</Button>
             </span>
           );
         }
@@ -143,8 +180,30 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
 
   return (
     <div className="container-xl py-6 md:py-8">
-      <PageHeader title={t(mode === 'active' ? COPY.active.title : COPY.sales.title)} subtitle={t(COPY[mode].sub)} />
-      {mode !== 'active' ? (
+      <PageHeader title={t(mode === 'active' ? COPY.active.title : COPY.sales.title)} subtitle={t(COPY[mode].sub)}
+        actions={
+          <>
+          {mode === 'active' ? <Button variant="secondary" onClick={() => setTemplateOpen(true)}>{t('ordConfirmMsgBtn')}</Button> : null}
+          <ExportButton<Order>
+            path="/orders"
+            params={{ view, fulfillment, whatsapp, from: badRange ? '' : from, to: badRange ? '' : to }}
+            filename={`orders-${view}`}
+            columns={[
+              { header: t('admOrderNo'), value: (o) => o.orderNumber },
+              { header: t('exDate'), value: (o) => o.createdAt.slice(0, 10) },
+              { header: t('admCustomer'), value: (o) => o.customer?.fullName || o.guestName || t('admGuest') },
+              { header: t('admPhone'), value: (o) => o.customer?.phone || o.guestPhone, phone: true },
+              { header: t('exItems'), value: (o) => o.items.map((i) => `${i.product ? partName(i.product.translations, i.product.sku) : '—'} x${i.quantity}`).join(' | ') },
+              { header: t('admTotal'), value: (o) => Number(o.total) },
+              { header: t('exFulfillment'), value: (o) => (o.fulfillmentMethod === 'PICKUP' ? t('branchPickup') : t('homeDelivery')) },
+              { header: t('admFilterStatus'), value: (o) => o.status },
+              { header: dateHeader, value: (o) => (dateOf(o) ? String(dateOf(o)).slice(0, 10) : '') },
+            ]}
+          />
+          </>
+        }
+      />
+      {mode === 'sales' || mode === 'returns' ? (
         <FilterBar>
           <button type="button" aria-pressed={mode === 'sales'} className={tab(mode === 'sales')} onClick={() => { setGroup('sales'); setPage(1); }}>{t('ordTabSales')}</button>
           <button type="button" aria-pressed={mode === 'returns'} className={tab(mode === 'returns')} onClick={() => { setGroup('returns'); setPage(1); }}>{t('ordTabReturns')}</button>
@@ -163,6 +222,20 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
         <label className="flex items-center gap-2 text-sm font-bold text-brand-ink">{t('ordDateTo')}
           <input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setPage(1); }} className={filterControl} dir="ltr" />
         </label>
+        <label className="flex items-center gap-2 text-sm font-bold text-brand-ink">{t('ordFulfillment')}
+          <select suppressHydrationWarning value={fulfillment} onChange={(e) => { setFulfillment(e.target.value as '' | 'PICKUP' | 'DELIVERY'); setPage(1); }} className={filterControl}>
+            <option value="">{t('ordFulfillAll')}</option>
+            <option value="PICKUP">{t('branchPickup')}</option>
+            <option value="DELIVERY">{t('ordViaShipping')}</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm font-bold text-brand-ink">{t('ordWaFilter')}
+          <select suppressHydrationWarning value={whatsapp} onChange={(e) => { setWhatsapp(e.target.value as '' | 'confirmed' | 'pending'); setPage(1); }} className={filterControl}>
+            <option value="">{t('ordFulfillAll')}</option>
+            <option value="confirmed">{t('wacBadge')}</option>
+            <option value="pending">{t('wacPending')}</option>
+          </select>
+        </label>
         {from || to ? <button type="button" className={tab(false)} onClick={() => { setFrom(''); setTo(''); setPage(1); }}>{t('ordDateClear')}</button> : null}
         <span className="text-xs text-muted">{badRange ? <span role="alert" className="font-bold text-red-700">{t('ordDateBad')}</span> : t('ordDateNote')}</span>
       </FilterBar>
@@ -171,7 +244,8 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
         <DataTable rows={list.items} columns={shown} />
         <Pager page={page} totalPages={list.totalPages} onPage={setPage} />
       </ListState>
-      {openId ? <OrderDetailsDialog orderId={openId} onClose={() => setOpenId(null)} /> : null}
+      {templateOpen ? <ConfirmationTemplateDialog kind="order" onClose={() => setTemplateOpen(false)} /> : null}
+      {openId ? <OrderDetailsDialog orderId={openId} onClose={() => { setOpenId(null); list.reload(); }} /> : null}
       {pending ? (
         <ConfirmDialog
           title={`${t(CONFIRM[pending.action].title)} · ${pending.order.orderNumber}`}

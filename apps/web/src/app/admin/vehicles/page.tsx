@@ -10,6 +10,7 @@ import VehicleImage from '@/components/VehicleImage';
 import VehicleGalleryField, { GALLERY_SIZE, emptySlots, type GallerySlots } from '@/components/admin/VehicleGalleryField';
 import { Button } from '@/components/ui/Button';
 import { ListState, PageHeader } from '@/components/admin/kit';
+import ExportButton from '@/components/admin/ExportButton';
 import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
 
 type Model = { id: string; slug: string; name: string; imageUrl?: string | null; yearFrom?: number | null; yearTo?: number | null; isActive: boolean; parentId?: string | null; childCount?: number };
@@ -176,7 +177,12 @@ export default function AdminVehiclesPage() {
 
   return (
     <div className="container-xl py-6 md:py-8">
-      <PageHeader title={t('admVehiclesTitle')} subtitle={t('admVehiclesSub')} actions={<Button onClick={() => setAdding(true)}>+ {t('admAddVehicle')}</Button>} />
+      <PageHeader title={t('admVehiclesTitle')} subtitle={t('admVehiclesSub')} actions={<><ExportButton<Model> path="/vehicles" paged={false} filename="vehicles" columns={[
+        { header: t('exName'), value: (m) => m.name },
+        { header: t('exSlug'), value: (m) => m.slug },
+        { header: t('exYear'), value: (m) => [m.yearFrom, m.yearTo].filter(Boolean).join(' - ') },
+        { header: t('exActive'), value: (m) => (m.isActive ? t('exYes') : t('exNo')) },
+      ]} /><Button onClick={() => setAdding(true)}>+ {t('admAddVehicle')}</Button></>} />
       <ListState loading={list.loading} failed={list.failed} empty={list.items.length === 0} onRetry={list.reload} rows={4}>
         <ul className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
           {list.items.map((m) => (

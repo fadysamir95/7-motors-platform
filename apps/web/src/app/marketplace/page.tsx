@@ -13,7 +13,9 @@ import { Skeleton } from '@/components/ui/Feedback';
 import CarInterest from '@/components/CarInterest';
 import ShareListing from '@/components/ShareListing';
 import CompareCarButton from '@/components/CompareCarButton';
-import { ArrowIcon, CarIcon, CloseIcon, FuelIcon, GaugeIcon, TransmissionIcon } from '@/components/ui/Icons';
+import { ArrowIcon, CarIcon, CloseIcon, GaugeIcon, PinIcon, TransmissionIcon } from '@/components/ui/Icons';
+import { conditionLabels, conditionParts, FACTORY } from '@/lib/car-condition';
+import { listingPlace } from '@/lib/governorates';
 
 type Listing = {
   id: string;
@@ -23,6 +25,8 @@ type Listing = {
   transmission: string;
   fuelType: string;
   condition: string;
+  inspectionGovernorate?: string | null;
+  trafficUnit?: string | null;
   model?: { name: string } | null;
   images?: { url: string }[];
   inspectionReportUrl?: string | null;
@@ -52,9 +56,6 @@ const VALUE_LABELS: Record<string, TranslationKey> = {
   diesel: 'valDiesel',
   hybrid: 'valHybrid',
   electric: 'valElectric',
-  excellent: 'mkCondExcellent',
-  good: 'mkCondGood',
-  fair: 'mkCondFair',
 };
 
 const control =
@@ -354,8 +355,11 @@ export default function MarketplacePage() {
             const specs = [
               { icon: GaugeIcon, text: `${formatNumber(l.mileage, locale)} ${t('km')}` },
               { icon: TransmissionIcon, text: label(l.transmission) },
-              { icon: FuelIcon, text: label(l.fuelType) },
+              // Where the car can be seen (the seller's governorate); older listings have none.
+              { icon: PinIcon, text: listingPlace(l, locale), title: t('ldLocation') },
             ].filter((s) => s.text);
+            const conditions = conditionLabels(l.condition, t);
+            const isFactory = conditionParts(l.condition).includes(FACTORY);
             return (
               <li key={l.id} className="relative">
                 <Link
@@ -372,18 +376,24 @@ export default function MarketplacePage() {
                     {/* The 7 MOTORS frame is drawn in the photo's top-left corner (either language), so the chips stay on the physical right. */}
                     <div className="absolute right-3 top-3 flex flex-col items-end gap-1.5">
                       <span className="rounded-full bg-brand-ink px-3 py-1 text-sm font-bold text-brand-bone shadow">{l.year}</span>
-                      {label(l.condition) ? <span className="rounded-full bg-brand-lime px-3 py-1 text-sm font-bold text-brand-ink shadow">{label(l.condition)}</span> : null}
                     </div>
                   </div>
                   <div className="flex flex-1 flex-col p-5">
                     <h3 className="text-lg font-bold leading-snug text-brand-ink">{title}</h3>
+                    {conditions.length > 0 ? (
+                      <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={t('condition')}>
+                        {conditions.map((text) => (
+                          <li key={text} className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${isFactory ? 'bg-brand-lime text-brand-ink' : 'bg-slate-100 text-brand-ink'}`}>{text}</li>
+                        ))}
+                      </ul>
+                    ) : null}
                     <InspectionBadge available={Boolean(l.inspectionReportUrl)} className="mt-2 self-start" />
                     <p className="mt-2 text-2xl text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>
                       <PriceText value={formatPrice(l.price, locale)} />
                     </p>
                     <ul className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-4 text-sm text-slate-700">
-                      {specs.map(({ icon: Icon, text }) => (
-                        <li key={text} className="flex flex-col items-center gap-1.5 text-center">
+                      {specs.map(({ icon: Icon, text, title: hint }) => (
+                        <li key={text} title={hint} className="flex flex-col items-center gap-1.5 text-center">
                           <Icon width={20} height={20} className="text-brand-ink" />
                           <span className="leading-tight">{text}</span>
                         </li>
@@ -397,8 +407,8 @@ export default function MarketplacePage() {
                     <span className="mt-3 block h-11" aria-hidden="true" />
                   </div>
                 </Link>
-                {/* Outside the card link (a button cannot live in a link); it sits on the photo, below the condition badge. */}
-                <CompareCarButton listingId={l.id} className="absolute right-3 top-[5.5rem] z-10" />
+                {/* Outside the card link (a button cannot live in a link); it sits on the photo, below the year badge. */}
+                <CompareCarButton listingId={l.id} className="absolute right-3 top-14 z-10" />
                 <div className="absolute inset-x-5 bottom-5 flex items-end gap-2">
                   <div className="min-w-0 flex-1">
                     <CarInterest listingId={l.id} carName={`${title} ${l.year}`} priceText={formatPrice(l.price, locale)} compact />

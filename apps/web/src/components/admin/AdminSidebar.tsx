@@ -5,11 +5,11 @@ import { useLocale } from '@/components/LocaleProvider';
 import { canUse } from '@/components/admin/AdminContext';
 import { NAV_GROUPS, isActivePath, type NavIcon } from '@/components/admin/nav';
 import {
-  ActivityIcon, BellIcon, BookingsIcon, ChevronDownIcon, CollapseIcon, DashboardIcon, InboxIcon, OrdersIcon, PackageIcon, ReportsIcon, ReturnsIcon, SalesIcon, TagIcon, UsersIcon, VehiclesIcon,
+  ActivityIcon, BellIcon, BookingsIcon, ChevronDownIcon, CollapseIcon, DashboardIcon, InboxIcon, OrdersIcon, PackageIcon, ReportsIcon, ReturnsIcon, SalesIcon, TagIcon, TruckIcon, UsersIcon, VehiclesIcon,
 } from '@/components/admin/AdminIcons';
 
 const ICONS: Record<NavIcon, (p: React.SVGProps<SVGSVGElement>) => React.ReactElement> = {
-  dashboard: DashboardIcon, orders: OrdersIcon, sales: SalesIcon, returns: ReturnsIcon, reports: ReportsIcon, parts: PackageIcon, vehicles: VehiclesIcon,
+  dashboard: DashboardIcon, orders: OrdersIcon, sales: SalesIcon, returns: ReturnsIcon, shipping: TruckIcon, reports: ReportsIcon, parts: PackageIcon, vehicles: VehiclesIcon,
   customers: UsersIcon, requests: InboxIcon, bookings: BookingsIcon, listings: TagIcon, notifications: BellIcon, activity: ActivityIcon,
 };
 

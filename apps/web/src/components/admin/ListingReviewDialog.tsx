@@ -7,7 +7,8 @@ import PhotoLightbox from '@/components/PhotoLightbox';
 import PriceText from '@/components/PriceText';
 import { StatusBadge } from '@/components/admin/kit';
 import { colorKey } from '@/lib/car-colors';
-import { governorateName } from '@/lib/governorates';
+import { conditionLabels } from '@/lib/car-condition';
+import { listingPlace } from '@/lib/governorates';
 import { formatDateTime, formatNumber, formatPrice } from '@/lib/format';
 import type { TranslationKey } from '@/lib/i18n';
 
@@ -29,6 +30,8 @@ export type ReviewListing = {
   sellerName?: string | null;
   expiresAt?: string | null;
   inspectionGovernorate?: string | null;
+  trafficUnit?: string | null;
+  trimLevel?: string | null;
   inspectionAddress?: string | null;
   createdAt: string;
   model?: { name: string } | null;
@@ -54,10 +57,11 @@ export default function ListingReviewDialog({ listing: l, busy, onClose, onAppro
     [t('mileage'), t('admMileage').replace('{n}', formatNumber(l.mileage, locale))],
     [t('transmission'), l.transmission || '—'],
     [t('fuelType'), l.fuelType || '—'],
-    [t('condition'), l.condition || '—'],
+    [t('condition'), conditionLabels(l.condition, t).join(' · ') || '—'],
+    [t('nlTrim'), l.trimLevel ? t(`trim${l.trimLevel}` as TranslationKey) : '—'],
     [t('nlColor'), colorKey(l.color) ? t(colorKey(l.color) as TranslationKey) : '—'],
     [t('admSellerName'), l.sellerName || '—'],
-    [t('ldLocation'), [governorateName(l.inspectionGovernorate, locale), l.inspectionAddress].filter(Boolean).join(' · ') || '—'],
+    [t('ldLocation'), [listingPlace(l, locale), l.inspectionAddress].filter(Boolean).join(' · ') || '—'],
     [t('admSellerPhone'), l.sellerPhone ? <a key="sp" href={`tel:${l.sellerPhone}`} dir="ltr" className="underline underline-offset-4">{l.sellerPhone}</a> : '—'],
     [t('admSeller'), [l.seller?.fullName, l.seller?.phone].filter(Boolean).join(' · ') || '—'],
     ...(l.status === 'PUBLISHED' && l.expiresAt ? ([[t('admExpiresOn'), formatDateTime(l.expiresAt, locale, false)]] as [string, React.ReactNode][]) : []),

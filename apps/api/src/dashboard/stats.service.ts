@@ -10,7 +10,6 @@ const TZ = 'Africa/Cairo';
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 366;
 /** Same meaning as the "low stock" filter of the parts list. */
-const LOW_STOCK = 5;
 
 export const ORDER_ROLES = ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'];
 export const SERVICE_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'];
@@ -193,7 +192,7 @@ export class StatsService {
 
   private async stock() {
     const [row] = await this.prisma.$queryRaw<{ low: number; out: number }[]>(Prisma.sql`
-      SELECT COUNT(*) FILTER (WHERE inv."stock" > 0 AND inv."stock" <= ${LOW_STOCK})::int AS low,
+      SELECT COUNT(*) FILTER (WHERE inv."stock" > 0 AND NOT inv."lowStockIgnored" AND inv."stock" <= inv."lowStockThreshold")::int AS low,
              COUNT(*) FILTER (WHERE inv."stock" <= 0)::int AS out
       FROM "Inventory" inv JOIN "Product" p ON p."id" = inv."productId" WHERE p."isActive"`);
     return { lowStock: row.low, outOfStock: row.out };

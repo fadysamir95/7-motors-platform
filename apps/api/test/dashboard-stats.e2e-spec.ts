@@ -46,13 +46,13 @@ describe('Dashboard stats (e2e)', () => {
     return res.body.accessToken as string;
   }
 
-  async function product(label: string, stock = 5) {
+  async function product(label: string, stock = 5, inv: { lowStockThreshold?: number; lowStockIgnored?: boolean } = {}) {
     const p = await prisma.product.create({
       data: {
         sku: `ST-${run}-${label}`,
         price: 100,
         isPublished: true,
-        inventory: { create: { stock } },
+        inventory: { create: { stock, ...inv } },
         translations: { create: [{ locale: 'ar', name: `قطعة ${label}` }] },
         images: { create: [{ url: `/uploads/parts/${label}.png`, sortOrder: 0 }] },
       },
@@ -236,8 +236,19 @@ describe('Dashboard stats (e2e)', () => {
 
     it('counts low and empty stock for inventory staff', async () => {
       const before = (await stats(JAN, inventoryToken)).body.alerts;
-      await product('low', 3);
+      await product('low', 2); // default threshold 2
       await product('zero', 0);
+      const after = (await stats(JAN, inventoryToken)).body.alerts;
+      expect(after.lowStock).toBe(before.lowStock + 1);
+      expect(after.outOfStock).toBe(before.outOfStock + 1);
+    });
+
+    it('uses each part\'s own level and leaves out parts whose warning is ignored (they count only when empty)', async () => {
+      const before = (await stats(JAN, inventoryToken)).body.alerts;
+      await product('own', 8, { lowStockThreshold: 10 }); // low
+      await product('above', 3); // above the default 2: not low
+      await product('ign', 1, { lowStockIgnored: true }); // ignored: not low
+      await product('ignzero', 0, { lowStockIgnored: true }); // ignored but empty: out
       const after = (await stats(JAN, inventoryToken)).body.alerts;
       expect(after.lowStock).toBe(before.lowStock + 1);
       expect(after.outOfStock).toBe(before.outOfStock + 1);

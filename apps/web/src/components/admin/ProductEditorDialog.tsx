@@ -36,6 +36,7 @@ type FullProduct = {
   salePrice?: string | number | null;
   isActive: boolean;
   isPublished: boolean;
+  inventory?: { lowStockThreshold?: number; lowStockIgnored?: boolean } | null;
   translations?: { locale: string; name: string; description?: string | null }[];
   images?: { url: string }[];
   originalImageUrl?: string | null;
@@ -58,6 +59,8 @@ type Form = {
   price: string;
   salePrice: string;
   stock: string;
+  lowStockThreshold: string;
+  lowStockIgnored: boolean;
   isPublished: boolean;
   isActive: boolean;
   images: string[];
@@ -69,7 +72,7 @@ type Form = {
 
 const empty: Form = {
   sku: '', nameAr: '', nameEn: '', descAr: '', descEn: '', partCode: '', oemReference: '', brand: '', countryOfOrigin: '',
-  categoryId: '', price: '', salePrice: '', stock: '0', isPublished: true, isActive: true, images: [], originalImageUrl: '', brandedConfig: null, compat: [],
+  categoryId: '', price: '', salePrice: '', stock: '0', lowStockThreshold: '2', lowStockIgnored: false, isPublished: true, isActive: true, images: [], originalImageUrl: '', brandedConfig: null, compat: [],
 };
 
 const MAX_IMAGES = 3;
@@ -85,7 +88,7 @@ const toForm = (p: FullProduct): Form => {
   return {
     sku: p.sku, nameAr: tr('ar')?.name ?? '', nameEn: tr('en')?.name ?? '', descAr: tr('ar')?.description ?? '', descEn: tr('en')?.description ?? '',
     partCode: p.partCode ?? '', oemReference: p.oemReference ?? '', brand: p.brand ?? '', countryOfOrigin: p.countryOfOrigin ?? '',
-    categoryId: p.categoryId ?? '', price: String(Number(p.price)), salePrice: p.salePrice ? String(Number(p.salePrice)) : '', stock: '0', isPublished: p.isPublished, isActive: p.isActive,
+    categoryId: p.categoryId ?? '', price: String(Number(p.price)), salePrice: p.salePrice ? String(Number(p.salePrice)) : '', stock: '0', lowStockThreshold: String(p.inventory?.lowStockThreshold ?? 2), lowStockIgnored: Boolean(p.inventory?.lowStockIgnored), isPublished: p.isPublished, isActive: p.isActive,
     images: (p.images ?? []).map((i) => i.url),
     originalImageUrl: p.originalImageUrl ?? '',
     brandedConfig: p.brandedConfig ?? null,
@@ -237,6 +240,8 @@ export default function ProductEditorDialog({
       salePrice: form.salePrice.trim() ? Number(form.salePrice) : null,
       isPublished: form.isPublished,
       isActive: form.isActive,
+      lowStockThreshold: Math.max(0, Math.floor(Number(form.lowStockThreshold) || 0)),
+      lowStockIgnored: form.lowStockIgnored,
       translations,
       images: form.images.map((u) => u.trim()).filter(Boolean),
       ...(form.originalImageUrl && form.brandedConfig ? { originalImageUrl: form.originalImageUrl, brandedConfig: form.brandedConfig } : {}),
@@ -347,6 +352,15 @@ export default function ProductEditorDialog({
               ) : (
                 <p className="self-end text-sm text-muted">{t('apStockHint')}</p>
               )}
+              <div>
+                <label htmlFor="pe-low" className={label}>{t('apLowLevel')}</label>
+                <input suppressHydrationWarning id="pe-low" dir="ltr" type="number" inputMode="numeric" min={0} max={100000} value={form.lowStockThreshold} onChange={(e) => set('lowStockThreshold', e.target.value)} aria-describedby="pe-low-hint" className={`${input} border-border text-start`} />
+                <p id="pe-low-hint" className="mt-1 text-sm text-muted">{t('apLowLevelHint')}</p>
+              </div>
+              <label className="flex items-center gap-3 self-end pb-2 text-sm font-semibold text-brand-ink">
+                <input type="checkbox" checked={form.lowStockIgnored} onChange={(e) => set('lowStockIgnored', e.target.checked)} className="h-5 w-5 accent-[var(--ink)]" />
+                {t('apLowIgnore')}
+              </label>
             </div>
           </section>
 

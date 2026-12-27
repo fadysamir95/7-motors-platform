@@ -5,6 +5,8 @@ import { formatDateTime } from '@/lib/format';
 import { showToast } from '@/lib/toast';
 import { useBookingActions, type ActionResult, type BookingAction } from '@/lib/booking-actions';
 import { useLocale } from '@/components/LocaleProvider';
+import ConfirmWhatsAppButton from '@/components/admin/ConfirmWhatsAppButton';
+import WhatsAppConfirmedBadge from '@/components/admin/WhatsAppConfirmedBadge';
 import Modal from '@/components/ui/Modal';
 import CarLoader from '@/components/ui/CarLoader';
 import { Button } from '@/components/ui/Button';
@@ -25,6 +27,8 @@ export type BookingDetails = {
   createdAt: string;
   completedAt?: string | null;
   completedBy?: string | null;
+  whatsappConfirmedAt?: string | null;
+  whatsappConfirmedBy?: string | null;
   model?: { name: string } | null;
   order?: { id: string; orderNumber: string } | null;
   services: { serviceType: { slug: string; translations?: { locale: string; name: string }[] } }[];
@@ -34,7 +38,7 @@ export type BookingDetails = {
 export const isActiveBooking = (status: string) => status === 'PENDING_CONFIRMATION' || status === 'CONFIRMED' || status === 'RESCHEDULED';
 
 /** One booking in full, with the same complete / confirm / cancel actions as the list. */
-export default function BookingDetailsDialog({ bookingId, onClose, onChanged }: { bookingId: string; onClose: () => void; onChanged?: (r: ActionResult) => void }) {
+export default function BookingDetailsDialog({ bookingId, onClose, onChanged, onWhatsApp }: { bookingId: string; onClose: () => void; onChanged?: (r: ActionResult) => void; onWhatsApp?: () => void }) {
   const { t, locale } = useLocale();
   const [booking, setBooking] = useState<BookingDetails | null>(null);
   const [failed, setFailed] = useState(false);
@@ -84,6 +88,7 @@ export default function BookingDetailsDialog({ bookingId, onClose, onChanged }: 
         <div className="space-y-5 px-6 py-5">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge kind="booking" status={booking.status} />
+            <WhatsAppConfirmedBadge at={booking.whatsappConfirmedAt} by={booking.whatsappConfirmedBy} />
             <span className="text-sm font-semibold text-brand-ink">{formatDateTime(booking.date, locale, false)} · <span dir="ltr">{booking.startTime}</span></span>
           </div>
           {booking.status === 'COMPLETED' && booking.completedAt ? (
@@ -125,6 +130,7 @@ export default function BookingDetailsDialog({ bookingId, onClose, onChanged }: 
             <div className="flex flex-wrap gap-2 border-t border-border pt-4">
               <Button disabled={working} onClick={() => (askComplete ? void act('complete') : setAskComplete(true))}>{askComplete ? t('bkwCompleteAsk') : t('bkwComplete')}</Button>
               {booking.status === 'PENDING_CONFIRMATION' ? <Button variant="outline" disabled={working} onClick={() => void act('confirm')}>{t('bkwConfirmBtn')}</Button> : null}
+              <ConfirmWhatsAppButton bookingId={booking.id} onMarked={() => { void reload(); onWhatsApp?.(); }} booking={booking} phone={booking.phone} services={booking.services.map(serviceName)} />
               <Button variant="outline" disabled={working} onClick={() => (askCancel ? void act('cancel') : setAskCancel(true))}>{askCancel ? t('bkwCancelAsk') : t('bkwCancelBtn')}</Button>
             </div>
           ) : null}

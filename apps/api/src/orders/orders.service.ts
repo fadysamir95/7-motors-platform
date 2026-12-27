@@ -13,7 +13,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
 import { CustomersService } from '../customers/customers.service';
 import { CheckoutConflict } from './checkout-errors';
-import { randomInt } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
+import { DEFAULT_ORDER_CONFIRMATION_TEMPLATE, ORDER_CONFIRMATION_TEMPLATE_KEY, ORDER_WHATSAPP_CONFIRM_NOTE } from './confirmation-template';
 
 @Injectable()
 export class OrdersService {
@@ -217,13 +218,22 @@ export class OrdersService {
   }
 
   async listOrders(query: any) {
-    const { status, paymentStatus, view, customerId, profileId, from, to, page = 1, limit = 20 } = query;
+    const { status, paymentStatus, view, fulfillment, whatsapp, customerId, profileId, from, to, page = 1, limit = 20 } = query;
     const where: any = {};
     if (status) where.status = status;
     if (paymentStatus) where.paymentStatus = paymentStatus;
     // The admin pages: active orders, sales history (shipped), returns, cancelled. An unknown view matches nothing.
-    const views: Record<string, OrderStatus[]> = { active: [...ACTIVE_STATUSES], sales: [...SALE_STATUSES], returns: ['RETURNED'], cancelled: ['CANCELLED'] };
+    const views: Record<string, OrderStatus[]> = { active: [...ACTIVE_STATUSES], sales: [...SALE_STATUSES], returns: ['RETURNED'], cancelled: ['CANCELLED'], shipping: ['SHIPPED'] };
     if (view) where.status = { in: views[String(view)] ?? [] };
+    // Branch pickup or shipping company; any other value matches nothing.
+    if (fulfillment !== undefined) where.fulfillmentMethod = fulfillment === 'PICKUP' || fulfillment === 'DELIVERY' ? fulfillment : { in: [] };
+    // Whether staff opened the confirmation on WhatsApp; any other value matches nothing.
+    if (whatsapp !== undefined) {
+      const mark = { note: ORDER_WHATSAPP_CONFIRM_NOTE };
+      if (whatsapp === 'confirmed') where.statusHistory = { some: mark };
+      else if (whatsapp === 'pending') where.statusHistory = { none: mark };
+      else where.id = { in: [] };
+    }
     // Orders placed between two Cairo days (both included), the same day rule as the dashboard.
     const placed = cairoCreatedAtFilter(from, to);
     if (placed) where.createdAt = placed;
@@ -245,7 +255,46 @@ export class OrdersService {
       }),
       this.prisma.order.count({ where }),
     ]);
-    return { items, total, page: pageNo, limit: pageSize };
+    // Staff lists also say whether the confirmation was opened on WhatsApp; a customer's own list does not carry it.
+    return { items: profileId ? items : await this.withWhatsApp(items), total, page: pageNo, limit: pageSize };
+  }
+
+  /** Adds whatsappConfirmedAt / whatsappConfirmedBy (the staff member's name) from the history line markWhatsAppConfirmed() leaves. */
+  private async withWhatsApp<T extends { id: string }>(rows: T[]) {
+    if (rows.length === 0) return rows.map((r) => ({ ...r, whatsappConfirmedAt: null as Date | null, whatsappConfirmedBy: null as string | null }));
+    const lines = await this.prisma.orderStatusHistory.findMany({ where: { orderId: { in: rows.map((r) => r.id) }, note: ORDER_WHATSAPP_CONFIRM_NOTE }, orderBy: { createdAt: 'desc' }, select: { orderId: true, createdAt: true, changedBy: true } });
+    const ids = [...new Set(lines.map((l) => l.changedBy).filter((x): x is string => Boolean(x)))];
+    const users = ids.length ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, firstName: true, lastName: true } }) : [];
+    const nameOf = new Map(users.map((u) => [u.id, [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email.split('@')[0]]));
+    const first = new Map(lines.map((l) => [l.orderId, l] as const)); // the oldest line wins (the list is newest first)
+    return rows.map((r) => {
+      const l = first.get(r.id);
+      return { ...r, whatsappConfirmedAt: l?.createdAt ?? null, whatsappConfirmedBy: l?.changedBy ? nameOf.get(l.changedBy) ?? null : null };
+    });
+  }
+
+  /**
+   * Records that staff opened the order confirmation on WhatsApp. Once only (one conditional INSERT); a repeat is not an error,
+   * the button can reopen the message and the first mark stays. Only while the order is still open (not shipped or closed).
+   */
+  async markWhatsAppConfirmed(id: string, userId?: string) {
+    // The row lock makes simultaneous clicks take turns, so the NOT EXISTS check below sees the first click's line.
+    const added = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
+      return tx.$executeRaw`
+      INSERT INTO "OrderStatusHistory" ("id", "orderId", "status", "note", "changedBy", "createdAt")
+      SELECT ${randomUUID()}, o."id", o."status", ${ORDER_WHATSAPP_CONFIRM_NOTE}, ${userId ?? null}, NOW()
+      FROM "Order" o
+      WHERE o."id" = ${id}
+        AND o."status" IN ('CONFIRMED', 'PENDING_PAYMENT')
+        AND NOT EXISTS (SELECT 1 FROM "OrderStatusHistory" h WHERE h."orderId" = o."id" AND h."note" = ${ORDER_WHATSAPP_CONFIRM_NOTE})`;
+    });
+    if (added === 0) {
+      const o = await this.prisma.order.findUnique({ where: { id }, select: { status: true } });
+      if (!o) throw new NotFoundException('Order not found');
+      if (o.status !== 'CONFIRMED' && o.status !== 'PENDING_PAYMENT') throw new ConflictException(`A ${o.status} order is not confirmed on WhatsApp`);
+    }
+    return { id, whatsappConfirmed: true, first: added > 0 };
   }
 
   /**
@@ -302,7 +351,7 @@ export class OrdersService {
           include: {
             customer: { select: { phone: true } },
             items: { include: { product: { select: { sku: true, translations: { select: { locale: true, name: true } } } } } },
-            statusHistory: { select: { status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+            statusHistory: { where: { OR: [{ note: null }, { note: { not: ORDER_WHATSAPP_CONFIRM_NOTE } }] }, select: { status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
           },
         })
       : null;
@@ -323,13 +372,34 @@ export class OrdersService {
     };
   }
 
+  async getConfirmationTemplate() {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key: ORDER_CONFIRMATION_TEMPLATE_KEY } });
+    const saved = typeof row?.value === 'string' && row.value.trim() ? row.value : null;
+    return { template: saved ?? DEFAULT_ORDER_CONFIRMATION_TEMPLATE, isDefault: saved === null, defaultTemplate: DEFAULT_ORDER_CONFIRMATION_TEMPLATE };
+  }
+
+  async setConfirmationTemplate(template: string, userId?: string) {
+    await this.prisma.systemSetting.upsert({
+      where: { key: ORDER_CONFIRMATION_TEMPLATE_KEY },
+      update: { value: template, updatedBy: userId },
+      create: { key: ORDER_CONFIRMATION_TEMPLATE_KEY, value: template, updatedBy: userId },
+    });
+    return this.getConfirmationTemplate();
+  }
+
+  async resetConfirmationTemplate() {
+    await this.prisma.systemSetting.deleteMany({ where: { key: ORDER_CONFIRMATION_TEMPLATE_KEY } });
+    return this.getConfirmationTemplate();
+  }
+
   async getOrder(id: string) {
     const order = await this.prisma.order.findUnique({
       where: { id },
       include: { items: { include: { product: { include: { translations: true, images: true } } } }, customer: true, payments: true, statusHistory: true, shipment: true },
     });
     if (!order) throw new NotFoundException('Order not found');
-    return order;
+    const [withWa] = await this.withWhatsApp([order]);
+    return withWa;
   }
 
   async updateStatus(id: string, status: OrderStatus, note?: string, userId?: string) {
@@ -391,6 +461,9 @@ export class OrdersService {
       if (!canTransition(order.status, to)) {
         throw new ConflictException(`An order that is ${order.status} cannot become ${to}`);
       }
+      // Delivery orders go through the shipping company; branch pickup orders are handed over directly.
+      if (to === 'SHIPPED' && order.fulfillmentMethod === 'PICKUP') throw new ConflictException('A branch pickup order is not shipped: mark it delivered');
+      if (to === 'DELIVERED' && order.status !== 'SHIPPED' && order.fulfillmentMethod !== 'PICKUP') throw new ConflictException('A delivery order must be shipped before it is delivered');
 
       // Payment is separate from the workflow: only cancelling an unpaid order closes its payment; a paid one keeps PAID and
       // is flagged as needing a refund (never marked refunded here).
@@ -405,8 +478,10 @@ export class OrdersService {
         data: {
           status: to,
           ...(paymentStatus ? { paymentStatus } : {}),
-          ...(order.stockHeld && (to === 'SHIPPED' || to === 'CANCELLED') ? { stockHeld: false } : {}),
-          ...(to === 'SHIPPED' ? { shippedAt: now, shippedBy: opts.userId ?? null } : {}),
+          ...(order.stockHeld && (to === 'SHIPPED' || to === 'DELIVERED' || to === 'CANCELLED') ? { stockHeld: false } : {}),
+          // A pickup order handed over directly is a sale on that day, so it also gets the shipping time revenue reads.
+          ...(to === 'SHIPPED' || (to === 'DELIVERED' && order.status !== 'SHIPPED') ? { shippedAt: now, shippedBy: opts.userId ?? null } : {}),
+          ...(to === 'DELIVERED' ? { deliveredAt: now, deliveredBy: opts.userId ?? null } : {}),
           ...(to === 'RETURNED' ? { returnedAt: now, returnedBy: opts.userId ?? null } : {}),
           ...(to === 'CANCELLED' ? { cancelledAt: now, cancelledBy: opts.userId ?? null } : {}),
         },
@@ -508,6 +583,8 @@ export class OrdersService {
     await tx.inventoryMovement.create({ data: { inventoryId: inv.id, type, quantity, reference, note: effect, createdBy: userId } });
     // Selling stock down past its low-stock level is reported once, at the moment it crosses.
     const left = inv.stock - quantity;
-    return effect === 'consume' && inv.stock > inv.lowStockThreshold && left <= inv.lowStockThreshold ? { sku: inv.product.sku, left } : null;
+    // A part whose warning is ignored is reported only when it runs out.
+    const level = inv.lowStockIgnored ? 0 : inv.lowStockThreshold;
+    return effect === 'consume' && inv.stock > level && left <= level ? { sku: inv.product.sku, left } : null;
   }
 }

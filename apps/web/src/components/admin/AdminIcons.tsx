@@ -16,6 +16,7 @@ export const DashboardIcon = (p: IconProps) => <Svg {...p}><rect x="3" y="3" wid
 export const OrdersIcon = (p: IconProps) => <Svg {...p}><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" /><path d="M3 6h18" /><path d="M16 10a4 4 0 0 1-8 0" /></Svg>;
 export const SalesIcon = (p: IconProps) => <Svg {...p}><path d="M4 2v20l2-1.5L8 22l2-1.5L12 22l2-1.5L16 22l2-1.5L20 22V2l-2 1.5L16 2l-2 1.5L12 2l-2 1.5L8 2 6 3.5z" /><path d="M8 8h8M8 12h8M8 16h5" /></Svg>;
 export const ReturnsIcon = (p: IconProps) => <Svg {...p}><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></Svg>;
+export const TruckIcon = (p: IconProps) => <Svg {...p}><path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z" /><circle cx="7" cy="18" r="2" /><circle cx="17" cy="18" r="2" /></Svg>;
 export const ReportsIcon = (p: IconProps) => <Svg {...p}><path d="M3 3v18h18" /><path d="M8 17v-6M13 17V7M18 17V9" /></Svg>;
 export const PackageIcon = (p: IconProps) => <Svg {...p}><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" /><path d="M4 7.5 12 12l8-4.5M12 12v9" /></Svg>;
 export const UsersIcon = (p: IconProps) => <Svg {...p}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" /></Svg>;

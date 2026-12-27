@@ -10,7 +10,8 @@ import type { ListingCard } from '@/lib/mock-listings'; // type only: erased at 
 import { useLocale } from '@/components/LocaleProvider';
 import { ButtonLink, Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Feedback';
-import { ArrowIcon, CarIcon, FuelIcon, GaugeIcon, TransmissionIcon } from '@/components/ui/Icons';
+import { ArrowIcon, CarIcon, GaugeIcon, PinIcon, TransmissionIcon } from '@/components/ui/Icons';
+import { listingPlace } from '@/lib/governorates';
 import type { TranslationKey } from '@/lib/i18n';
 
 type State =
@@ -137,7 +138,8 @@ export default function FeaturedCars() {
               const specs = [
                 { icon: GaugeIcon, text: `${formatNumber(l.mileage, locale)} ${t('km')}` },
                 { icon: TransmissionIcon, text: label(l.transmission) },
-                { icon: FuelIcon, text: label(l.fuelType) },
+                // Where the car can be seen (older listings have none).
+                { icon: PinIcon, text: listingPlace(l, locale) },
               ].filter((s) => s.text);
               // Sample cards never link to a (non-existent) listing page.
               const href = state.sample ? '/marketplace' : `/marketplace/${l.id}`;

@@ -3,6 +3,7 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { apiDelete, apiPatch } from '@/lib/api';
 import { formatDateTime, formatNumber, formatPrice } from '@/lib/format';
+import { conditionLabels } from '@/lib/car-condition';
 import { STATUS } from '@/lib/admin-status';
 import { showToast } from '@/lib/toast';
 import { useAdminList } from '@/lib/use-admin-list';
@@ -15,8 +16,12 @@ import ListingDurationDialog from '@/components/admin/ListingDurationDialog';
 import ListingMoreMenu from '@/components/admin/ListingMoreMenu';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
+import { Button } from '@/components/ui/Button';
 import { FilterBar, ListState, PageHeader, Pager, StatusBadge, filterControl } from '@/components/admin/kit';
 import { CarIcon, CloseIcon } from '@/components/ui/Icons';
+import ExportButton from '@/components/admin/ExportButton';
+import SellerMessageButton from '@/components/admin/SellerMessageButton';
+import ConfirmationTemplateDialog from '@/components/admin/ConfirmationTemplateDialog';
 
 type Listing = {
   id: string;
@@ -34,6 +39,8 @@ type Listing = {
   sellerPhone?: string | null;
   sellerName?: string | null;
   inspectionGovernorate?: string | null;
+  trafficUnit?: string | null;
+  trimLevel?: string | null;
   inspectionAddress?: string | null;
   expiresAt?: string | null;
   interestCount?: number;
@@ -46,7 +53,7 @@ type Listing = {
 };
 
 /** The words the listing form stores, shown in the page language (an unknown word is shown as it is). */
-const VALUE_LABELS: Record<string, TranslationKey> = { automatic: 'valAutomatic', manual: 'valManual', petrol: 'valPetrol', diesel: 'valDiesel', excellent: 'mkCondExcellent', good: 'mkCondGood', fair: 'mkCondFair' };
+const VALUE_LABELS: Record<string, TranslationKey> = { automatic: 'valAutomatic', manual: 'valManual', petrol: 'valPetrol', diesel: 'valDiesel' };
 
 /** Whole days until a date (never below 0). */
 function daysLeft(iso?: string | null): number | null {
@@ -59,6 +66,7 @@ function ListingsContent() {
   const [status, setStatus] = useState(params.get('status') ?? '');
   const [page, setPage] = useState(1);
   const [sortBy, setSortBy] = useState('');
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<Listing | null>(null);
   const [reviewing, setReviewing] = useState<string | null>(null);
@@ -156,7 +164,30 @@ function ListingsContent() {
 
   return (
     <div className="container-xl py-6 md:py-8">
-      <PageHeader title={t('admListingsTitle')} subtitle={t('admListingsSub')} />
+      <PageHeader
+        title={t('admListingsTitle')}
+        subtitle={t('admListingsSub')}
+        actions={
+          <>
+          <Button variant="secondary" onClick={() => setTemplateOpen(true)}>{t('smEditBtn')}</Button>
+          <ExportButton<Listing>
+            path="/marketplace/admin/listings"
+            params={{ status, sortBy }}
+            filename="listings"
+            columns={[
+              { header: t('exRef'), value: (l) => l.id.slice(0, 8).toUpperCase() },
+              { header: t('exVehicle'), value: (l) => l.model?.name },
+              { header: t('exYear'), value: (l) => l.year },
+              { header: t('exPrice'), value: (l) => Number(l.price) },
+              { header: t('exMileage'), value: (l) => l.mileage },
+              { header: t('exSeller'), value: (l) => l.sellerName },
+              { header: t('admPhone'), value: (l) => l.sellerPhone, phone: true },
+              { header: t('admFilterStatus'), value: (l) => l.status },
+            ]}
+          />
+          </>
+        }
+      />
       <FilterBar>
         <select suppressHydrationWarning aria-label={t('admFilterStatus')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={filterControl}>
           <option value="">{t('admFilterAllStatuses')}</option>
@@ -200,7 +231,7 @@ function ListingsContent() {
                   </div>
                   <p className="shrink-0 text-xl text-brand-ink" dir="ltr"><PriceText value={formatPrice(l.price, locale)} /></p>
                 </div>
-                <p className="mt-2 text-sm text-muted">{[l.transmission, l.fuelType, l.condition].filter(Boolean).map((v) => { const k = VALUE_LABELS[v.trim().toLowerCase()]; return k ? t(k) : v; }).join(' · ')}</p>
+                <p className="mt-2 text-sm text-muted">{[...[l.transmission, l.fuelType].filter(Boolean).map((v) => { const k = VALUE_LABELS[v.trim().toLowerCase()]; return k ? t(k) : v; }), ...conditionLabels(l.condition, t)].join(' · ')}</p>
                 {l.description ? <p className="mt-2 line-clamp-2 text-sm text-brand-ink/80" title={l.description}>{l.description}</p> : null}
                 {l.status === 'REJECTED' && l.rejectionReason ? <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{l.rejectionReason}</p> : null}
                 {/* Name, phone and date are separate pieces with their own direction, so Arabic and Latin text never mix into one line. */}
@@ -236,6 +267,7 @@ function ListingsContent() {
                   {l.status === 'SOLD' ? <button type="button" disabled={busy === l.id} onClick={() => void move(l, 'PUBLISHED')} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admUndoSold')}</button> : null}
                   {l.status === 'EXPIRED' ? <button type="button" disabled={busy === l.id} onClick={() => setPeriod({ listing: l, kind: 'publish' })} className="rounded-lg bg-brand-lime px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-[color-mix(in_srgb,var(--lime)_82%,white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admRepublish')}</button> : null}
                   <button type="button" onClick={() => setReviewing(l.id)} className="rounded-lg border border-border px-3.5 py-2 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60">{t('admReviewBtn')}</button>
+                  <SellerMessageButton listing={l} />
                   <span className="ms-auto">
                     <ListingMoreMenu
                       disabled={busy === l.id}
@@ -255,6 +287,7 @@ function ListingsContent() {
         <Pager page={page} totalPages={list.totalPages} onPage={setPage} />
       </ListState>
 
+      {templateOpen ? <ConfirmationTemplateDialog kind="seller" onClose={() => setTemplateOpen(false)} /> : null}
       {reviewing && list.items.find((x) => x.id === reviewing) ? (
         <ListingReviewDialog
           listing={list.items.find((x) => x.id === reviewing) as Listing}

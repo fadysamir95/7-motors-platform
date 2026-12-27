@@ -12,7 +12,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n');
 const JPEG = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAEAAQDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKwAf//Z', 'base64');
 
-/** A seller submits a car with exactly five photos. Everything is checked before a file is written, and only a reference comes back. */
+/** A seller submits a car with five to ten photos. Everything is checked before a file is written, and only a reference comes back. */
 describe('Marketplace: submitting a listing (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -21,7 +21,7 @@ describe('Marketplace: submitting a listing (e2e)', () => {
 
   const http = () => request(app.getHttpServer());
   const fields = (over: Record<string, string | undefined> = {}) => ({
-    modelId, year: '2019', price: '350000', mileage: '82000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', color: 'red', sellerPhone: '01012345678', sellerName: 'Test Seller', inspectionGovernorate: 'cairo', inspectionAddress: 'Nasr City, street 9', description: `ml-${run}`, ...over,
+    modelId, year: '2019', price: '350000', mileage: '82000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Factory', color: 'red', sellerPhone: '01012345678', sellerName: 'Test Seller', trafficUnit: 'Nasr City traffic unit', trimLevel: 'SECOND', inspectionAddress: 'Nasr City, street 9', description: `ml-${run}`, ...over,
   });
   const submit = (over: Record<string, string | undefined> = {}, photos: Buffer[] = [PNG, PNG, JPEG, PNG, PNG], name = 'photo.png', report?: { data: Buffer; filename: string; contentType: string }) => {
     let req = http().post('/marketplace/listings');
@@ -53,7 +53,7 @@ describe('Marketplace: submitting a listing (e2e)', () => {
     expect(res.body.status).toBe('PENDING_REVIEW');
 
     const row = await prisma.carListing.findUniqueOrThrow({ where: { id: res.body.id }, include: { images: { orderBy: { sortOrder: 'asc' } } } });
-    expect(row).toMatchObject({ modelId, year: 2019, mileage: 82000, transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', status: 'PENDING_REVIEW' });
+    expect(row).toMatchObject({ modelId, year: 2019, mileage: 82000, transmission: 'Manual', fuelType: 'Petrol', condition: 'Factory', status: 'PENDING_REVIEW' });
     expect(Number(row.price)).toBe(350000);
     expect(row.images).toHaveLength(5);
     for (const [i, img] of row.images.entries()) {
@@ -62,6 +62,31 @@ describe('Marketplace: submitting a listing (e2e)', () => {
       expect(img.sortOrder).toBe(i);
     }
     expect(row.images[2].url.endsWith('.jpg')).toBe(true); // the type comes from the bytes
+  });
+
+  it.each([
+    ['Factory', 'Factory'],
+    ['Accidents', 'Accidents'],
+    ['ExteriorPaint,InteriorPaint', 'ExteriorPaint,InteriorPaint'],
+    ['Accidents, ExteriorPaint', 'ExteriorPaint,Accidents'], // typed in any order, stored in one
+    ['Accidents,InteriorPaint,ExteriorPaint,Accidents', 'ExteriorPaint,InteriorPaint,Accidents'], // repeats dropped
+  ])('accepts the body condition %p and stores it as %p', async (sent, stored) => {
+    const res = await submit({ condition: sent });
+    expect(res.status).toBe(201);
+    expect((await prisma.carListing.findUniqueOrThrow({ where: { id: res.body.id } })).condition).toBe(stored);
+  });
+
+  it.each([
+    ['the old word Good', 'Good'],
+    ['the old word Excellent', 'Excellent'],
+    ['Factory together with another', 'Factory,Accidents'],
+    ['an unknown flag next to a real one', 'ExteriorPaint,Dented'],
+    ['nothing', ''],
+    ['only commas', ' , '],
+  ])('refuses %s as a condition and writes nothing', async (_label, condition) => {
+    const before = { rows: await rows(), files: files() };
+    expect((await submit({ condition })).status).toBe(400);
+    expect({ rows: await rows(), files: files() }).toEqual(before);
   });
 
   it('serves the stored photo publicly with safe headers', async () => {
@@ -83,9 +108,17 @@ describe('Marketplace: submitting a listing (e2e)', () => {
     expect(mine?.body).toBe('2019 · 350000 EGP');
   });
 
+  it.each([5, 7, 10])('accepts %i photos, stores them in order and the first is the main one', async (count) => {
+    const res = await submit({}, Array.from({ length: count }, () => PNG));
+    expect(res.status).toBe(201);
+    const row = await prisma.carListing.findUniqueOrThrow({ where: { id: res.body.id }, include: { images: { orderBy: { sortOrder: 'asc' } } } });
+    expect(row.images).toHaveLength(count);
+    expect(row.images.map((i) => i.sortOrder)).toEqual(Array.from({ length: count }, (_, i) => i));
+  });
+
   it.each([
     ['four photos', {}, [PNG, PNG, PNG, PNG]],
-    ['six photos', {}, [PNG, PNG, PNG, PNG, PNG, PNG]],
+    ['eleven photos', {}, Array.from({ length: 11 }, () => PNG)],
     ['no photos', {}, []],
     ['a file that is not an image', {}, [PNG, PNG, Buffer.from('<?php echo 1;'), PNG, PNG]],
     ['an empty photo', {}, [PNG, PNG, Buffer.alloc(0), PNG, PNG]],
@@ -123,8 +156,13 @@ describe('Marketplace: submitting a listing (e2e)', () => {
     ['missing seller phone', { sellerPhone: undefined }],
     ['missing seller name', { sellerName: undefined }],
     ['one-letter seller name', { sellerName: 'A' }],
-    ['unknown governorate', { inspectionGovernorate: 'atlantis' }],
-    ['missing governorate', { inspectionGovernorate: undefined }],
+    ['missing traffic unit', { trafficUnit: undefined }],
+    ['one-letter traffic unit', { trafficUnit: 'A' }],
+    ['traffic unit too long', { trafficUnit: 'x'.repeat(81) }],
+    ['missing trim level', { trimLevel: undefined }],
+    ['unknown trim level', { trimLevel: 'FOURTH' }],
+    ['lower-case trim level', { trimLevel: 'top' }],
+    ['the old governorate field', { inspectionGovernorate: 'cairo' }],
     ['missing address', { inspectionAddress: undefined }],
     ['address too long', { inspectionAddress: 'x'.repeat(201) }],
     ['landline as seller phone', { sellerPhone: '0225551234' }],
@@ -221,7 +259,7 @@ describe('Marketplace: submitting a listing (e2e)', () => {
     expect(res.status).toBe(201);
     expect(Object.keys(res.body).sort()).toEqual(['createdAt', 'id', 'status']);
     const row = await prisma.carListing.findUnique({ where: { id: res.body.id } });
-    expect(row).toMatchObject({ color: 'blue', sellerPhone: '01012345678', sellerName: 'Test Seller', inspectionGovernorate: 'cairo', inspectionAddress: 'Nasr City, street 9' });
+    expect(row).toMatchObject({ color: 'blue', sellerPhone: '01012345678', sellerName: 'Test Seller', trafficUnit: 'Nasr City traffic unit', trimLevel: 'SECOND', inspectionGovernorate: null, inspectionAddress: 'Nasr City, street 9' });
     await prisma.carListing.delete({ where: { id: res.body.id } });
   });
 

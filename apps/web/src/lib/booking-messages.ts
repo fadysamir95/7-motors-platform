@@ -16,3 +16,20 @@ export function reminderMessage(b: ReminderBooking, opts: { services: string[]; 
     `تابع حجزك: ${opts.trackUrl}`,
   ].join('\n');
 }
+
+/** The words staff can put in the confirmation text; each is replaced by the booking's own detail. */
+export const CONFIRMATION_PLACEHOLDERS = ['{الاسم}', '{الخدمة}', '{اليوم}', '{الساعة}'] as const;
+
+const dayLabel = (date: string) =>
+  new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(date));
+
+/** Fills the saved confirmation text with one booking's name, services, day and hour. Nothing else about the booking is added. */
+export function confirmationMessage(template: string, b: ReminderBooking, services: string[]): string {
+  const values: Record<string, string> = {
+    '{الاسم}': b.fullName.trim() || 'العميل',
+    '{الخدمة}': services.filter(Boolean).join('، ') || '—',
+    '{اليوم}': dayLabel(b.date),
+    '{الساعة}': b.startTime,
+  };
+  return template.replace(/\{(الاسم|الخدمة|اليوم|الساعة)\}/g, (m) => values[m]);
+}

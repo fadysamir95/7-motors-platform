@@ -42,8 +42,8 @@ describe('Staff alerts (e2e)', () => {
   const alertsWith = (type: string, text: string) =>
     prisma.notification.findMany({ where: { type: type as never, userId: null, OR: [{ body: { contains: text } }, { title: { contains: text } }] } });
 
-  async function product(stock: number) {
-    const p = await prisma.product.create({ data: { sku: `AL-${run}-${seq++}`, price: 100, inventory: { create: { stock } } } });
+  async function product(stock: number, inv: { lowStockThreshold?: number; lowStockIgnored?: boolean } = {}) {
+    const p = await prisma.product.create({ data: { sku: `AL-${run}-${seq++}`, price: 100, inventory: { create: { stock, ...inv } } } });
     productIds.push(p.id);
     return p;
   }
@@ -52,7 +52,7 @@ describe('Staff alerts (e2e)', () => {
     const sid = (await http().post('/cart/session')).body.sessionId as string;
     sessionIds.push(sid);
     await http().post('/cart/items').set('x-session-id', sid).send({ productId, quantity });
-    const res = await placeCheckout(app.getHttpServer(), { 'x-session-id': sid }, { guestName: 'Alert Buyer', guestPhone: PHONE });
+    const res = await placeCheckout(app.getHttpServer(), { 'x-session-id': sid }, { guestName: 'Alert Buyer', guestPhone: PHONE, fulfillmentMethod: 'DELIVERY', deliveryAddress: '12 Test Street, Cairo' });
     expect(res.status).toBe(201);
     return res.body as { id: string; orderNumber: string };
   }
@@ -130,7 +130,7 @@ describe('Staff alerts (e2e)', () => {
     const model = await prisma.vehicleModel.create({ data: { slug: `al-${run}`, name: `Alert ${run}` } });
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
     let form = http().post('/marketplace/listings');
-    for (const [k, v] of Object.entries({ modelId: model.id, year: '2019', price: '123456', mileage: '1000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Good', color: 'red', sellerPhone: '01012345678', sellerName: 'Test Seller', inspectionGovernorate: 'cairo', inspectionAddress: 'Nasr City, street 9', description: `alert-${run}` })) form = form.field(k, v);
+    for (const [k, v] of Object.entries({ modelId: model.id, year: '2019', price: '123456', mileage: '1000', transmission: 'Manual', fuelType: 'Petrol', condition: 'Factory', color: 'red', sellerPhone: '01012345678', sellerName: 'Test Seller', trafficUnit: 'Nasr City traffic unit', trimLevel: 'TOP', inspectionAddress: 'Nasr City, street 9', description: `alert-${run}` })) form = form.field(k, v);
     for (let i = 0; i < 5; i++) form = form.attach('photos', png, { filename: `p${i}.png`, contentType: 'image/png' });
     const listing = await form;
     expect(listing.status).toBe(201);
@@ -145,7 +145,7 @@ describe('Staff alerts (e2e)', () => {
   });
 
   it('reports low stock once, when a sale takes a part down to its threshold', async () => {
-    const p = await product(7); // default threshold 5
+    const p = await product(7, { lowStockThreshold: 5 });
     const alerts = () => alertsWith('LOW_STOCK', p.sku);
 
     const a = await checkout(p.id, 1);
@@ -161,6 +161,26 @@ describe('Staff alerts (e2e)', () => {
     const c = await checkout(p.id, 1);
     expect((await pay(c.id)).status).toBe(200); // 4 -> 3, already low: no second alert
     expect(await alerts()).toHaveLength(1);
+  });
+
+  it('the default threshold of a new part is 2', async () => {
+    const p = await product(4);
+    const alerts = () => alertsWith('LOW_STOCK', p.sku);
+    expect((await pay((await checkout(p.id, 1)).id)).status).toBe(200); // 4 -> 3
+    expect(await alerts()).toHaveLength(0);
+    expect((await pay((await checkout(p.id, 1)).id)).status).toBe(200); // 3 -> 2, crosses
+    expect(await alerts()).toHaveLength(1);
+  });
+
+  it('a part whose low-stock warning is ignored is reported only when it runs out', async () => {
+    const p = await product(3, { lowStockThreshold: 2, lowStockIgnored: true });
+    const alerts = () => alertsWith('LOW_STOCK', p.sku);
+    expect((await pay((await checkout(p.id, 1)).id)).status).toBe(200); // 3 -> 2: would cross, but ignored
+    expect(await alerts()).toHaveLength(0);
+    expect((await pay((await checkout(p.id, 2)).id)).status).toBe(200); // 2 -> 0
+    const out = await alerts();
+    expect(out).toHaveLength(1);
+    expect(out[0].body).toContain(`${p.sku}: 0 left`);
   });
 
   it('an order that is only placed (not paid) does not raise a low-stock alert', async () => {

@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { Suspense } from 'react';
 import { CAR_COLORS } from '@/lib/car-colors';
 import { formatNumber, formatPrice } from '@/lib/format';
-import { governorateName } from '@/lib/governorates';
+import { listingPlace } from '@/lib/governorates';
 import { translations } from '@/lib/i18n';
 import { LOCALE_COOKIE } from '@/lib/locale-cookie';
 import { fetchListingCached, type PublicListing } from '@/lib/server-api';
@@ -30,7 +30,7 @@ function describe(l: PublicListing, locale: 'ar' | 'en') {
   const title = `${sold ? (locale === 'ar' ? '(تم البيع) ' : '(Sold) ') : ''}${head}${price ? ` – ${price}` : ''}`;
   const colorKey = CAR_COLORS.find(([v]) => v === l.color)?.[1];
   const gearKey = l.transmission === 'Automatic' ? 'valAutomatic' : l.transmission === 'Manual' ? 'valManual' : null;
-  const place = governorateName(l.inspectionGovernorate, locale);
+  const place = listingPlace(l, locale);
   const facts = [
     `${formatNumber(l.mileage, locale)} ${t.km}`,
     gearKey ? t[gearKey] : null,

@@ -31,6 +31,11 @@ export const GOVERNORATES: { value: string; ar: string; en: string }[] = [
   { value: 'south-sinai', ar: 'جنوب سيناء', en: 'South Sinai' },
 ];
 
+/** Where a car can be seen: the traffic unit the seller typed, else (older listings) the governorate. */
+export function listingPlace(l: { trafficUnit?: string | null; inspectionGovernorate?: string | null }, locale: Locale): string {
+  return l.trafficUnit?.trim() || governorateName(l.inspectionGovernorate, locale);
+}
+
 export function governorateName(value: string | null | undefined, locale: Locale): string {
   const g = GOVERNORATES.find((x) => x.value === value);
   return g ? g[locale] : '';

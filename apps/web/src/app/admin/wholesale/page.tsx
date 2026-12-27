@@ -10,6 +10,7 @@ import { useAdminList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import { Column, DataTable, FilterBar, ListState, PageHeader, Pager, StatusSelect, filterControl } from '@/components/admin/kit';
 import { CloseIcon } from '@/components/ui/Icons';
+import ExportButton from '@/components/admin/ExportButton';
 
 type Request = {
   id: string;
@@ -94,7 +95,27 @@ function WholesaleContent() {
 
   return (
     <div className="container-xl py-6 md:py-8">
-      <PageHeader title={t('admWholesaleTitle')} subtitle={t('admWholesaleSub')} />
+      <PageHeader
+        title={t('admWholesaleTitle')}
+        subtitle={t('admWholesaleSub')}
+        actions={
+          <ExportButton<Request>
+            path="/wholesale/requests"
+            params={{ status, type }}
+            filename="requests"
+            columns={[
+              { header: t('admBusiness'), value: (r) => r.businessName },
+              { header: t('admCustomer'), value: (r) => r.contactPerson },
+              { header: t('admPhone'), value: (r) => r.phone, phone: true },
+              { header: t('admType'), value: (r) => r.businessType },
+              { header: t('exItems'), value: (r) => r.items.map((i) => `${i.productName || i.partCode || '—'} x${i.quantity}`).join(' | ') },
+              { header: t('exNotes'), value: (r) => r.notes },
+              { header: t('admReceived'), value: (r) => r.createdAt.slice(0, 10) },
+              { header: t('admFilterStatus'), value: (r) => r.status },
+            ]}
+          />
+        }
+      />
       <div role="group" aria-label={t('admType')} className="mt-4 flex gap-2 overflow-x-auto pb-1">
         {tabs.map(([v, label]) => (
           <button key={v || 'all'} type="button" aria-pressed={type === v} onClick={() => { setType(v); setPage(1); }} className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${type === v ? 'border-brand-ink bg-brand-ink text-white' : 'border-border bg-card text-brand-ink hover:bg-brand-ink/5'}`}>{t(label)}</button>

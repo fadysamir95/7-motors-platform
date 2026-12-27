@@ -13,7 +13,11 @@ import BookingDetailsDialog, { isActiveBooking, type BookingDetails } from '@/co
 import BusinessHoursDialog from '@/components/admin/BusinessHoursDialog';
 import BlockedHoursDialog from '@/components/admin/BlockedHoursDialog';
 import BookingRemindersDialog from '@/components/admin/BookingRemindersDialog';
+import ConfirmWhatsAppButton from '@/components/admin/ConfirmWhatsAppButton';
+import WhatsAppConfirmedBadge from '@/components/admin/WhatsAppConfirmedBadge';
+import ConfirmationTemplateDialog from '@/components/admin/ConfirmationTemplateDialog';
 import { Button } from '@/components/ui/Button';
+import ExportButton from '@/components/admin/ExportButton';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import type { TranslationKey } from '@/lib/i18n';
 
@@ -40,6 +44,7 @@ function BookingsContent() {
   const [hoursOpen, setHoursOpen] = useState(false);
   const [blocksOpen, setBlocksOpen] = useState(false);
   const [remindersOpen, setRemindersOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   // Tomorrow's bookings not yet reminded (null until known); the dialog refreshes it.
   const [remindersLeft, setRemindersLeft] = useState<number | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -123,10 +128,27 @@ function BookingsContent() {
         subtitle={scope === 'today' ? todayLabel : t('admBookingsSub')}
         actions={
           <div className="flex flex-wrap gap-2">
+            <ExportButton<Booking>
+              path="/bookings"
+              params={{ scope, status: scope === 'all' ? status : '', search }}
+              filename={`bookings-${scope}`}
+              columns={[
+                { header: t('exRef'), value: (b) => b.bookingRef },
+                { header: t('exDate'), value: (b) => String(b.date).slice(0, 10) },
+                { header: t('exTime'), value: (b) => b.startTime },
+                { header: t('admCustomer'), value: (b) => b.fullName },
+                { header: t('admPhone'), value: (b) => b.phone, phone: true },
+                { header: t('exLicense'), value: (b) => b.licenseNumber },
+                { header: t('exVehicle'), value: (b) => [b.model?.name, b.vehicleYear].filter(Boolean).join(' ') },
+                { header: t('exServices'), value: (b) => b.services.map((s) => s.serviceType.translations?.find((x) => x.locale === locale)?.name ?? s.serviceType.slug).join(' | ') },
+                { header: t('admFilterStatus'), value: (b) => b.status },
+              ]}
+            />
             <Button variant="secondary" onClick={() => setRemindersOpen(true)}>
               {t('bkrBtn')}
               {remindersLeft ? <span className="ms-2 rounded-full bg-brand-lime px-2 py-0.5 text-xs font-extrabold text-brand-ink">{remindersLeft}</span> : null}
             </Button>
+            <Button variant="secondary" onClick={() => setTemplateOpen(true)}>{t('bkcEditBtn')}</Button>
             <Button variant="secondary" onClick={() => setBlocksOpen(true)}>{t('admBlockBtnOpen')}</Button>
             <Button variant="secondary" onClick={() => setHoursOpen(true)}>{t('admHoursBtn')}</Button>
           </div>
@@ -205,7 +227,10 @@ function BookingsContent() {
                       </p>
                     ) : null}
                   </div>
-                  <StatusBadge kind="booking" status={b.status} />
+                  <span className="flex flex-col items-end gap-1.5">
+                    <StatusBadge kind="booking" status={b.status} />
+                    <WhatsAppConfirmedBadge at={b.whatsappConfirmedAt} by={b.whatsappConfirmedBy} />
+                  </span>
                 </div>
 
                 {failure ? (
@@ -214,6 +239,7 @@ function BookingsContent() {
 
                 <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
                   <Button variant="outline" onClick={() => setOpenId(b.id)}>{t('bkwDetails')}</Button>
+                  {active ? <ConfirmWhatsAppButton bookingId={b.id} onMarked={list.reload} booking={b} phone={b.phone} services={b.services.map(serviceName)} /> : null}
                   {active && b.status === 'PENDING_CONFIRMATION' ? <Button variant="outline" disabled={working} onClick={() => void act(b, 'confirm')}>{t('bkwConfirmBtn')}</Button> : null}
                   {active ? <Button variant="danger" disabled={working} onClick={() => setPending({ booking: b, action: 'cancel' })}>{t('bkwCancelBtn')}</Button> : null}
                   {active ? <Button disabled={working} onClick={() => setPending({ booking: b, action: 'complete' })}>{failure === 'failed' ? t('bkwRetry') : t('bkwComplete')}</Button> : null}
@@ -225,11 +251,13 @@ function BookingsContent() {
         <Pager page={page} totalPages={list.totalPages} onPage={setPage} />
       </ListState>
 
+      {templateOpen ? <ConfirmationTemplateDialog onClose={() => setTemplateOpen(false)} /> : null}
       {openId ? (
         <BookingDetailsDialog
           bookingId={openId}
           onClose={() => setOpenId(null)}
           onChanged={(r) => apply(openId, r)}
+          onWhatsApp={list.reload}
         />
       ) : null}
       {pending ? (

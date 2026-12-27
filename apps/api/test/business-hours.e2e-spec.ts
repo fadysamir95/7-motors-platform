@@ -70,13 +70,20 @@ describe('Business hours (e2e)', () => {
     await app.close();
   });
 
-  it('lists the whole week publicly, defaulting to open 10:00-19:00 for a day with no saved hours', async () => {
+  it('lists the whole week publicly, defaulting to open 10:00-20:00 for a day with no saved hours', async () => {
     await prisma.businessHour.deleteMany({});
     const res = await http().get('/bookings/business-hours');
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(7);
     expect(res.body.map((d: { dayOfWeek: number }) => d.dayOfWeek)).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(res.body[MONDAY_NUM]).toEqual({ dayOfWeek: MONDAY_NUM, ...week(false, '10:00', '19:00') });
+    expect(res.body[MONDAY_NUM]).toEqual({ dayOfWeek: MONDAY_NUM, ...week(false, '10:00', '20:00') });
+  });
+
+  it('accepts closing at 20:00 and refuses anything later', async () => {
+    expect((await setDay(managerToken, MONDAY_NUM, week(false, '10:00', '20:00'))).status).toBe(200);
+    const slots = (await http().get(`/bookings/slots?date=${MONDAY}`)).body as { startTime: string; endTime: string }[];
+    expect(slots[slots.length - 1]).toMatchObject({ startTime: '19:00', endTime: '20:00' });
+    expect((await setDay(managerToken, MONDAY_NUM, week(false, '10:00', '21:00'))).status).toBe(400);
   });
 
   it('closing a weekday empties its slots and stops bookings on it, reopening restores both', async () => {

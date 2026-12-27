@@ -10,7 +10,7 @@ import CarLoader from '@/components/ui/CarLoader';
 type Block = { date: string; from: string; to: string; reason: string | null; slots: number };
 type Conflict = { id: string; bookingRef: string; startTime: string; fullName: string };
 
-const HOURS = Array.from({ length: 12 }, (_, i) => `${String(8 + i).padStart(2, '0')}:00`); // 08:00 ... 19:00
+const HOURS = Array.from({ length: 13 }, (_, i) => `${String(8 + i).padStart(2, '0')}:00`); // 08:00 ... 20:00
 const field = 'h-11 rounded-lg border border-border bg-card px-3 text-sm font-semibold text-brand-ink focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-lime-dark/40';
 
 /** Today's date (YYYY-MM-DD) in the workshop's timezone, used as the earliest date to block. */

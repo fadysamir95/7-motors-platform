@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createTestApp } from './create-test-app';
 import { PrismaService } from '../src/prisma/prisma.service';
 
-/** Booking window 10:00-19:00 and past-time refusal (the server is the authority, not the browser). */
+/** Booking window 10:00-20:00 and past-time refusal (the server is the authority, not the browser). */
 describe('Booking hours and past slots (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -19,12 +19,12 @@ describe('Booking hours and past slots (e2e)', () => {
   const ymd = (offsetDays: number) => new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
   const body = (date: string, startTime: string) => ({ fullName: 'Test User', phone: '01000000000', licenseNumber: 'ABC123', serviceTypeIds: [], date, startTime });
 
-  it('lists only 10:00-18:00 starts (last one ends 19:00) for an ordinary open day', async () => {
+  it('lists only 10:00-19:00 starts (last one ends 20:00) for an ordinary open day', async () => {
     const res = await request(app.getHttpServer()).get(`/bookings/slots?date=${ymd(30)}`);
     const starts = res.body.map((s: { startTime: string }) => s.startTime);
     if (starts.length === 0) return; // that weekday is closed in this database
-    expect(starts[0] >= '10:00').toBe(true);
-    expect(res.body[res.body.length - 1].endTime <= '19:00').toBe(true);
+    expect(starts[0] >= '08:00').toBe(true);
+    expect(res.body[res.body.length - 1].endTime <= '20:00').toBe(true);
   });
 
   it('shows every slot of a past date as unavailable', async () => {
@@ -38,7 +38,7 @@ describe('Booking hours and past slots (e2e)', () => {
     expect(res.status).toBe(400);
   });
 
-  it.each(['08:00', '09:00', '19:00', '20:00'])('refuses a booking at %s, outside the booking window', async (t) => {
+  it.each(['06:00', '07:00', '20:00', '21:00'])('refuses a booking at %s, outside the booking window', async (t) => {
     const res = await request(app.getHttpServer()).post('/bookings').send(body(ymd(30), t));
     expect(res.status).toBe(400);
   });

@@ -5,14 +5,16 @@ import { apiGet, apiPostForm } from '@/lib/api';
 import { newId } from '@/lib/uuid';
 import type { TranslationKey } from '@/lib/i18n';
 import { CAR_COLORS } from '@/lib/car-colors';
-import { GOVERNORATES } from '@/lib/governorates';
+import { CONDITION_OPTIONS, conditionParts, toggleCondition } from '@/lib/car-condition';
 import { normalizeEgyptMobile } from '@/lib/phone';
 import { useLocale } from '@/components/LocaleProvider';
 import CarLoader from '@/components/ui/CarLoader';
 import { ButtonLink } from '@/components/ui/Button';
 import { CheckIcon, CloseIcon } from '@/components/ui/Icons';
 
-const PHOTOS = 5;
+const PHOTO_MIN = 5;
+const PHOTO_MAX = 10;
+const TRIM_LEVELS = ['FIRST', 'SECOND', 'THIRD', 'TOP'] as const;
 const MAX_SIDE = 1600;
 const MAX_BYTES = 3 * 1024 * 1024; // the API's limit per photo
 const MAX_REPORT_BYTES = 5 * 1024 * 1024; // the API's limit for the optional inspection report
@@ -26,13 +28,12 @@ const errorText = 'mt-1 text-sm font-semibold text-red-700';
 /** The words the API accepts (and the marketplace filters on), with what the shopper reads. */
 const TRANSMISSIONS: [string, TranslationKey][] = [['Manual', 'valManual'], ['Automatic', 'valAutomatic']];
 const FUELS: [string, TranslationKey][] = [['Petrol', 'valPetrol'], ['Diesel', 'valDiesel']];
-const CONDITIONS: [string, TranslationKey][] = [['Excellent', 'mkCondExcellent'], ['Good', 'mkCondGood'], ['Fair', 'mkCondFair']];
 
 type Model = { id: string; name: string };
 type Photo = { id: string; blob: Blob; preview: string };
-type Form = { modelId: string; year: string; condition: string; color: string; sellerPhone: string; sellerName: string; inspectionGovernorate: string; inspectionAddress: string; transmission: string; fuelType: string; mileage: string; price: string; description: string };
+type Form = { modelId: string; year: string; condition: string; color: string; sellerPhone: string; sellerName: string; trafficUnit: string; trimLevel: string; inspectionAddress: string; transmission: string; fuelType: string; mileage: string; price: string; description: string };
 
-const BLANK: Form = { modelId: '', year: '', condition: 'Good', color: '', sellerPhone: '', sellerName: '', inspectionGovernorate: '', inspectionAddress: '', transmission: 'Automatic', fuelType: 'Petrol', mileage: '', price: '', description: '' };
+const BLANK: Form = { modelId: '', year: '', condition: '', color: '', sellerPhone: '', sellerName: '', trafficUnit: '', trimLevel: '', inspectionAddress: '', transmission: 'Automatic', fuelType: 'Petrol', mileage: '', price: '', description: '' };
 const digits = (v: string) => v.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10);
 
 /** True when the first bytes are those of a PNG, JPEG or WebP: the file name and the type the browser reports come from the extension and prove nothing. */
@@ -100,7 +101,7 @@ async function prepare(file: File): Promise<Blob | null> {
 }
 
 export default function NewListingPage() {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const [form, setForm] = useState<Form>(BLANK);
   const [models, setModels] = useState<Model[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -143,7 +144,7 @@ export default function NewListingPage() {
   const addPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setPhotoNote('');
-    const room = PHOTOS - photos.length;
+    const room = PHOTO_MAX - photos.length;
     const picked = Array.from(files);
     const added: Photo[] = [];
     let unreadable = false;
@@ -157,7 +158,7 @@ export default function NewListingPage() {
       previews.current.push(preview);
       added.push({ id: newId(), blob, preview });
     }
-    setPhotos((list) => [...list, ...added].slice(0, PHOTOS));
+    setPhotos((list) => [...list, ...added].slice(0, PHOTO_MAX));
     clear('photos');
     if (unreadable) setPhotoNote(t('nlPhotoBad'));
     else if (picked.length > room) setPhotoNote(t('nlPhotoExtra'));
@@ -193,11 +194,13 @@ export default function NewListingPage() {
     if (!form.price || Number(form.price) <= 0) next.price = t('nlPriceInvalid');
     if (form.mileage === '') next.mileage = t('nlMileageInvalid');
     if (!form.color) next.color = t('prRequired');
+    if (!form.condition) next.condition = t('prRequired');
     if (form.sellerName.trim().length < 2) next.sellerName = t('prRequired');
     if (!normalizeEgyptMobile(form.sellerPhone)) next.sellerPhone = t('prPhoneInvalid');
-    if (!form.inspectionGovernorate) next.inspectionGovernorate = t('prRequired');
+    if (form.trafficUnit.trim().length < 2) next.trafficUnit = t('prRequired');
+    if (!form.trimLevel) next.trimLevel = t('prRequired');
     if (form.inspectionAddress.trim().length < 3) next.inspectionAddress = t('prRequired');
-    if (photos.length !== PHOTOS) next.photos = t('nlPhotosNeed');
+    if (photos.length < PHOTO_MIN || photos.length > PHOTO_MAX) next.photos = t('nlPhotosNeed');
     setErrors(next);
     setProblem('');
     const first = Object.keys(next)[0];
@@ -209,9 +212,9 @@ export default function NewListingPage() {
     setSending(true);
     try {
       const body = new FormData();
-      (['modelId', 'year', 'price', 'mileage', 'transmission', 'fuelType', 'condition', 'color'] as const).forEach((k) => body.append(k, form[k]));
+      (['modelId', 'year', 'price', 'mileage', 'transmission', 'fuelType', 'condition', 'color', 'trimLevel'] as const).forEach((k) => body.append(k, form[k]));
       body.append('sellerName', form.sellerName.trim());
-      body.append('inspectionGovernorate', form.inspectionGovernorate);
+      body.append('trafficUnit', form.trafficUnit.trim());
       body.append('inspectionAddress', form.inspectionAddress.trim());
       body.append('sellerPhone', normalizeEgyptMobile(form.sellerPhone) ?? form.sellerPhone);
       if (form.description.trim()) body.append('description', form.description.trim());
@@ -299,9 +302,24 @@ export default function NewListingPage() {
             <div className="grid gap-4 sm:grid-cols-3">
               {select('nl-modelId', 'modelId', 'model', models.map((m) => [m.id, m.name]), t('nlPickModel'))}
               {select('nl-year', 'year', 'year', years.map((y) => [y, y]), '—')}
-              {select('nl-condition', 'condition', 'condition', CONDITIONS.map(([v, k]) => [v, t(k)]))}
               {select('nl-color', 'color', 'nlColor', CAR_COLORS.map(([v, k]) => [v, t(k)]), t('nlColorPick'))}
             </div>
+            <fieldset id="nl-condition" tabIndex={-1} aria-describedby={errors.condition ? 'nl-condition-err' : 'nl-condition-hint'} className="focus:outline-none">
+              <legend className={label}>{t('condition')}</legend>
+              <p id="nl-condition-hint" className="mt-1 text-sm text-muted">{t('nlConditionHint')}</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {CONDITION_OPTIONS.map(([value, key]) => {
+                  const on = conditionParts(form.condition).includes(value);
+                  return (
+                    <label key={value} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-2 text-base font-semibold text-brand-ink transition ${on ? 'border-brand-ink bg-brand-lime/30' : errors.condition ? 'border-red-600 bg-card' : 'border-border bg-card hover:bg-slate-50'}`}>
+                      <input type="checkbox" checked={on} onChange={() => { setForm((f) => ({ ...f, condition: toggleCondition(f.condition, value) })); clear('condition'); }} className="h-5 w-5 accent-brand-ink" />
+                      {t(key)}
+                    </label>
+                  );
+                })}
+              </div>
+              {errors.condition ? <p id="nl-condition-err" className={errorText}>{errors.condition}</p> : null}
+            </fieldset>
           </section>
 
           <section aria-labelledby="nl-specs" className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm md:p-6">
@@ -311,6 +329,7 @@ export default function NewListingPage() {
               {select('nl-fuelType', 'fuelType', 'fuelType', FUELS.map(([v, k]) => [v, t(k)]))}
               {number('nl-mileage', 'mileage', 'mileage', t('km'))}
               {number('nl-price', 'price', 'askingPrice', 'EGP')}
+              {select('nl-trimLevel', 'trimLevel', 'nlTrim', TRIM_LEVELS.map((v) => [v, t(`trim${v}` as TranslationKey)]), t('nlTrimPick'))}
             </div>
             <div>
               <label htmlFor="nl-description" className={label}>{t('description')}</label>
@@ -333,12 +352,9 @@ export default function NewListingPage() {
                 {errors.sellerPhone ? <p className={errorText}>{errors.sellerPhone}</p> : null}
               </div>
               <div>
-                <label htmlFor="nl-inspectionGovernorate" className={label}>{t('nlGovernorate')}</label>
-                <select id="nl-inspectionGovernorate" className={field} value={form.inspectionGovernorate} onChange={set('inspectionGovernorate')} aria-invalid={Boolean(errors.inspectionGovernorate)} aria-describedby={errors.inspectionGovernorate ? 'nl-inspectionGovernorate-err' : undefined}>
-                  <option value="">{t('nlGovernoratePick')}</option>
-                  {GOVERNORATES.map((g) => <option key={g.value} value={g.value}>{g[locale]}</option>)}
-                </select>
-                {errors.inspectionGovernorate ? <p id="nl-inspectionGovernorate-err" className={errorText}>{errors.inspectionGovernorate}</p> : null}
+                <label htmlFor="nl-trafficUnit" className={label}>{t('nlTrafficUnit')}</label>
+                <input id="nl-trafficUnit" maxLength={80} className={field} value={form.trafficUnit} onChange={set('trafficUnit')} aria-invalid={Boolean(errors.trafficUnit)} />
+                {errors.trafficUnit ? <p className={errorText}>{errors.trafficUnit}</p> : null}
               </div>
               <div>
                 <label htmlFor="nl-inspectionAddress" className={label}>{t('nlAddress')}</label>
@@ -357,7 +373,7 @@ export default function NewListingPage() {
             <p className="mt-1 text-sm text-muted">{t('nlPhotosHint')}</p>
 
             <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
-              {Array.from({ length: PHOTOS }).map((_, i) => {
+              {Array.from({ length: Math.max(PHOTO_MIN, Math.min(PHOTO_MAX, photos.length + 1)) }).map((_, i) => {
                 const photo = photos[i];
                 return (
                   <li key={photo?.id ?? `empty-${i}`} className="relative aspect-square overflow-hidden rounded-xl border border-dashed border-border bg-slate-50">
@@ -381,14 +397,14 @@ export default function NewListingPage() {
             </ul>
 
             <div className="mt-4">
-              <label htmlFor="nl-photos" className={`inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border px-5 text-sm font-bold text-brand-ink transition hover:bg-slate-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink ${photos.length >= PHOTOS ? 'pointer-events-none opacity-50' : ''}`}>
+              <label htmlFor="nl-photos" className={`inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border px-5 text-sm font-bold text-brand-ink transition hover:bg-slate-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink ${photos.length >= PHOTO_MAX ? 'pointer-events-none opacity-50' : ''}`}>
                 <span aria-hidden="true" className="text-lg leading-none">+</span>{t('nlAddPhotos')}
                 <input
                   id="nl-photos"
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   multiple
-                  disabled={photos.length >= PHOTOS}
+                  disabled={photos.length >= PHOTO_MAX}
                   className="sr-only"
                   aria-invalid={Boolean(errors.photos)}
                   aria-describedby={errors.photos ? 'nl-photos-err' : undefined}

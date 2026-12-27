@@ -118,7 +118,7 @@ function ForMyCar() {
   const q = new URLSearchParams({ modelId: car.modelId, limit: '8' });
   if (car.variantId) q.set('variantId', car.variantId);
   if (car.year) q.set('year', String(car.year));
-  return <PartsRow row={{ id: 'car', path: `/products?${q.toString()}`, title: t('hpCarTitle'), subtitle: carLabel(car) }} />;
+  return <PartsRow row={{ id: 'car', path: `/products?${q.toString()}`, title: t('hpCarTitle'), subtitle: carLabel(car), action: (<Link href={`/vehicles/${car.modelId}`} className="text-sm font-bold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">{t('hpViewAll')}</Link>) }} />;
 }
 
 /**

@@ -355,7 +355,10 @@ model Inventory {
   product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   stock         Int      @default(0)
   reserved      Int      @default(0)
-  lowStockThreshold Int  @default(5)
+  /// Low-stock warning when stock is at or below this (each part can set its own; new parts start at 2).
+  lowStockThreshold Int  @default(2)
+  /// The team does not want low-stock warnings for this part: it is flagged only once it is out of stock completely.
+  lowStockIgnored Boolean @default(false)
   updatedAt     DateTime @updatedAt
 
   movements InventoryMovement[]
@@ -421,6 +424,9 @@ model Order {
   completedBy       String?
   shippedAt         DateTime?
   shippedBy         String?
+  /// When the customer received it: set by "delivered" (after shipping, or straight from confirmed for a branch pickup).
+  deliveredAt       DateTime?
+  deliveredBy       String?
   returnedAt        DateTime?
   returnedBy        String?
   cancelledAt       DateTime?
@@ -642,6 +648,10 @@ model CarListing {
   /** Where the car can be seen: a governorate from LISTING_GOVERNORATES plus a free address. Shown on the public listing. */
   inspectionGovernorate String?
   inspectionAddress     String?
+  /// The traffic (licensing) unit the car is registered at, typed by the seller. It replaces the governorate for new listings (older ones keep inspectionGovernorate).
+  trafficUnit   String?
+  /// The car's trim level: FIRST, SECOND, THIRD or TOP (highest). Null on older listings.
+  trimLevel     String?
   description   String?
   status        CarListingStatus @default(PENDING_REVIEW)
   rejectionReason String?

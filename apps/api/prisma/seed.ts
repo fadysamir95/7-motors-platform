@@ -97,7 +97,7 @@ async function main() {
     await prisma.businessHour.upsert({
       where: { dayOfWeek: d },
       update: {},
-      create: { dayOfWeek: d, openTime: '08:00', closeTime: '19:00', isClosed: d === 0 },
+      create: { dayOfWeek: d, openTime: '08:00', closeTime: '20:00', isClosed: d === 0 },
     });
   }
 
@@ -109,6 +109,8 @@ async function main() {
     { slug: 'electrical', ar: 'كهرباء', en: 'Electrical' },
     { slug: 'filters', ar: 'فلاتر', en: 'Filters' },
     { slug: 'body', ar: 'إكسسوارات', en: 'Body' },
+    { slug: 'gearbox', ar: 'فتيس', en: 'Gearbox' },
+    { slug: 'bodywork', ar: 'هياكل', en: 'Bodies & chassis' },
   ];
   for (const c of cats) {
     const cat = await prisma.productCategory.upsert({

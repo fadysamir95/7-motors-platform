@@ -5,6 +5,7 @@ import { Throttle } from '@nestjs/throttler';
 import { TrackBookingDto } from './dto/track-booking.dto';
 import { SlotsQueryDto } from './dto/slots-query.dto';
 import { UpdateBusinessHourDto } from './dto/business-hour.dto';
+import { UpdateConfirmationTemplateDto } from './dto/confirmation-template.dto';
 import { BlockSlotDto, CreateBlockDto, RemoveBlockQueryDto } from './dto/block.dto';
 import { BookingSummaryQueryDto, CompleteBookingDto, ListBookingsQueryDto, UpdateBookingStatusDto } from './dto/booking-admin.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -77,6 +78,29 @@ export class BookingsController {
     return this.service.listReminders();
   }
 
+  /** The saved booking-confirmation WhatsApp text (declared before :id). */
+  @Get('confirmation-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  confirmationTemplate() {
+    return this.service.getConfirmationTemplate();
+  }
+
+  @Put('confirmation-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  saveConfirmationTemplate(@Body() dto: UpdateConfirmationTemplateDto, @CurrentUser() user: { id: string }) {
+    return this.service.setConfirmationTemplate(dto.template, user.id);
+  }
+
+  /** Goes back to the built-in text. */
+  @Delete('confirmation-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  resetConfirmationTemplate() {
+    return this.service.resetConfirmationTemplate();
+  }
+
   /** Upcoming blocked hours (declared before :id so "blocks" is not read as an id). */
   @Get('blocks')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -127,6 +151,14 @@ export class BookingsController {
   @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
   reminded(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
     return this.service.markReminded(id, user?.id);
+  }
+
+  /** Staff opened the confirmation message on WhatsApp for this booking (recorded once; a repeat answers 200). */
+  @Post(':id/whatsapp-confirmed')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  whatsappConfirmed(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
+    return this.service.markWhatsAppConfirmed(id, user?.id);
   }
 
   @Post('block-slot')

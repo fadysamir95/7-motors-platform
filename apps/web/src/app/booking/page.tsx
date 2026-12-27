@@ -2,6 +2,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, apiGet } from '@/lib/api';
+import { getMyCar } from '@/lib/my-car';
 import { useLocale } from '@/components/LocaleProvider';
 import CarLoader from '@/components/ui/CarLoader';
 import { ArrowIcon, CalendarIcon, CheckIcon } from '@/components/ui/Icons';
@@ -80,7 +81,26 @@ function BookingContent() {
   useEffect(() => {
     let alive = true;
     // Top-level models only: the versions (Megane 2, 3, 4) are not offered in this form.
-    apiGet('/vehicles?active=true&topLevel=true').then((d) => alive && setModels(Array.isArray(d) ? d : d.items || [])).catch(() => undefined);
+    apiGet('/vehicles?active=true&topLevel=true')
+      .then(async (d) => {
+        if (!alive) return;
+        const list: Model[] = Array.isArray(d) ? d : d.items || [];
+        setModels(list);
+        // The car saved in the header fills the model (and year) so the customer does not pick it again; the list still
+        // offers every other car for a booking on a different one. A saved version (Megane 3) selects its parent model.
+        const car = getMyCar();
+        if (!car) return;
+        let modelId = list.some((m) => m.id === car.modelId) ? car.modelId : '';
+        if (!modelId) {
+          const detail = await apiGet<{ parent?: { id: string } | null }>(`/vehicles/${car.modelId}`).catch(() => null);
+          if (detail?.parent?.id && list.some((m) => m.id === detail.parent?.id)) modelId = detail.parent.id;
+        }
+        if (!alive || !modelId) return;
+        const year = car.year && car.year >= 1995 && car.year <= new Date().getFullYear() ? String(car.year) : '';
+        // Only fills an empty choice: nothing the customer already picked is replaced.
+        setForm((f) => (f.modelId ? f : { ...f, modelId, vehicleYear: f.vehicleYear || year }));
+      })
+      .catch(() => undefined);
     apiGet('/bookings/service-types')
       .then((d) => {
         if (!alive) return;

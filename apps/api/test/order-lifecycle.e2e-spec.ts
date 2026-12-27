@@ -43,7 +43,7 @@ describe('Order lifecycle (e2e)', () => {
   }
 
   /** A product with `stock` units and a CONFIRMED order for `qty` of it (so `qty` is reserved). */
-  async function pendingOrder(stock: number, qty: number, phone?: string) {
+  async function pendingOrder(stock: number, qty: number, phone?: string, method: 'DELIVERY' | 'PICKUP' = 'DELIVERY') {
     const p = await prisma.product.create({ data: { sku: `LC-${run}-${seq++}`, price: 100, inventory: { create: { stock } } } });
     productIds.push(p.id);
     const sessionId = await mint();
@@ -52,7 +52,7 @@ describe('Order lifecycle (e2e)', () => {
     const res = await http()
       .post('/orders/checkout')
       .set('x-session-id', sessionId)
-      .send(await checkoutBody(app.getHttpServer(), { 'x-session-id': sessionId }, phone ? { guestPhone: phone } : {}));
+      .send(await checkoutBody(app.getHttpServer(), { 'x-session-id': sessionId }, { ...(phone ? { guestPhone: phone } : {}), fulfillmentMethod: method, ...(method === 'DELIVERY' ? { deliveryAddress: '12 Test Street, Cairo' } : {}) }));
     expect(res.status).toBe(201);
     return { orderId: res.body.id as string, productId: p.id };
   }
@@ -315,6 +315,64 @@ describe('Order lifecycle (e2e)', () => {
       const history = await prisma.orderStatusHistory.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' } });
       expect(history.map((h) => h.status)).toEqual(['CONFIRMED', 'CONFIRMED', 'SHIPPED', 'RETURNED']);
       expect(history[3].note).toContain('Refund required');
+    });
+  });
+
+  describe('delivery by the shipping company and branch pickup', () => {
+    it('a delivery order is shipped first, then delivered (stock taken once, still a sale)', async () => {
+      const { orderId, productId } = await pendingOrder(5, 2);
+      const early = await setStatus(orderId, 'DELIVERED');
+      expect(early.status).toBe(409); // must ship first
+      expect(await stockOf(productId)).toEqual({ stock: 5, reserved: 2 });
+      expect((await setStatus(orderId, 'SHIPPED')).status).toBe(200);
+      expect(await list('shipping')).toContain(orderId);
+      expect((await setStatus(orderId, 'DELIVERED')).status).toBe(200);
+      expect(await list('shipping')).not.toContain(orderId);
+      expect(await list('sales')).toContain(orderId);
+      expect(await stockOf(productId)).toEqual({ stock: 3, reserved: 0 });
+      const o = await orderOf(orderId);
+      expect(o.status).toBe('DELIVERED');
+      expect(o.deliveredAt).not.toBeNull();
+      expect(o.deliveredBy).not.toBeNull();
+      expect(await moves(productId)).toEqual(['OUT:2']);
+      expect((await setStatus(orderId, 'DELIVERED')).status).toBe(409); // twice
+    });
+
+    it('a delivered order can still be returned: the goods go back and the sale leaves revenue', async () => {
+      const { orderId, productId } = await pendingOrder(5, 1);
+      await setStatus(orderId, 'SHIPPED');
+      await setStatus(orderId, 'DELIVERED');
+      expect((await setStatus(orderId, 'RETURNED')).status).toBe(200);
+      expect(await stockOf(productId)).toEqual({ stock: 5, reserved: 0 });
+      expect(await list('returns')).toContain(orderId);
+    });
+
+    it('a pickup order is delivered directly (no shipping): stock taken once, counted as a sale, not in the shipping list', async () => {
+      const { orderId, productId } = await pendingOrder(5, 1, undefined, 'PICKUP');
+      expect((await setStatus(orderId, 'SHIPPED')).status).toBe(409);
+      expect((await setStatus(orderId, 'DELIVERED')).status).toBe(200);
+      expect(await stockOf(productId)).toEqual({ stock: 4, reserved: 0 });
+      const o = await orderOf(orderId);
+      expect(o.status).toBe('DELIVERED');
+      expect(o.shippedAt).not.toBeNull(); // revenue reads this day
+      expect(o.deliveredAt).not.toBeNull();
+      expect(await list('sales')).toContain(orderId);
+      expect(await list('shipping')).not.toContain(orderId);
+      expect((await setStatus(orderId, 'DELIVERED')).status).toBe(409);
+      expect(await moves(productId)).toEqual(['OUT:1']);
+    });
+
+    it('simultaneous delivery clicks on a pickup order take the stock once', async () => {
+      const { orderId, productId } = await pendingOrder(5, 1, undefined, 'PICKUP');
+      const res = await Promise.all([1, 2, 3].map(() => setStatus(orderId, 'DELIVERED')));
+      expect(res.filter((r) => r.status === 200)).toHaveLength(1);
+      expect(await stockOf(productId)).toEqual({ stock: 4, reserved: 0 });
+    });
+
+    it('a cancelled order cannot be delivered', async () => {
+      const { orderId } = await pendingOrder(5, 1, undefined, 'PICKUP');
+      await setStatus(orderId, 'CANCELLED');
+      expect((await setStatus(orderId, 'DELIVERED')).status).toBe(409);
     });
   });
 

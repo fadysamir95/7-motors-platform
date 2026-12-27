@@ -1,9 +1,10 @@
-import { Controller, Get, Post, Patch, Body, Headers, Param, ParseUUIDPipe, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Delete, Get, Post, Patch, Put, Body, Headers, Param, ParseUUIDPipe, Query, UseGuards, Req } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { Throttle } from '@nestjs/throttler';
 import { CheckoutDto, SetShippingDto } from './dto/checkout.dto';
 import { MarkPaymentDto, UpdateOrderStatusDto } from './dto/update-order.dto';
 import { TrackOrderDto } from './dto/track-order.dto';
+import { UpdateConfirmationTemplateDto } from '../bookings/dto/confirmation-template.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -33,6 +34,29 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard)
   myOrders(@CurrentUser() user: any) {
     return this.service.listMine(user.id);
+  }
+
+  /** The saved order-confirmation WhatsApp text (declared before :id). */
+  @Get('confirmation-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
+  confirmationTemplate() {
+    return this.service.getConfirmationTemplate();
+  }
+
+  @Put('confirmation-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
+  saveConfirmationTemplate(@Body() dto: UpdateConfirmationTemplateDto, @CurrentUser() user: { id: string }) {
+    return this.service.setConfirmationTemplate(dto.template, user.id);
+  }
+
+  /** Goes back to the built-in text. */
+  @Delete('confirmation-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
+  resetConfirmationTemplate() {
+    return this.service.resetConfirmationTemplate();
   }
 
   /** Order confirmation for the buyer: the owner's account, or the guest's token in the x-order-token header. */
@@ -65,6 +89,14 @@ export class OrdersController {
   }
 
   /** Staff enter the delivery fee when it is known; the server recomputes the total. */
+  /** Staff opened the order confirmation on WhatsApp (recorded once; a repeat answers 200). */
+  @Post(':id/whatsapp-confirmed')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
+  whatsappConfirmed(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: { id: string }) {
+    return this.service.markWhatsAppConfirmed(id, user?.id);
+  }
+
   @Patch(':id/shipping')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')

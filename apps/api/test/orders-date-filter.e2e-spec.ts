@@ -21,10 +21,10 @@ describe('Orders date filter (e2e)', () => {
   const list = (qs: string) => http().get(`/orders?limit=50&${qs}`).set({ Authorization: `Bearer ${token}` });
   const mine = (res: request.Response) => (res.body.items as { orderNumber: string }[]).filter((o) => o.orderNumber.startsWith(`DF-${run}`)).map((o) => o.orderNumber.split('-').pop()).sort();
 
-  async function order(label: string, at: string) {
+  async function order(label: string, at: string, method: 'PICKUP' | 'DELIVERY' = 'PICKUP') {
     const o = await prisma.order.create({
       data: {
-        orderNumber: `DF-${run}-${label}`, status: 'CONFIRMED', paymentStatus: 'PENDING', paymentMethod: 'CASH', fulfillmentMethod: 'PICKUP',
+        orderNumber: `DF-${run}-${label}`, status: 'CONFIRMED', paymentStatus: 'PENDING', paymentMethod: 'CASH', fulfillmentMethod: method,
         subtotal: 10, tax: 0, shippingFee: 0, total: 10, createdAt: new Date(at),
       },
     });
@@ -48,6 +48,8 @@ describe('Orders date filter (e2e)', () => {
     await order('b', '2001-01-09T22:00:00Z'); // Jan 10, 00:00 Cairo
     await order('c', '2001-01-10T21:59:00Z'); // Jan 10, 23:59 Cairo
     await order('d', '2001-01-10T22:00:00Z'); // Jan 11, 00:00 Cairo
+    await order('e', '2001-03-01T10:00:00Z', 'DELIVERY');
+    await order('f', '2001-03-01T11:00:00Z');
   });
 
   afterAll(async () => {
@@ -60,6 +62,14 @@ describe('Orders date filter (e2e)', () => {
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
     if (createdRoles.length) await prisma.role.deleteMany({ where: { name: { in: createdRoles } } });
     await app.close();
+  });
+
+  it('filters by branch pickup or shipping company, and combines with the dates', async () => {
+    expect(mine(await list('from=2001-03-01&to=2001-03-01&fulfillment=PICKUP'))).toEqual(['f']);
+    expect(mine(await list('from=2001-03-01&to=2001-03-01&fulfillment=DELIVERY'))).toEqual(['e']);
+    expect(mine(await list('from=2001-03-01&to=2001-03-01'))).toEqual(['e', 'f']);
+    expect(mine(await list('from=2001-01-01&to=2001-01-31&fulfillment=DELIVERY'))).toEqual([]);
+    expect((await list('fulfillment=NOPE')).body.items).toEqual([]); // an unknown value matches nothing
   });
 
   it('keeps one Cairo day from its first to its last minute', async () => {

@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { RoleName } from '@prisma/client';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { slotEnd } from '../src/bookings/booking-time';
 import { createTestApp } from './create-test-app';
 
 /** Staff can close a day or some hours for new appointments, see what is closed, and open it again. */
@@ -78,7 +79,7 @@ describe('Bookings: blocked hours (e2e)', () => {
     expect(res.body).toMatchObject({ blocked: all.length, alreadyBlocked: 0, bookingsInRange: 0 });
     expect(await unavailable(date)).toEqual(all);
     const list = await http().get('/bookings/blocks').set(auth(manager));
-    expect(list.body.items.filter((i: { date: string }) => i.date === date)).toEqual([{ date, from: all[0], to: '19:00', reason: 'Holiday', slots: all.length }]);
+    expect(list.body.items.filter((i: { date: string }) => i.date === date)).toEqual([{ date, from: all[0], to: slotEnd(all[all.length - 1]), reason: 'Holiday', slots: all.length }]);
   });
 
   it('closes only the hours in a range and leaves the others bookable', async () => {

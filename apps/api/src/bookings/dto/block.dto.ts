@@ -2,7 +2,7 @@ import { Transform } from 'class-transformer';
 import { IsBoolean, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 /** Appointments are hourly, so a blocked range starts and ends on a whole hour inside the booking window. */
-const WHOLE_HOUR = /^(0[89]|1[0-9]):00$/;
+const WHOLE_HOUR = /^(0[89]|1[0-9]|20):00$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 

@@ -6,13 +6,17 @@ import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
 import { Button } from '@/components/ui/Button';
 import { formatDateTime, formatPrice } from '@/lib/format';
 import { partName } from '@/lib/part-name';
-import { messageKinds, orderMessage, whatsappNumber, type MessageKind } from '@/lib/order-messages';
+import { fillOrderTemplate, messageKinds, orderMessage, whatsappNumber, type MessageKind } from '@/lib/order-messages';
+import { useConfirmationTemplate } from '@/lib/use-confirmation-template';
+import ConfirmationTemplateDialog from '@/components/admin/ConfirmationTemplateDialog';
 import { trackUrl } from '@/lib/site-url';
 import { whatsappLink } from '@/lib/whatsapp';
 import { useLocale } from '@/components/LocaleProvider';
 import Modal from '@/components/ui/Modal';
 import CarLoader from '@/components/ui/CarLoader';
 import { StatusBadge } from '@/components/admin/kit';
+import WhatsAppConfirmedBadge from '@/components/admin/WhatsAppConfirmedBadge';
+import { apiPost } from '@/lib/api';
 
 type Order = {
   id: string;
@@ -24,6 +28,8 @@ type Order = {
   subtotal: string | number;
   shippingFee: string | number;
   shippingPending?: boolean;
+  whatsappConfirmedAt?: string | null;
+  whatsappConfirmedBy?: string | null;
   tax: string | number;
   total: string | number;
   guestName?: string | null;
@@ -80,10 +86,14 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
   const phone = order ? order.customer?.phone || order.guestPhone : '';
   const waNumber = whatsappNumber(phone);
   const kinds = order && canUse(roles, ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER']) ? messageKinds(order) : [];
+  const saved = useConfirmationTemplate('order').value;
+  const [editingText, setEditingText] = useState(false);
   const waHref = (kind: MessageKind) =>
     order
       ? whatsappLink(
-          orderMessage(kind, { ...order, items: order.items.map((i) => ({ quantity: i.quantity, name: partName(i.product?.translations, i.product?.sku ?? '') })) }, { customerName: order.customer?.fullName || order.guestName || undefined, trackUrl: trackUrl(order.orderNumber), money: (v) => formatPrice(v, 'ar') }),
+          kind === 'confirmed' && saved
+            ? fillOrderTemplate(saved.template, { ...order, items: order.items.map((i) => ({ quantity: i.quantity, name: partName(i.product?.translations, i.product?.sku ?? '') })) }, { customerName: order.customer?.fullName || order.guestName || undefined, trackUrl: trackUrl(order.orderNumber), money: (v) => formatPrice(v, 'ar') })
+            : orderMessage(kind, { ...order, items: order.items.map((i) => ({ quantity: i.quantity, name: partName(i.product?.translations, i.product?.sku ?? '') })) }, { customerName: order.customer?.fullName || order.guestName || undefined, trackUrl: trackUrl(order.orderNumber), money: (v) => formatPrice(v, 'ar') }),
           waNumber,
         )
       : '#';
@@ -98,6 +108,7 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
         <div className="space-y-5 px-6 py-5">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge kind="order" status={order.status} />
+            <WhatsAppConfirmedBadge at={order.whatsappConfirmedAt} by={order.whatsappConfirmedBy} />
             <span className="text-sm text-muted">{formatDateTime(order.createdAt, locale)}</span>
             <a href={`/admin/orders/${order.id}/print`} target="_blank" rel="noopener" className="ms-auto inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">
               {t('opPrint')}
@@ -169,7 +180,7 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
               <div className="mt-2 flex flex-wrap gap-2">
                 {kinds.map((k) =>
                   waNumber ? (
-                    <a key={k} href={waHref(k)} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-lg border border-border bg-card px-3 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                    <a key={k} href={waHref(k)} target="_blank" rel="noopener noreferrer" onClick={k === 'confirmed' ? () => { apiPost(`/orders/${order.id}/whatsapp-confirmed`).then(() => apiGet(`/orders/${order.id}`).then(setOrder)).catch(() => showToast({ message: t('wacMarkFailed'), tone: 'error' })); } : undefined} className="inline-flex h-10 items-center rounded-lg border border-border bg-card px-3 text-sm font-bold text-brand-ink transition hover:bg-brand-ink/5 focus-visible:outline-2 focus-visible:outline-brand-ink">
                       {t(`wm_${k}` as Parameters<typeof t>[0])}
                     </a>
                   ) : (
@@ -180,6 +191,7 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
                 )}
               </div>
               <p className="mt-2 text-xs text-muted">{waNumber ? t('wmHint') : t('wmNoPhone')}</p>
+              <button type="button" onClick={() => setEditingText(true)} className="mt-2 text-sm font-bold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">{t('ocEditBtn')}</button>
             </div>
           ) : null}
 
@@ -202,6 +214,7 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
           ) : null}
         </div>
       )}
+      {editingText ? <ConfirmationTemplateDialog kind="order" onClose={() => setEditingText(false)} /> : null}
     </Modal>
   );
 }

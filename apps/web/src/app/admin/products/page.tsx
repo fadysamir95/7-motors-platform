@@ -1,12 +1,13 @@
 'use client';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { apiDelete, apiGet } from '@/lib/api';
+import { apiDelete, apiGet, apiPatch } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
 import Link from 'next/link';
 import { discountPercent, unitPrice } from '@/lib/pricing';
 import SaleBadge from '@/components/SaleBadge';
 import { partName } from '@/lib/part-name';
+import ExportButton from '@/components/admin/ExportButton';
 import { showToast } from '@/lib/toast';
 import PhotoImage from '@/components/PhotoImage';
 import { useLocale } from '@/components/LocaleProvider';
@@ -27,7 +28,7 @@ type Row = {
   isPublished: boolean;
   translations?: { locale: string; name: string }[];
   images?: { url: string }[];
-  inventory?: { stock: number; reserved: number; lowStockThreshold: number } | null;
+  inventory?: { stock: number; reserved: number; lowStockThreshold: number; lowStockIgnored?: boolean } | null;
   category?: { translations?: { locale: string; name: string }[] } | null;
   _count?: { compatibility: number };
 };
@@ -133,14 +134,24 @@ function ProductsContent() {
   const stockBadge = (r: Row) => {
     const inv = r.inventory;
     if (!inv) return <span className="text-muted">—</span>;
-    const low = inv.stock <= inv.lowStockThreshold;
+    const low = inv.stock > 0 && !inv.lowStockIgnored && inv.stock <= inv.lowStockThreshold;
     return (
       <span className="inline-flex flex-wrap items-center gap-x-2">
         <span className={`text-lg font-extrabold ${inv.stock === 0 ? 'text-red-700' : low ? 'text-amber-700' : 'text-brand-ink'}`} dir="ltr">{inv.stock}</span>
+        {inv.stock > 0 && (low || inv.lowStockIgnored) ? <button type="button" onClick={() => void toggleIgnore(r)} className="rounded-full border border-border px-2.5 py-1 text-xs font-bold text-brand-ink hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-ink">{inv.lowStockIgnored ? t('apLowUnignoreBtn') : t('apLowIgnoreBtn')}</button> : null}
         {inv.reserved > 0 ? <span className="text-xs text-muted">{t('apReserved').replace('{n}', String(inv.reserved))}</span> : null}
         {waiting[r.sku] ? <Link href="/admin/wholesale" title={t('naWaitingTitle')} className="rounded-full bg-brand-lime/40 px-2.5 py-1 text-xs font-bold text-brand-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-ink">{t('naWaiting').replace('{n}', String(waiting[r.sku]))}</Link> : null}
       </span>
     );
+  };
+
+  const toggleIgnore = async (r: Row) => {
+    try {
+      await apiPatch(`/products/${r.id}`, { lowStockIgnored: !r.inventory?.lowStockIgnored });
+      setReload((n) => n + 1);
+    } catch {
+      showToast({ message: t('apErrGeneric') });
+    }
   };
 
   const remove = async (r: Row) => {
@@ -193,6 +204,22 @@ function ProductsContent() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold text-brand-ink md:text-3xl">{t('apTitle')}</h1>
         <div className="flex flex-wrap gap-2">
+          <ExportButton<Row>
+            path="/admin/products"
+            params={{ search, categoryId, status, lowStock: lowStock ? 'true' : '' }}
+            filename="parts"
+            columns={[
+              { header: t('exSku'), value: (r) => r.sku },
+              { header: t('exName'), value: (r) => partName(r.translations, r.sku) },
+              { header: t('exCategory'), value: (r) => (r.category?.translations ? partName(r.category.translations, '') : '') },
+              { header: t('exPrice'), value: (r) => Number(r.price) },
+              { header: t('exSalePrice'), value: (r) => (r.salePrice ? Number(r.salePrice) : '') },
+              { header: t('exStock'), value: (r) => r.inventory?.stock },
+              { header: t('exReserved'), value: (r) => r.inventory?.reserved },
+              { header: t('exLowLevel'), value: (r) => (r.inventory?.lowStockIgnored ? '-' : r.inventory?.lowStockThreshold) },
+              { header: t('admFilterStatus'), value: (r) => (!r.isActive ? 'inactive' : r.isPublished ? 'active' : 'unpublished') },
+            ]}
+          />
           <Button variant="outline" onClick={() => setImporting(true)}>{t('apImport')}</Button>
           <Button onClick={() => setEditing({ id: null })}>+ {t('apAdd')}</Button>
         </div>

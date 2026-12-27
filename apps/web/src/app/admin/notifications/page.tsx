@@ -7,6 +7,7 @@ import { showToast } from '@/lib/toast';
 import { useAdminList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import { ListState, PageHeader } from '@/components/admin/kit';
+import ExportButton from '@/components/admin/ExportButton';
 import { BoxIcon, CalendarIcon, CarIcon, CartIcon, CheckIcon, ClipboardIcon, ListIcon } from '@/components/ui/Icons';
 
 type Notification = { id: string; type: string; title: string; body: string; isRead: boolean; createdAt: string; data?: { kind?: string } | null };
@@ -72,7 +73,23 @@ export default function AdminNotificationsPage() {
 
   return (
     <div className="container-xl max-w-4xl py-6 md:py-8">
-      <PageHeader title={t('admNotificationsTitle')} subtitle={t('admNotificationsSub')} />
+      <PageHeader
+        title={t('admNotificationsTitle')}
+        subtitle={t('admNotificationsSub')}
+        actions={
+          <ExportButton<Notification>
+            path="/notifications"
+            paged={false}
+            filename="notifications"
+            columns={[
+              { header: t('exDate'), value: (n) => n.createdAt.slice(0, 16).replace('T', ' ') },
+              { header: t('exTitle'), value: (n) => n.title },
+              { header: t('exMessage'), value: (n) => n.body },
+              { header: t('exRead'), value: (n) => (n.isRead ? t('exYes') : t('exNo')) },
+            ]}
+          />
+        }
+      />
       <div role="tablist" className="mt-5 inline-flex rounded-xl bg-slate-200 p-1 text-sm font-bold">
         {[{ on: false, label: t('admAll') }, { on: true, label: `${t('admUnread')} (${unread})` }].map((tab) => (
           <button key={String(tab.on)} type="button" role="tab" aria-selected={unreadOnly === tab.on} onClick={() => setUnreadOnly(tab.on)} className={`rounded-lg px-4 py-2 transition focus-visible:outline-2 focus-visible:outline-brand-ink ${unreadOnly === tab.on ? 'bg-card text-brand-ink shadow-sm' : 'text-brand-ink/60 hover:text-brand-ink'}`}>

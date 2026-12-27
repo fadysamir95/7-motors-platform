@@ -2,7 +2,7 @@ import { OrderStatus } from '@prisma/client';
 import { ACTIVE_STATUSES, canTransition, ORDER_TRANSITIONS, SALE_STATUSES, stockEffect } from './order-state';
 
 const ALL = Object.keys(ORDER_TRANSITIONS) as OrderStatus[];
-const OLDER: OrderStatus[] = ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'READY_FOR_PICKUP', 'DELIVERED', 'REFUNDED', 'COMPLETED'];
+const OLDER: OrderStatus[] = ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'READY_FOR_PICKUP', 'REFUNDED', 'COMPLETED'];
 
 describe('order state machine', () => {
   it('has no way out of CANCELLED, RETURNED or REFUNDED', () => {
@@ -13,8 +13,8 @@ describe('order state machine', () => {
     for (const s of ALL) expect(canTransition(s, s)).toBe(false);
   });
 
-  it('lets a confirmed order be shipped or cancelled, nothing else', () => {
-    expect([...ORDER_TRANSITIONS.CONFIRMED].sort()).toEqual(['CANCELLED', 'SHIPPED']);
+  it('lets a confirmed order be shipped, delivered (pickup) or cancelled, nothing else', () => {
+    expect([...ORDER_TRANSITIONS.CONFIRMED].sort()).toEqual(['CANCELLED', 'DELIVERED', 'SHIPPED']);
   });
 
   it('cannot cancel a shipped order, ship a cancelled one, or return one that never shipped', () => {
@@ -22,7 +22,8 @@ describe('order state machine', () => {
     expect(canTransition('CANCELLED', 'SHIPPED')).toBe(false);
     expect(canTransition('CONFIRMED', 'RETURNED')).toBe(false);
     expect(canTransition('CANCELLED', 'RETURNED')).toBe(false);
-    expect(ORDER_TRANSITIONS.SHIPPED).toEqual(['RETURNED']);
+    expect([...ORDER_TRANSITIONS.SHIPPED].sort()).toEqual(['DELIVERED', 'RETURNED']);
+    expect(ORDER_TRANSITIONS.DELIVERED).toEqual(['RETURNED']);
   });
 
   it('never moves into the older statuses', () => {
@@ -41,6 +42,8 @@ describe('order state machine', () => {
   it('decides stock by whether the order still holds a reservation', () => {
     expect(stockEffect('CONFIRMED', 'SHIPPED', true)).toBe('consume');
     expect(stockEffect('CONFIRMED', 'CANCELLED', true)).toBe('release');
+    expect(stockEffect('CONFIRMED', 'DELIVERED', true)).toBe('consume'); // pickup handed over directly
+    expect(stockEffect('SHIPPED', 'DELIVERED', false)).toBe('none'); // already consumed when shipped
   });
 
   it('never takes stock twice: without a reservation shipping does nothing', () => {

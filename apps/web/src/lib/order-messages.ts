@@ -65,7 +65,7 @@ export function orderMessage(kind: MessageKind, order: MessageOrder, opts: { cus
       if (order.shippingPending) lines.push('سعر الشحن تحدده شركة الشحن وسنبلغك به قبل تأكيد المبلغ النهائي.');
       else lines.push(`الشحن: ${opts.money(order.shippingFee)}`, `الإجمالي: ${opts.money(order.total)}`);
     }
-    lines.push('', `تتبع طلبك: ${opts.trackUrl}`);
+    lines.push('', receivingLine(order.fulfillmentMethod), `تتبع طلبك: ${opts.trackUrl}`);
   } else if (kind === 'shippingSet') {
     lines.push(`${hello} تم تحديد سعر الشحن لطلبك رقم ${no}.`, `الشحن: ${opts.money(order.shippingFee)}`, `الإجمالي النهائي: ${opts.money(order.total)}`, '', 'برجاء تأكيد المبلغ بالرد على هذه الرسالة.');
   } else if (kind === 'shipped') {
@@ -74,4 +74,30 @@ export function orderMessage(kind: MessageKind, order: MessageOrder, opts: { cus
     lines.push(`${hello} تم إلغاء طلبك رقم ${no}.`, '', 'لو عندك أي استفسار رد علينا على هذه الرسالة.');
   }
   return lines.join('\n');
+}
+
+/** The words staff can put in the order confirmation text; each is replaced by the order's own detail. */
+export const ORDER_PLACEHOLDERS = ['{الاسم}', '{رقم الطلب}', '{القطعة}', '{المبلغ}', '{طريقة الدفع}', '{طريقة الاستلام}', '{رابط التتبع}'] as const;
+
+/** What the customer is told next, by how the order is received. */
+export const receivingLine = (method: 'PICKUP' | 'DELIVERY') =>
+  method === 'PICKUP' ? 'في انتظارك لاستلام القطعة المطلوبة' : 'سيتم التواصل معك عبر شركة الشحن';
+
+/** Fills the saved order confirmation text. The amount says so when the shipping price is still to be set. */
+export function fillOrderTemplate(
+  template: string,
+  order: Pick<MessageOrder, 'orderNumber' | 'fulfillmentMethod' | 'shippingPending' | 'subtotal' | 'total' | 'items'> & { paymentMethod?: string },
+  opts: { customerName?: string; trackUrl: string; money: (v: string | number) => string },
+): string {
+  const pending = order.fulfillmentMethod === 'DELIVERY' && order.shippingPending;
+  const values: Record<string, string> = {
+    '{الاسم}': opts.customerName?.trim() || 'العميل',
+    '{رقم الطلب}': order.orderNumber,
+    '{القطعة}': order.items.map((i) => `${i.name} × ${i.quantity}`).join('، ') || '—',
+    '{المبلغ}': pending ? `${opts.money(order.subtotal)} (غير شامل الشحن، تحدده شركة الشحن)` : opts.money(order.total),
+    '{طريقة الدفع}': order.paymentMethod === 'CARD' ? 'بطاقة' : 'كاش عند الاستلام',
+    '{طريقة الاستلام}': receivingLine(order.fulfillmentMethod),
+    '{رابط التتبع}': opts.trackUrl,
+  };
+  return template.replace(/\{(الاسم|رقم الطلب|القطعة|المبلغ|طريقة الدفع|طريقة الاستلام|رابط التتبع)\}/g, (m) => values[m]);
 }

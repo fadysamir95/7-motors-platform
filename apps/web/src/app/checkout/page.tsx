@@ -15,7 +15,7 @@ import { useLocale } from '@/components/LocaleProvider';
 import { ButtonLink } from '@/components/ui/Button';
 import CarLoader from '@/components/ui/CarLoader';
 import PriceText from '@/components/PriceText';
-import { ArrowIcon, CashIcon, CheckIcon, CreditCardIcon, PartsIcon, StoreIcon, TruckIcon } from '@/components/ui/Icons';
+import { ArrowIcon, CashIcon, CheckIcon, PartsIcon, StoreIcon, TruckIcon } from '@/components/ui/Icons';
 
 type Form = {
   guestName: string;
@@ -304,9 +304,10 @@ export default function CheckoutPage() {
                   <StepBadge n={3} />
                   {t('coPayment')}
                 </h2>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <Choice name="payment" checked={form.paymentMethod === 'CASH'} onChange={() => set('paymentMethod', 'CASH')} icon={<CashIcon width={22} height={22} />} title={t('cash')} />
-                  <Choice name="payment" checked={form.paymentMethod === 'CARD'} onChange={() => set('paymentMethod', 'CARD')} icon={<CreditCardIcon width={22} height={22} />} title={t('card')} />
+                {/* Cash on delivery is the only way to pay for now: the card choice is hidden (the API still knows CARD, for old orders). */}
+                <div className="mt-4">
+                  <Choice name="payment" checked onChange={() => set('paymentMethod', 'CASH')} icon={<CashIcon width={22} height={22} />} title={t('coCashOnDelivery')} />
+                  <p className="mt-2 text-sm text-muted">{t('coCashOnlyNote')}</p>
                 </div>
                 <div className="mt-5">
                   <label htmlFor="co-notes" className="text-sm font-bold text-brand-ink">{t('coNotes')}</label>

@@ -19,6 +19,9 @@ export type ListingCard = {
   mileage: number;
   transmission?: string;
   fuelType?: string;
+  inspectionGovernorate?: string | null;
+  trafficUnit?: string | null;
+  trimLevel?: string | null;
   model?: { name?: string } | null;
   images?: { url: string; blur?: string }[];
   inspectionReportUrl?: string | null;

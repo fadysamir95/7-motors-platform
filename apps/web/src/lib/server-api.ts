@@ -94,6 +94,8 @@ export type PublicListing = {
   status: string;
   publishedAt?: string | null;
   inspectionGovernorate?: string | null;
+  trafficUnit?: string | null;
+  trimLevel?: string | null;
   model: { id: string; name: string; slug: string };
   images: { id: string; url: string; sortOrder: number }[];
 };

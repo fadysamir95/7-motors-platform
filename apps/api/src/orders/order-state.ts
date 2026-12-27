@@ -3,13 +3,15 @@ import { OrderStatus } from '@prisma/client';
 /**
  * Allowed order status changes.
  *
- * The workflow is: CONFIRMED -> SHIPPED (that is the sale) -> RETURNED, or CONFIRMED -> CANCELLED before shipping.
- * PENDING_PAYMENT, PAID, PROCESSING, READY_FOR_PICKUP, DELIVERED, REFUNDED and COMPLETED are older vocabulary: nothing moves
+ * The workflow is: CONFIRMED -> SHIPPED (that is the sale) -> DELIVERED (the shipping company handed it over) -> RETURNED,
+ * or CONFIRMED -> CANCELLED before shipping. A branch pickup order skips shipping: CONFIRMED -> DELIVERED directly (the service
+ * refuses a delivery order that was not shipped first, and shipping a pickup order).
+ * PENDING_PAYMENT, PAID, PROCESSING, READY_FOR_PICKUP, REFUNDED and COMPLETED are older vocabulary: nothing moves
  * INTO them any more, but orders that already have them can still be moved on. CANCELLED, RETURNED and REFUNDED are final.
  */
 export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
-  CONFIRMED: ['SHIPPED', 'CANCELLED'],
-  SHIPPED: ['RETURNED'],
+  CONFIRMED: ['SHIPPED', 'DELIVERED', 'CANCELLED'],
+  SHIPPED: ['DELIVERED', 'RETURNED'],
   CANCELLED: [],
   RETURNED: [],
   // older rows
@@ -25,7 +27,7 @@ export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
 export const canTransition = (from: OrderStatus, to: OrderStatus) => ORDER_TRANSITIONS[from].includes(to);
 
 /** The statuses staff may ask for through the API. */
-export const REQUESTABLE_STATUSES = ['SHIPPED', 'CANCELLED', 'RETURNED'] as const;
+export const REQUESTABLE_STATUSES = ['SHIPPED', 'DELIVERED', 'CANCELLED', 'RETURNED'] as const;
 
 /** Orders still being handled (the admin Orders page). */
 export const ACTIVE_STATUSES: readonly OrderStatus[] = ['CONFIRMED', 'PENDING_PAYMENT', 'PAID', 'PROCESSING', 'READY_FOR_PICKUP'];
@@ -43,7 +45,7 @@ export type StockEffect = 'consume' | 'release' | 'restock' | 'none';
 export function stockEffect(from: OrderStatus, to: OrderStatus, stockHeld: boolean): StockEffect {
   if (to === 'RETURNED') return 'restock';
   if (stockHeld) {
-    if (to === 'SHIPPED') return 'consume';
+    if (to === 'SHIPPED' || to === 'DELIVERED') return 'consume';
     if (to === 'CANCELLED') return 'release';
     return 'none';
   }

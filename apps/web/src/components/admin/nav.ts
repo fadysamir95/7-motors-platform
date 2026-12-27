@@ -5,7 +5,7 @@ const ORDER = ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'] as const;
 const SERVICE = ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'] as const;
 const STOCK = ['SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER'] as const;
 
-export type NavIcon = 'dashboard' | 'orders' | 'sales' | 'returns' | 'reports' | 'parts' | 'vehicles' | 'customers' | 'requests' | 'bookings' | 'listings' | 'notifications' | 'activity';
+export type NavIcon = 'dashboard' | 'orders' | 'sales' | 'returns' | 'shipping' | 'reports' | 'parts' | 'vehicles' | 'customers' | 'requests' | 'bookings' | 'listings' | 'notifications' | 'activity';
 export type NavItem = { href: string; label: TranslationKey; roles: readonly string[]; icon: NavIcon };
 export type NavGroup = { id: string; label: TranslationKey; items: NavItem[] };
 
@@ -20,6 +20,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'agSales',
     items: [
       { href: '/admin/orders', label: 'apNavOrders', roles: ORDER, icon: 'orders' },
+      { href: '/admin/shipping', label: 'apNavShipping', roles: ORDER, icon: 'shipping' },
       { href: '/admin/sales', label: 'apNavSales', roles: ORDER, icon: 'sales' },
       { href: '/admin/returns', label: 'apNavReturns', roles: ORDER, icon: 'returns' },
     ],

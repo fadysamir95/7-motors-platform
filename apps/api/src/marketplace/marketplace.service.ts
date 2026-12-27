@@ -7,6 +7,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { CreateListingDto } from './dto/create-listing.dto';
 import { DEFAULT_LISTING_DAYS, EXTENDED_PREFIX, LISTING_MOVES_FROM, addDays } from './listing-state';
 import { removeListingImages, saveListingImages } from './listing-images';
+import { DEFAULT_SELLER_MESSAGE_TEMPLATE, SELLER_MESSAGE_TEMPLATE_KEY } from './seller-message-template';
 import { cleanReportName, removeInspectionReport, saveInspectionReport } from './inspection-report';
 
 /** The orders the public list accepts (`sortBy`); ties fall back to newest, then id, so paging is stable. */
@@ -33,6 +34,8 @@ const PUBLIC_LISTING_SELECT = {
   color: true,
   inspectionGovernorate: true,
   inspectionAddress: true,
+  trafficUnit: true,
+  trimLevel: true,
   description: true,
   status: true,
   publishedAt: true,
@@ -46,8 +49,28 @@ const PUBLIC_LISTING_SELECT = {
 export class MarketplaceService {
   constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
 
+  async getSellerMessageTemplate() {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key: SELLER_MESSAGE_TEMPLATE_KEY } });
+    const saved = typeof row?.value === 'string' && row.value.trim() ? row.value : null;
+    return { template: saved ?? DEFAULT_SELLER_MESSAGE_TEMPLATE, isDefault: saved === null, defaultTemplate: DEFAULT_SELLER_MESSAGE_TEMPLATE };
+  }
+
+  async setSellerMessageTemplate(template: string, userId?: string) {
+    await this.prisma.systemSetting.upsert({
+      where: { key: SELLER_MESSAGE_TEMPLATE_KEY },
+      update: { value: template, updatedBy: userId },
+      create: { key: SELLER_MESSAGE_TEMPLATE_KEY, value: template, updatedBy: userId },
+    });
+    return this.getSellerMessageTemplate();
+  }
+
+  async resetSellerMessageTemplate() {
+    await this.prisma.systemSetting.deleteMany({ where: { key: SELLER_MESSAGE_TEMPLATE_KEY } });
+    return this.getSellerMessageTemplate();
+  }
+
   /**
-   * Creates a listing waiting for review from the form fields and exactly five photos. Everything is checked before
+   * Creates a listing waiting for review from the form fields and five to ten photos. Everything is checked before
    * anything is written, the photos are stored under generated names, and they are removed again if the row cannot be saved.
    * Only the reference is returned: the caller is usually an anonymous seller.
    */
@@ -85,7 +108,8 @@ export class MarketplaceService {
           color: dto.color,
           sellerPhone: dto.sellerPhone,
           sellerName: dto.sellerName,
-          inspectionGovernorate: dto.inspectionGovernorate,
+          trafficUnit: dto.trafficUnit,
+          trimLevel: dto.trimLevel,
           inspectionAddress: dto.inspectionAddress,
           description: dto.description,
           status: 'PENDING_REVIEW',

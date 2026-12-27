@@ -46,7 +46,7 @@ describe('Bookings (e2e)', () => {
     it('is routed and returns the slot list', async () => {
       const res = await request(app.getHttpServer()).get(`/bookings/slots?date=${newDate()}`);
       expect(res.status).toBe(200);
-      expect(res.body).toHaveLength(9);
+      expect(res.body).toHaveLength(10);
       expect(res.body[0]).toEqual({ startTime: '10:00', endTime: '11:00', available: true });
     });
 
