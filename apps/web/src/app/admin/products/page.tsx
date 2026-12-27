@@ -47,7 +47,7 @@ function ProductsContent() {
   const [search, setSearch] = useState((params.get('q') ?? '').trim());
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState<Status>('');
-  const [lowStock, setLowStock] = useState(params.get('lowStock') === '1'); // the dashboard links here
+  const [lowStock, setLowStock] = useState<'' | 'true' | 'out' | 'low'>(() => { const v = params.get('lowStock'); return v === 'out' || v === 'low' ? v : v === '1' ? 'true' : ''; }); // the dashboard links here
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
@@ -95,7 +95,7 @@ function ProductsContent() {
     if (search) qs.set('search', search);
     if (categoryId) qs.set('categoryId', categoryId);
     if (status) qs.set('status', status);
-    if (lowStock) qs.set('lowStock', 'true');
+    if (lowStock) qs.set('lowStock', lowStock);
     apiGet(`/admin/products?${qs.toString()}`)
       .then((d) => alive && setResult({ key, items: d.items ?? [], total: d.total ?? 0, totalPages: d.totalPages ?? 1, failed: false }))
       .catch(() => alive && setResult({ key, items: [], total: 0, totalPages: 1, failed: true }));
@@ -173,7 +173,7 @@ function ProductsContent() {
     setSearch('');
     setCategoryId('');
     setStatus('');
-    setLowStock(false);
+    setLowStock('');
     setPage(1);
   };
 
@@ -206,7 +206,7 @@ function ProductsContent() {
         <div className="flex flex-wrap gap-2">
           <ExportButton<Row>
             path="/admin/products"
-            params={{ search, categoryId, status, lowStock: lowStock ? 'true' : '' }}
+            params={{ search, categoryId, status, lowStock }}
             filename="parts"
             columns={[
               { header: t('exSku'), value: (r) => r.sku },
@@ -242,7 +242,7 @@ function ProductsContent() {
           <option value="inactive">{t('apStatusInactive')}</option>
         </select>
         <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-brand-ink">
-          <input suppressHydrationWarning type="checkbox" checked={lowStock} onChange={(e) => { setLowStock(e.target.checked); setPage(1); }} className="h-5 w-5 accent-[var(--ink)]" />
+          <input suppressHydrationWarning type="checkbox" checked={Boolean(lowStock)} onChange={(e) => { setLowStock(e.target.checked ? 'true' : ''); setPage(1); }} className="h-5 w-5 accent-[var(--ink)]" />
           {t('apLowStock')}
         </label>
         {filtered ? (
@@ -369,10 +369,16 @@ function ProductsContent() {
   );
 }
 
+/** The filters are read from the address once; a new address (another dashboard card, the staff search) must start the page afresh. */
+function KeyedProducts() {
+  const params = useSearchParams();
+  return <ProductsContent key={params.toString()} />;
+}
+
 export default function AdminProductsPage() {
   return (
     <Suspense fallback={null}>
-      <ProductsContent />
+      <KeyedProducts />
     </Suspense>
   );
 }

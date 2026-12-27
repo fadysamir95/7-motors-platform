@@ -373,8 +373,13 @@ export class CatalogService {
     let ranked = q.search ? await rankedProductIds(this.prisma, q.search) : null;
     if (q.lowStock) {
       // Out of stock always; low only against the part's own level, and not when its warning is ignored.
-      const low = new Set((await this.prisma.$queryRaw<{ productId: string }[]>`
-        SELECT "productId" FROM "Inventory" WHERE "stock" <= 0 OR (NOT "lowStockIgnored" AND "stock" <= "lowStockThreshold")`).map((r) => r.productId));
+      // `out` = only the sold-out ones, `low` = only the low ones (the dashboard cards), `true` = both.
+      const rows = q.lowStock === 'out'
+        ? await this.prisma.$queryRaw<{ productId: string }[]>`SELECT "productId" FROM "Inventory" WHERE "stock" <= 0`
+        : q.lowStock === 'low'
+          ? await this.prisma.$queryRaw<{ productId: string }[]>`SELECT "productId" FROM "Inventory" WHERE "stock" > 0 AND NOT "lowStockIgnored" AND "stock" <= "lowStockThreshold"`
+          : await this.prisma.$queryRaw<{ productId: string }[]>`SELECT "productId" FROM "Inventory" WHERE "stock" <= 0 OR (NOT "lowStockIgnored" AND "stock" <= "lowStockThreshold")`;
+      const low = new Set(rows.map((r) => r.productId));
       ranked = ranked ? ranked.filter((id) => low.has(id)) : [...low];
     }
     if (ranked) {

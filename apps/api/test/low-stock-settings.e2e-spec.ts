@@ -92,4 +92,16 @@ describe('Low stock settings (e2e)', () => {
       expect((await http().patch(`/products/${id}`).set(authed()).send({ lowStockThreshold: v })).status).toBe(400);
     }
   });
+
+  it('lowStock=out lists only sold-out parts and lowStock=low only the low ones', async () => {
+    const out = await create(0);
+    const low = await create(1, { lowStockThreshold: 3 });
+    const fine = await create(50);
+    const ids = async (v: string) => ((await http().get(`/admin/products?lowStock=${v}&limit=100`).set(authed())).body.items as { id: string }[]).map((i) => i.id);
+    const o = await ids('out');
+    expect(o).toContain(out); expect(o).not.toContain(low); expect(o).not.toContain(fine);
+    const l = await ids('low');
+    expect(l).toContain(low); expect(l).not.toContain(out); expect(l).not.toContain(fine);
+    expect((await http().get('/admin/products?lowStock=bad').set(authed())).status).toBe(400);
+  });
 });

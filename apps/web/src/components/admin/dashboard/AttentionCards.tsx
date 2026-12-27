@@ -29,8 +29,8 @@ type Item = { href: string; label: TranslationKey; count: number | null; tone: k
 export default function AttentionCards({ alerts, num }: { alerts: Stats['alerts']; num: (n: number) => string }) {
   const { t } = useLocale();
   const items: Item[] = [
-    { href: '/admin/products?lowStock=1', label: 'dbxAttOut', count: alerts.outOfStock, tone: 'red', icon: <AlertIcon />, linkLabel: 'dbxViewProducts' },
-    { href: '/admin/products?lowStock=1', label: 'dbxAttLow', count: alerts.lowStock, tone: 'blue', icon: <PackageIcon width={22} height={22} />, linkLabel: 'dbxViewProducts' },
+    { href: '/admin/products?lowStock=out', label: 'dbxAttOut', count: alerts.outOfStock, tone: 'red', icon: <AlertIcon />, linkLabel: 'dbxViewProducts' },
+    { href: '/admin/products?lowStock=low', label: 'dbxAttLow', count: alerts.lowStock, tone: 'blue', icon: <PackageIcon width={22} height={22} />, linkLabel: 'dbxViewProducts' },
     { href: '/admin/bookings?scope=all&status=PENDING_CONFIRMATION', label: 'dbxAttBookings', count: alerts.bookingsAwaitingConfirmation, tone: 'amber', icon: <CalendarIcon width={22} height={22} />, linkLabel: 'dbxViewBookings' },
     { href: '/admin/orders', label: 'dbxAttNew', count: alerts.ordersAwaitingPayment, tone: 'green', icon: <OrdersIcon width={22} height={22} />, linkLabel: 'dbxViewOrders' },
   ];
