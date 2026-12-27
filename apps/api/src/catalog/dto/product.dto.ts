@@ -98,7 +98,7 @@ export class AdminProductsQueryDto {
   @IsOptional() @IsString() @MaxLength(100) search?: string;
   @IsOptional() @IsUUID() categoryId?: string;
   @IsOptional() @IsIn(['active', 'inactive', 'unpublished']) status?: 'active' | 'inactive' | 'unpublished';
-  @IsOptional() @IsIn(['true', 'out', 'low']) lowStock?: 'true' | 'out' | 'low';
+  @IsOptional() @IsIn(['true', 'out', 'low', 'ignored']) lowStock?: 'true' | 'out' | 'low' | 'ignored';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
 }

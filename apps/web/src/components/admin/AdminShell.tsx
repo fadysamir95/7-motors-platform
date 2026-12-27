@@ -8,6 +8,7 @@ import CarLoader from '@/components/ui/CarLoader';
 import { AdminContext, STAFF_ROLES } from '@/components/admin/AdminContext';
 import AdminHeader, { type AdminMe } from '@/components/admin/AdminHeader';
 import AdminSidebar from '@/components/admin/AdminSidebar';
+import NewOrderAlert, { ORDER_ALERT_ROLES } from '@/components/admin/NewOrderAlert';
 import { CloseIcon } from '@/components/ui/Icons';
 
 // The section list lives in ./nav; this re-export keeps the old import path working.
@@ -204,6 +205,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             </aside>
             <div className="min-h-[calc(100dvh-3.5rem)] min-w-0 flex-1">{children}</div>
           </div>
+
+          {access === 'ok' && roles.some((r) => ORDER_ALERT_ROLES.includes(r)) ? <NewOrderAlert /> : null}
 
           {drawerOpen ? (
             <div id="admin-drawer" className="no-print fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label={t('navMenuOpen')}>

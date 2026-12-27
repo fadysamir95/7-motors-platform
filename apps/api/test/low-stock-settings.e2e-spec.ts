@@ -102,6 +102,9 @@ describe('Low stock settings (e2e)', () => {
     expect(o).toContain(out); expect(o).not.toContain(low); expect(o).not.toContain(fine);
     const l = await ids('low');
     expect(l).toContain(low); expect(l).not.toContain(out); expect(l).not.toContain(fine);
+    const ign = await create(1, { lowStockIgnored: true });
+    const ii = await ids('ignored');
+    expect(ii).toContain(ign); expect(ii).not.toContain(low); expect(ii).not.toContain(out);
     expect((await http().get('/admin/products?lowStock=bad').set(authed())).status).toBe(400);
   });
 });

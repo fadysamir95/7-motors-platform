@@ -374,7 +374,10 @@ export class CatalogService {
     if (q.lowStock) {
       // Out of stock always; low only against the part's own level, and not when its warning is ignored.
       // `out` = only the sold-out ones, `low` = only the low ones (the dashboard cards), `true` = both.
-      const rows = q.lowStock === 'out'
+      // `ignored` = parts whose low-stock warning was switched off, so staff can find them and switch it back on.
+      const rows = q.lowStock === 'ignored'
+        ? await this.prisma.$queryRaw<{ productId: string }[]>`SELECT "productId" FROM "Inventory" WHERE "lowStockIgnored"`
+        : q.lowStock === 'out'
         ? await this.prisma.$queryRaw<{ productId: string }[]>`SELECT "productId" FROM "Inventory" WHERE "stock" <= 0`
         : q.lowStock === 'low'
           ? await this.prisma.$queryRaw<{ productId: string }[]>`SELECT "productId" FROM "Inventory" WHERE "stock" > 0 AND NOT "lowStockIgnored" AND "stock" <= "lowStockThreshold"`

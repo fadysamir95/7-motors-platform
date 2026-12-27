@@ -47,7 +47,7 @@ function ProductsContent() {
   const [search, setSearch] = useState((params.get('q') ?? '').trim());
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState<Status>('');
-  const [lowStock, setLowStock] = useState<'' | 'true' | 'out' | 'low'>(() => { const v = params.get('lowStock'); return v === 'out' || v === 'low' ? v : v === '1' ? 'true' : ''; }); // the dashboard links here
+  const [lowStock, setLowStock] = useState<'' | 'true' | 'out' | 'low' | 'ignored'>(() => { const v = params.get('lowStock'); return v === 'out' || v === 'low' || v === 'ignored' ? v : v === '1' ? 'true' : ''; }); // the dashboard links here
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
@@ -241,10 +241,13 @@ function ProductsContent() {
           <option value="unpublished">{t('apStatusUnpublished')}</option>
           <option value="inactive">{t('apStatusInactive')}</option>
         </select>
-        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-brand-ink">
-          <input suppressHydrationWarning type="checkbox" checked={Boolean(lowStock)} onChange={(e) => { setLowStock(e.target.checked ? 'true' : ''); setPage(1); }} className="h-5 w-5 accent-[var(--ink)]" />
-          {t('apLowStock')}
-        </label>
+        <select suppressHydrationWarning aria-label={t('apLowStock')} value={lowStock} onChange={(e) => { setLowStock(e.target.value as typeof lowStock); setPage(1); }} className={control}>
+          <option value="">{t('apStockFilterAll')}</option>
+          <option value="true">{t('apStockFilterLowOut')}</option>
+          <option value="out">{t('apStockFilterOut')}</option>
+          <option value="low">{t('apStockFilterLow')}</option>
+          <option value="ignored">{t('apStockFilterIgnored')}</option>
+        </select>
         {filtered ? (
           <button type="button" onClick={reset} className="inline-flex items-center gap-1 text-sm font-bold text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-ink">
             <CloseIcon width={14} height={14} />
