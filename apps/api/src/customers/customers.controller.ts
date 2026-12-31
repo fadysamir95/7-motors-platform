@@ -9,7 +9,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 /** Staff look up customers by name or phone and read their orders and bookings. Personal data: staff roles only. */
 @Controller('customers')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER', 'SERVICE_MANAGER')
+@Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
 export class CustomersController {
   constructor(private service: CustomersAdminService) {}
 

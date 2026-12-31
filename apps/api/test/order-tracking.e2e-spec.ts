@@ -56,7 +56,7 @@ describe('Order tracking (e2e)', () => {
     prisma = app.get(PrismaService);
     productId = (await prisma.product.create({ data: { sku: `TR-${run}`, price: 50, inventory: { create: { stock: 200 } }, translations: { create: [{ locale: 'en', name: 'Tracked part' }] } } })).id;
     productIds.push(productId);
-    staffToken = (await user('staff', 'ORDER_MANAGER')).token;
+    staffToken = (await user('staff', 'ADMIN')).token;
   });
 
   afterAll(async () => {

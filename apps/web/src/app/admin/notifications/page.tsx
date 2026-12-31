@@ -133,12 +133,20 @@ export default function AdminNotificationsPage() {
       case 'WHOLESALE_REQUEST': return t(REQUEST_KINDS[requestKind(n) ?? 'wholesale'].label);
       case 'CAR_LISTING_SUBMITTED': return t('ntfListing');
       case 'LOW_STOCK': return t('ntfLowStock');
-      default: return n.title;
+      default:
+        if (n.title === 'Unpaid orders cancelled') return t('ntfExpired');
+        if (n.title === 'Refund required') return t('ntfRefund');
+        return n.title;
     }
   };
   const bodyOf = (n: Notification): string => {
     const left = n.type === 'LOW_STOCK' ? /^(.+): (\d+) left$/.exec(n.body) : null;
     if (left) return t('ntfLeft').replace('{sku}', left[1]).replace('{n}', left[2]);
+    // System notices are stored in English; show the two the API writes in the page language.
+    const expired = n.type === 'SYSTEM' ? /^(\d+) unpaid order\(s\) were cancelled/.exec(n.body) : null;
+    if (expired) return t('ntfExpiredBody').replace('{n}', expired[1]);
+    const refund = n.type === 'SYSTEM' ? /^(\S+) was (returned|cancelled) after payment$/.exec(n.body) : null;
+    if (refund) return t(refund[2] === 'returned' ? 'ntfRefundReturned' : 'ntfRefundCancelled').replace('{order}', refund[1]);
     return n.body.replace(/ EGP$/, ` ${t('ntfEgp')}`);
   };
 

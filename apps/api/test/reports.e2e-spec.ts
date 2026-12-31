@@ -19,6 +19,7 @@ describe('Sales report (e2e)', () => {
   const orderIds: string[] = [];
   const productIds: string[] = [];
   let managerToken: string;
+  let followToken: string;
   let inventoryToken: string;
   let customerToken: string;
   let seq = 0;
@@ -85,7 +86,8 @@ describe('Sales report (e2e)', () => {
   beforeAll(async () => {
     app = await createTestApp();
     prisma = app.get(PrismaService);
-    managerToken = await user('manager', 'ORDER_MANAGER');
+    managerToken = await user('manager', 'ADMIN');
+    followToken = await user('follow', 'ORDER_MANAGER');
     inventoryToken = await user('inventory', 'INVENTORY_MANAGER');
     customerToken = await user('customer');
     pA = await product('A', { ar: 'فلتر زيت' });
@@ -222,7 +224,8 @@ describe('Sales report (e2e)', () => {
     });
   });
 
-  it('is for order staff and administrators only', async () => {
+  it('is for administrators only', async () => {
+    expect((await report(JAN, followToken)).status).toBe(403);
     expect((await http().get('/dashboard/reports')).status).toBe(401);
     expect((await report(JAN, customerToken)).status).toBe(403);
     expect((await report(JAN, inventoryToken)).status).toBe(403);

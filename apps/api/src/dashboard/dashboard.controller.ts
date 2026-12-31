@@ -17,7 +17,7 @@ export class DashboardController {
 
   @Get('overview')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER', 'INVENTORY_MANAGER', 'ORDER_MANAGER', 'MARKETPLACE_MODERATOR', 'WHOLESALE_MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER', 'INVENTORY_MANAGER', 'MARKETPLACE_MODERATOR', 'WHOLESALE_MANAGER')
   overview() {
     return this.service.overview();
   }
@@ -41,7 +41,7 @@ export class DashboardController {
   /** Sales figures for a period (revenue, orders, best sellers, parts that did not sell): order and admin staff only. */
   @Get('reports')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN')
   report(@Query() query: ReportsQueryDto) {
     return this.reports.report(query.from, query.to);
   }

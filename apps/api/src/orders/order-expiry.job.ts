@@ -4,7 +4,8 @@ import { OrdersService } from './orders.service';
 const EVERY_MS = 5 * 60_000;
 
 /**
- * Runs OrdersService.expireUnpaidOrders every five minutes. It is off under tests and when ORDER_EXPIRY_JOB=off.
+ * Orders are cancelled by staff only. This job, which runs OrdersService.expireUnpaidOrders every five minutes, is off
+ * unless ORDER_EXPIRY_JOB=on is set on purpose (and always off under tests).
  * Counters are per process: with several API instances the conditional claim in the transition keeps each order to one cancel.
  */
 @Injectable()
@@ -16,7 +17,7 @@ export class OrderExpiryJob implements OnModuleInit, OnModuleDestroy {
   constructor(private orders: OrdersService) {}
 
   onModuleInit() {
-    if (process.env.NODE_ENV === 'test' || process.env.ORDER_EXPIRY_JOB === 'off') return;
+    if (process.env.NODE_ENV === 'test' || process.env.ORDER_EXPIRY_JOB !== 'on') return;
     this.timer = setInterval(() => void this.tick(), EVERY_MS);
     this.timer.unref();
   }

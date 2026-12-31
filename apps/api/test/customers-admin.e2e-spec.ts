@@ -200,13 +200,12 @@ describe('Customers admin (e2e)', () => {
   });
 
   describe('who sees what', () => {
-    it('hides money and orders from service staff, and bookings from order staff', async () => {
+    it('hides money and orders from service staff, and is closed to the order follow-up account', async () => {
       const service = (await history(keyOf(A), serviceToken)).body;
       expect(service.stats).toMatchObject({ orders: null, paidOrders: null, totalSpent: null, completedBookings: 1 });
       expect(service.timeline.every((e: { type: string }) => e.type === 'booking')).toBe(true);
-      const orders = (await history(keyOf(A), orderToken)).body;
-      expect(orders.stats).toMatchObject({ orders: 3, totalSpent: '500', completedBookings: null, bookings: null });
-      expect(orders.timeline.every((e: { type: string }) => e.type === 'order')).toBe(true);
+      expect((await history(keyOf(A), orderToken)).status).toBe(403);
+      expect((await search('abc', orderToken)).status).toBe(403);
     });
 
     it('is closed to the public, customers and other staff roles', async () => {

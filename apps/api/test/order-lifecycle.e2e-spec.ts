@@ -22,6 +22,7 @@ describe('Order lifecycle (e2e)', () => {
   const productIds: string[] = [];
   const sessionIds: string[] = [];
   let staff: string;
+  let follower: string;
   let customer: string;
   let seq = 0;
 
@@ -75,7 +76,8 @@ describe('Order lifecycle (e2e)', () => {
   beforeAll(async () => {
     app = await createTestApp();
     prisma = app.get(PrismaService);
-    staff = await user('staff', 'ORDER_MANAGER');
+    staff = await user('staff', 'ADMIN');
+    follower = await user('follow', 'ORDER_MANAGER');
     customer = await user('customer');
   });
 
@@ -108,6 +110,29 @@ describe('Order lifecycle (e2e)', () => {
       const { orderId, productId } = await pendingOrder(5, 1);
       expect((await setStatus(orderId, 'RETURNED')).status).toBe(409);
       expect(await stockOf(productId)).toEqual({ stock: 5, reserved: 1 });
+    });
+  });
+
+  describe('the order follow-up account (ORDER_MANAGER)', () => {
+    const as = (method: 'get' | 'patch' | 'post' | 'put', path: string) => http()[method](path).set(authed(follower));
+
+    it('follows, ships and takes returns, but cannot cancel an order or record a payment', async () => {
+      const { orderId, productId } = await pendingOrder(5, 2);
+      expect((await as('get', '/orders?view=active')).status).toBe(200);
+      expect((await as('get', `/orders/${orderId}`)).status).toBe(200);
+      expect((await as('patch', `/orders/${orderId}/status`).send({ status: 'CANCELLED' })).status).toBe(403);
+      expect((await as('post', `/orders/${orderId}/payment`).send({ status: 'PAID' })).status).toBe(403);
+      expect(await orderOf(orderId)).toMatchObject({ status: 'CONFIRMED', paymentStatus: 'PENDING' });
+      expect(await stockOf(productId)).toEqual({ stock: 5, reserved: 2 });
+      expect((await as('patch', `/orders/${orderId}/status`).send({ status: 'SHIPPED' })).status).toBe(200);
+      expect((await as('patch', `/orders/${orderId}/status`).send({ status: 'RETURNED' })).status).toBe(200);
+    });
+
+    it('is closed to reports, the money overview, customers and stock', async () => {
+      for (const path of ['/dashboard/reports', '/dashboard/overview', '/customers', '/inventory']) {
+        expect([path, (await as('get', path)).status]).toEqual([path, 403]);
+      }
+      expect((await as('get', '/dashboard/stats?preset=today')).body.sales).toBeNull();
     });
   });
 

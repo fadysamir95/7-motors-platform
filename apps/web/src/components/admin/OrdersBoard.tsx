@@ -11,6 +11,7 @@ import type { TranslationKey } from '@/lib/i18n';
 import { Button } from '@/components/ui/Button';
 import { Column, DataTable, FilterBar, ListState, filterControl, PageHeader, Pager, StatusBadge } from '@/components/admin/kit';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
 import OrderDetailsDialog from '@/components/admin/OrderDetailsDialog';
 import ExportButton from '@/components/admin/ExportButton';
 import WhatsAppConfirmedBadge from '@/components/admin/WhatsAppConfirmedBadge';
@@ -79,6 +80,8 @@ export default function OrdersBoard({ mode }: { mode: BoardMode }) {
 
 function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
   const { t, locale } = useLocale();
+  // Cancelling and the message text are for administrators; the API refuses anyone else.
+  const isAdmin = canUse(useAdminRoles(), ['SUPER_ADMIN', 'ADMIN']);
   const params = useSearchParams();
   // The dashboard links here with ?from=&to= (Cairo days); anything that is not YYYY-MM-DD is ignored.
   const [from, setFrom] = useState(dayParam(params.get("from")));
@@ -155,7 +158,7 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
                 ? <Button size="sm" disabled={working} onClick={() => setPending({ order: o, action: 'DELIVERED' })}>{t('ordDeliverBtn')}</Button>
                 : <Button size="sm" disabled={working} onClick={() => setPending({ order: o, action: 'SHIPPED' })}>{t('ordShipBtn')}</Button>}
               <ConfirmOrderWhatsAppButton order={o} onMarked={list.reload} />
-              <Button size="sm" variant="outline" className="border-red-200 text-red-700 hover:bg-red-50" disabled={working} onClick={() => setPending({ order: o, action: 'CANCELLED' })}>{t('ordCancelBtn')}</Button>
+              {isAdmin ? <Button size="sm" variant="outline" className="border-red-200 text-red-700 hover:bg-red-50" disabled={working} onClick={() => setPending({ order: o, action: 'CANCELLED' })}>{t('ordCancelBtn')}</Button> : null}
             </span>
           );
         }
@@ -183,7 +186,7 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
       <PageHeader title={t(mode === 'active' ? COPY.active.title : COPY.sales.title)} subtitle={t(COPY[mode].sub)}
         actions={
           <>
-          {mode === 'active' ? <Button variant="secondary" onClick={() => setTemplateOpen(true)}>{t('ordConfirmMsgBtn')}</Button> : null}
+          {mode === 'active' && isAdmin ? <Button variant="secondary" onClick={() => setTemplateOpen(true)}>{t('ordConfirmMsgBtn')}</Button> : null}
           <ExportButton<Order>
             path="/orders"
             params={{ view, fulfillment, whatsapp, from: badRange ? '' : from, to: badRange ? '' : to }}

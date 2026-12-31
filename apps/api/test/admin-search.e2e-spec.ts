@@ -128,7 +128,7 @@ describe('Admin search (e2e)', () => {
   it('fills only the sections the role may see, the rest are null', async () => {
     const order = (await find(NAME, 'order')).body;
     expect(order.orders).not.toBeNull();
-    expect(order.customers).not.toBeNull();
+    expect(order.customers).toBeNull();
     expect(order.bookings).toBeNull();
     expect(order.parts).toBeNull();
 

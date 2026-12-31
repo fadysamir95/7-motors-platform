@@ -52,6 +52,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const drawerOpen = drawerAt === pathname;
   const menuButton = useRef<HTMLButtonElement>(null);
   const roles = me?.roles ?? [];
+  // Someone who only follows orders has no dashboard: the staff area opens on the orders list for them.
+  const ordersOnly = roles.length > 0 && roles.every((r) => r === 'ORDER_MANAGER');
+  const leaveDashboard = ordersOnly && pathname === '/admin';
+  useEffect(() => {
+    if (leaveDashboard) router.replace('/admin/orders');
+  }, [leaveDashboard, router]);
 
   useEffect(() => {
     let alive = true;

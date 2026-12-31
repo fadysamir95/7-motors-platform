@@ -2,6 +2,9 @@ import type { TranslationKey } from '@/lib/i18n';
 import { STAFF_ROLES } from '@/components/admin/AdminContext';
 
 const ORDER = ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'] as const;
+const ADMINS = ['SUPER_ADMIN', 'ADMIN'] as const;
+// The order follow-up account works on orders only: no dashboard figures, customers or reports.
+const DASHBOARD = STAFF_ROLES.filter((r) => r !== 'ORDER_MANAGER');
 const SERVICE = ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'] as const;
 const STOCK = ['SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER'] as const;
 const TRADE = ['SUPER_ADMIN', 'ADMIN', 'WHOLESALE_MANAGER'] as const;
@@ -15,7 +18,7 @@ export type NavGroup = { id: string; label: TranslationKey; items: NavItem[] };
  * shortcut cards all read it). `roles` only decides what to show; every admin API call is authorised again on the server.
  */
 export const NAV_GROUPS: NavGroup[] = [
-  { id: 'overview', label: 'agOverview', items: [{ href: '/admin', label: 'apNavDashboard', roles: STAFF_ROLES, icon: 'dashboard' }] },
+  { id: 'overview', label: 'agOverview', items: [{ href: '/admin', label: 'apNavDashboard', roles: DASHBOARD, icon: 'dashboard' }] },
   {
     id: 'sales',
     label: 'agSales',
@@ -46,7 +49,7 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'customers',
     label: 'agCustomers',
     items: [
-      { href: '/admin/customers', label: 'apNavCustomers', roles: ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER', 'SERVICE_MANAGER'], icon: 'customers' },
+      { href: '/admin/customers', label: 'apNavCustomers', roles: ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'], icon: 'customers' },
     ],
   },
   {
@@ -60,7 +63,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/car-interest', label: 'apNavCarInterest', roles: TRADE, icon: 'vehicles' },
     ],
   },
-  { id: 'reports', label: 'agReports', items: [{ href: '/admin/reports', label: 'apNavReports', roles: ORDER, icon: 'reports' }] },
+  { id: 'reports', label: 'agReports', items: [{ href: '/admin/reports', label: 'apNavReports', roles: ADMINS, icon: 'reports' }] },
   {
     id: 'system',
     label: 'agSystem',

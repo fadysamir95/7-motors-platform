@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Post, Patch, Put, Body, Headers, Param, ParseUUIDPipe, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Delete, ForbiddenException, Get, Post, Patch, Put, Body, Headers, Param, ParseUUIDPipe, Query, UseGuards, Req } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { Throttle } from '@nestjs/throttler';
 import { CheckoutDto, SetShippingDto } from './dto/checkout.dto';
@@ -46,7 +46,7 @@ export class OrdersController {
 
   @Put('confirmation-template')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN')
   saveConfirmationTemplate(@Body() dto: UpdateConfirmationTemplateDto, @CurrentUser() user: { id: string }) {
     return this.service.setConfirmationTemplate(dto.template, user.id);
   }
@@ -54,7 +54,7 @@ export class OrdersController {
   /** Goes back to the built-in text. */
   @Delete('confirmation-template')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN')
   resetConfirmationTemplate() {
     return this.service.resetConfirmationTemplate();
   }
@@ -85,6 +85,10 @@ export class OrdersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
   updateStatus(@Param('id') id: string, @Body() body: UpdateOrderStatusDto, @CurrentUser() user: any) {
+    // The order follow-up account ships and takes returns; cancelling an order is the administrators' decision.
+    if (body.status === 'CANCELLED' && !user.roles.some((r: string) => r === 'SUPER_ADMIN' || r === 'ADMIN')) {
+      throw new ForbiddenException('Only an administrator can cancel an order');
+    }
     return this.service.updateStatus(id, body.status, body.note, user?.id);
   }
 
@@ -106,7 +110,7 @@ export class OrdersController {
 
   @Post(':id/payment')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN')
   markPayment(@Param('id') id: string, @Body() body: MarkPaymentDto, @CurrentUser() user: any) {
     return this.service.markPayment(id, body.status, body.providerRef, user?.id);
   }

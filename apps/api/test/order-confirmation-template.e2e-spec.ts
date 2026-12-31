@@ -15,6 +15,7 @@ describe('Order confirmation template (e2e)', () => {
   const emails: string[] = [];
   const createdRoles: RoleName[] = [];
   let service: string;
+  let follower: string;
   let order: string;
   let customer: string;
   let backup: { value: unknown } | null = null;
@@ -39,7 +40,8 @@ describe('Order confirmation template (e2e)', () => {
     prisma = app.get(PrismaService);
     backup = await prisma.systemSetting.findUnique({ where: { key: ORDER_CONFIRMATION_TEMPLATE_KEY } });
     await prisma.systemSetting.deleteMany({ where: { key: ORDER_CONFIRMATION_TEMPLATE_KEY } });
-    service = await user('order', 'ORDER_MANAGER');
+    service = await user('boss', 'ADMIN');
+    follower = await user('order', 'ORDER_MANAGER');
     order = await user('other', 'SERVICE_MANAGER');
     customer = await user('customer');
   });
@@ -64,6 +66,12 @@ describe('Order confirmation template (e2e)', () => {
       expect((await http().put('/orders/confirmation-template').set(authed(t)).send({ template: 'x'.repeat(20) })).status).toBe(403);
       expect((await http().delete('/orders/confirmation-template').set(authed(t))).status).toBe(403);
     }
+  });
+
+  it('lets the order follow-up account read the text but not change it', async () => {
+    expect((await http().get('/orders/confirmation-template').set(authed(follower))).status).toBe(200);
+    expect((await http().put('/orders/confirmation-template').set(authed(follower)).send({ template: 'x'.repeat(20) })).status).toBe(403);
+    expect((await http().delete('/orders/confirmation-template').set(authed(follower))).status).toBe(403);
   });
 
   it('starts with the default text, which names every detail the button fills in', async () => {

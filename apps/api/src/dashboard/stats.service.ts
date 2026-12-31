@@ -11,7 +11,7 @@ const DAY_MS = 86_400_000;
 const MAX_DAYS = 366;
 /** Same meaning as the "low stock" filter of the parts list. */
 
-export const ORDER_ROLES = ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'];
+export const ORDER_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 export const SERVICE_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'];
 export const STOCK_ROLES = ['SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER'];
 

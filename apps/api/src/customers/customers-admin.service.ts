@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { normalizeText, normalized } from '../catalog/product-search';
 import { SALE_STATUSES } from '../orders/order-state';
 
-const ORDER_ROLES = ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'];
+const ORDER_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 const SERVICE_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'];
 const TIMELINE_CAP = 200;
 

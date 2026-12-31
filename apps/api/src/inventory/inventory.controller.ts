@@ -12,14 +12,14 @@ export class InventoryController {
 
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER', 'ORDER_MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
   list() {
     return this.service.list();
   }
 
   @Get(':productId')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER', 'ORDER_MANAGER')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
   get(@Param('productId') productId: string) {
     return this.service.get(productId);
   }

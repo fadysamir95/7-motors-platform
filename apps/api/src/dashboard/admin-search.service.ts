@@ -36,13 +36,14 @@ export class AdminSearchService {
     const canOrders = roles.some((r) => ORDER_ROLES.includes(r));
     const canBookings = roles.some((r) => SERVICE_ROLES.includes(r));
     const canParts = roles.some((r) => PART_ROLES.includes(r));
+    const canCustomers = canBookings || roles.some((r) => r === 'SUPER_ADMIN' || r === 'ADMIN');
     if (!usable) {
-      return { orders: canOrders ? [] : null, bookings: canBookings ? [] : null, customers: canOrders || canBookings ? [] : null, parts: canParts ? [] : null };
+      return { orders: canOrders ? [] : null, bookings: canBookings ? [] : null, customers: canCustomers ? [] : null, parts: canParts ? [] : null };
     }
     const [orders, bookings, customers, parts] = await Promise.all([
       canOrders ? this.orders(q, digits) : null,
       canBookings ? this.bookings(q, digits) : null,
-      canOrders || canBookings ? this.customers.search(q).then((r) => r.slice(0, PER_SECTION)) : null,
+      canCustomers ? this.customers.search(q).then((r) => r.slice(0, PER_SECTION)) : null,
       canParts ? this.parts(q) : null,
     ]);
     return { orders, bookings, customers, parts };

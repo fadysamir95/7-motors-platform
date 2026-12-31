@@ -21,6 +21,7 @@ describe('Dashboard stats (e2e)', () => {
   const bookingIds: string[] = [];
   const categoryIds: string[] = [];
   let orderToken: string;
+  let followToken: string;
   let serviceToken: string;
   let inventoryToken: string;
   let customerToken: string;
@@ -91,7 +92,8 @@ describe('Dashboard stats (e2e)', () => {
   beforeAll(async () => {
     app = await createTestApp();
     prisma = app.get(PrismaService);
-    orderToken = await user('order', 'ORDER_MANAGER');
+    orderToken = await user('order', 'ADMIN');
+    followToken = await user('follow', 'ORDER_MANAGER');
     serviceToken = await user('service', 'SERVICE_MANAGER');
     inventoryToken = await user('inventory', 'INVENTORY_MANAGER');
     customerToken = await user('customer');
@@ -259,9 +261,12 @@ describe('Dashboard stats (e2e)', () => {
     it('shows each role only its own sections', async () => {
       const orders = (await stats(JAN, orderToken)).body;
       expect(orders.sales).not.toBeNull();
-      expect(orders.bookings).toBeNull();
-      expect(orders.alerts.lowStock).toBeNull();
-      expect(orders.alerts.ordersAwaitingPayment).toEqual(expect.any(Number));
+
+      // The order follow-up account gets no money figures.
+      const follow = (await stats(JAN, followToken)).body;
+      expect(follow.sales).toBeNull();
+      expect(follow.bookings).toBeNull();
+      expect(follow.alerts.ordersAwaitingPayment).toBeNull();
 
       const service = (await stats(JAN, serviceToken)).body;
       expect(service.sales).toBeNull();
