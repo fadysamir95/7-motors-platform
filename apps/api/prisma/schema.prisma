@@ -786,3 +786,17 @@ model SystemSetting {
   updatedAt DateTime @updatedAt
   updatedBy String?
 }
+
+/// Store searches that found nothing, counted per Cairo day, words and vehicle. Holds no person data.
+model SearchMiss {
+  id      String   @id @default(uuid())
+  day     String
+  term    String
+  display String
+  /// Vehicle model id of the shopper's saved car, or '' when none.
+  modelId String   @default("")
+  count   Int      @default(1)
+  lastAt  DateTime @default(now())
+
+  @@unique([day, term, modelId])
+}

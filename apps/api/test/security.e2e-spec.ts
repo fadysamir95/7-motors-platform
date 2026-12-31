@@ -137,6 +137,7 @@ describe('Staff area security (e2e)', () => {
         'optional POST /orders/checkout',
         'public POST /bookings/track',
         'public POST /orders/track',
+        'public POST /products/search-misses',
         'public POST /wholesale/parts-requests',
         'public POST /wholesale/requests',
         'public POST /wholesale/stock-alerts',

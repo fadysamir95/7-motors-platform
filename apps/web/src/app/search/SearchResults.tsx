@@ -1,8 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { apiGet } from '@/lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { apiGet, apiPost } from '@/lib/api';
 import { addToCartWithPreview } from '@/lib/cart';
 import { partName } from '@/lib/part-name';
 import { showToast } from '@/lib/toast';
@@ -17,6 +17,7 @@ import FitBadge from '@/components/FitBadge';
 import FavoriteButton from '@/components/FavoriteButton';
 import CompareButton from '@/components/CompareButton';
 import AskWhatsApp from '@/components/AskWhatsApp';
+import PartsRequestDialog from '@/components/PartsRequestDialog';
 import { useMyCar } from '@/lib/my-car';
 import type { PartProduct } from '@/components/PartDetails';
 import { CartIcon, CloseIcon, PartsIcon, SearchIcon } from '@/components/ui/Icons';
@@ -72,6 +73,22 @@ export default function SearchResults() {
   const loadingMore = !loadingFirst && result !== null && result.page !== page;
   const items = loadingFirst ? [] : result?.items ?? [];
   const total = loadingFirst ? 0 : result?.total ?? 0;
+
+  // A search that showed nothing is counted for the team (words and saved car only), once per search on this visit.
+  const reported = useRef(new Set<string>());
+  const nothing = Boolean(q) && !loadingFirst && result?.failed === false && items.length === 0;
+  useEffect(() => {
+    if (!nothing || reported.current.has(key)) return;
+    reported.current.add(key);
+    apiPost('/products/search-misses', {
+      q,
+      ...(car ? { modelId: car.modelId } : {}),
+      ...(car?.variantId ? { variantId: car.variantId } : {}),
+      ...(car?.year ? { year: car.year } : {}),
+      filtered: filterByCar,
+    }).catch(() => undefined); // Counting must never get in the shopper's way.
+  }, [nothing, key, q, car, filterByCar]);
+  const [requestOpen, setRequestOpen] = useState(false);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,7 +155,10 @@ export default function SearchResults() {
         <div className="mt-8 rounded-2xl border border-border bg-card p-8 text-center">
           <p className="text-lg font-extrabold text-brand-ink">{t('hsNoResults').replace('{q}', q)}</p>
           <p className="mt-2 text-muted">{t('hsNoResultsHint')}</p>
-          <Link href="/vehicles" className="mt-5 inline-flex rounded-lg bg-brand-ink px-5 py-2.5 font-bold text-brand-bone">{t('hsBrowse')}</Link>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <Button onClick={() => setRequestOpen(true)}>{t('hsRequestPart')}</Button>
+            <Link href="/vehicles" className="inline-flex items-center rounded-lg bg-brand-ink px-5 py-2.5 font-bold text-brand-bone">{t('hsBrowse')}</Link>
+          </div>
         </div>
       ) : (
         <>
@@ -186,6 +206,7 @@ export default function SearchResults() {
           ) : null}
         </>
       )}
+      {requestOpen ? <PartsRequestDialog models={[]} defaultModelId={car?.modelId} defaultPartName={q} onClose={() => setRequestOpen(false)} /> : null}
     </div>
   );
 }

@@ -43,6 +43,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/admin/products', label: 'apNavProducts', roles: STOCK, icon: 'parts' },
       { href: '/admin/vehicles', label: 'apNavVehicles', roles: STOCK, icon: 'vehicles' },
+      { href: '/admin/search-misses', label: 'apNavSearchMisses', roles: STOCK, icon: 'reports' },
     ],
   },
   {

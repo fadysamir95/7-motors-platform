@@ -20,10 +20,12 @@ const field =
 export default function PartsRequestDialog({
   models,
   defaultModelId,
+  defaultPartName = '',
   onClose,
 }: {
   models: Model[];
   defaultModelId?: string;
+  defaultPartName?: string;
   onClose: () => void;
 }) {
   const { t } = useLocale();
@@ -31,7 +33,7 @@ export default function PartsRequestDialog({
   // The car being browsed comes first; otherwise the car saved in the header ("my car"). The list below still offers every car.
   const [options, setOptions] = useState<Model[]>(models);
   const [form, setForm] = useState({
-    partName: '',
+    partName: defaultPartName.slice(0, 120),
     modelId: defaultModelId ?? getMyCar()?.modelId ?? '',
     quantity: '1',
     fullName: '',

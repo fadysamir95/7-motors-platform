@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Header, Post, Patch, Delete, Body, Param, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Header, Post, Patch, Delete, Body, Param, Query, UploadedFile, UseGuards, UseInterceptors, HttpCode } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { CatalogService } from './catalog.service';
@@ -13,10 +13,27 @@ import { MAX_IMAGE_BYTES } from '../vehicles/vehicle-images';
 import { savePartImage } from './part-images';
 import { BrandedImageDto } from './dto/branded-image.dto';
 import { BrandedImageService } from './branded/branded-image.service';
+import { CreateSearchMissDto, SearchMissesQueryDto } from './dto/search-miss.dto';
+import { SearchMissesService } from './search-misses.service';
 
 @Controller()
 export class CatalogController {
-  constructor(private service: CatalogService, private branded: BrandedImageService) {}
+  constructor(private service: CatalogService, private branded: BrandedImageService, private misses: SearchMissesService) {}
+
+  /** A store search that found nothing, so staff know what shoppers look for. Answers the same whether stored or not. */
+  @Post('products/search-misses')
+  @HttpCode(204)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  recordSearchMiss(@Body() dto: CreateSearchMissDto) {
+    return this.misses.record(dto);
+  }
+
+  @Get('admin/search-misses')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER')
+  searchMisses(@Query() query: SearchMissesQueryDto) {
+    return this.misses.report(query.days);
+  }
 
   @Get('categories')
   categories() {
