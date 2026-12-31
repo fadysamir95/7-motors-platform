@@ -191,7 +191,7 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
 
   return (
     <div className="container-xl py-6 md:py-8">
-      <PageHeader title={t(mode === 'active' ? COPY.active.title : COPY.sales.title)} subtitle={t(COPY[mode].sub)}
+      <PageHeader title={t(mode === 'active' || mode === 'shipping' ? COPY[mode].title : COPY.sales.title)} subtitle={t(COPY[mode].sub)}
         actions={
           <>
           {mode === 'active' && isAdmin ? <Button variant="secondary" onClick={() => setTemplateOpen(true)}>{t('ordConfirmMsgBtn')}</Button> : null}
