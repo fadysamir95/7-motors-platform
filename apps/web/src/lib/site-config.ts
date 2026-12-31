@@ -23,9 +23,9 @@ export const siteConfig = {
   })(),
 };
 
-/** Social profiles. Temporary dummy addresses until the real accounts exist; override in apps/web/.env.local. */
+/** Social profiles. A profile with no address configured is not shown: there are no placeholder links. */
 export const socialLinks = {
-  facebook: clean(process.env.NEXT_PUBLIC_SOCIAL_FACEBOOK) ?? 'https://www.facebook.com/7motors.example',
-  instagram: clean(process.env.NEXT_PUBLIC_SOCIAL_INSTAGRAM) ?? 'https://www.instagram.com/7motors.example',
-  tiktok: clean(process.env.NEXT_PUBLIC_SOCIAL_TIKTOK) ?? 'https://www.tiktok.com/@7motors.example',
+  facebook: clean(process.env.NEXT_PUBLIC_SOCIAL_FACEBOOK),
+  instagram: clean(process.env.NEXT_PUBLIC_SOCIAL_INSTAGRAM),
+  tiktok: clean(process.env.NEXT_PUBLIC_SOCIAL_TIKTOK),
 };

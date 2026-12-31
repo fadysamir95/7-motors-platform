@@ -7,3 +7,5 @@ dist/
 infra/pgdata/
 infra/redisdata/
 apps/api/uploads/
+catalog.tar.gz
+backups/

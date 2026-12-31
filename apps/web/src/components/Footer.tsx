@@ -31,31 +31,35 @@ export default function Footer() {
     siteConfig.address && { icon: PinIcon, label: t('footerAddress'), value: siteConfig.address, href: undefined, ltr: false },
   ].filter(Boolean) as { icon: typeof PhoneIcon; label: string; value: string; href?: string; ltr: boolean }[];
 
+  const socials = SOCIAL.filter((x) => socialLinks[x.key]);
+
   return (
     <footer className="bg-brand-ink text-slate-300">
       <div className={`container-xl grid gap-10 py-14 ${contacts.length ? 'md:grid-cols-[1.4fr_1fr_1fr]' : 'md:grid-cols-[1.4fr_1fr]'}`}>
         <div>
           <Image src="/brand/logo-dark-bg.png" alt="SEVEN MOTORS" width={3122} height={676} sizes="190px" className="h-10 w-auto" />
           <p className="mt-3 max-w-sm text-sm leading-relaxed">{t('footerAbout')}</p>
-          <div className="mt-5">
-            <p className="mb-2 text-sm font-bold text-brand-bone">{t('footerFollow')}</p>
-            <ul className="flex gap-3">
-              {SOCIAL.map((x) => (
-                <li key={x.key}>
-                  <a
-                    href={socialLinks[x.key]}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={t(x.label)}
-                    title={t(x.label)}
-                    className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 transition hover:border-brand-lime hover:text-brand-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
-                  >
-                    <x.icon />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {socials.length ? (
+            <div className="mt-5">
+              <p className="mb-2 text-sm font-bold text-brand-bone">{t('footerFollow')}</p>
+              <ul className="flex gap-3">
+                {socials.map((x) => (
+                  <li key={x.key}>
+                    <a
+                      href={socialLinks[x.key]}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={t(x.label)}
+                      title={t(x.label)}
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 transition hover:border-brand-lime hover:text-brand-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
+                    >
+                      <x.icon />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
 
         <nav aria-label={t('footerLinks')}>

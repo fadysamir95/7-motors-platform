@@ -1,0 +1,85 @@
+# Production on one server: HTTPS proxy, website, API and PostgreSQL. Run from the repository root:
+#   docker compose -f infra/production/docker-compose.yml --env-file infra/production/.env up -d --build
+# Only ports 80 and 443 are open to the internet; the database, API and website are reachable inside Docker only.
+name: motors-prod
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in infra/production/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web, api]
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/production/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://api.${DOMAIN}
+        NEXT_PUBLIC_SITE_URL: https://${DOMAIN}
+        NEXT_PUBLIC_CONTACT_PHONE: ${CONTACT_PHONE:-}
+        NEXT_PUBLIC_CONTACT_WHATSAPP: ${CONTACT_WHATSAPP:-}
+        NEXT_PUBLIC_CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+        NEXT_PUBLIC_CONTACT_ADDRESS: ${CONTACT_ADDRESS:-}
+        NEXT_PUBLIC_SOCIAL_FACEBOOK: ${SOCIAL_FACEBOOK:-}
+        NEXT_PUBLIC_SOCIAL_INSTAGRAM: ${SOCIAL_INSTAGRAM:-}
+        NEXT_PUBLIC_SOCIAL_TIKTOK: ${SOCIAL_TIKTOK:-}
+        NEXT_PUBLIC_RETURN_DAYS: ${RETURN_DAYS:-}
+        NEXT_PUBLIC_DELIVERY_DAYS: ${DELIVERY_DAYS:-}
+    restart: unless-stopped
+    logging: *logging
+    depends_on: [api]
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/production/api.Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DATABASE_URL: postgresql://motors:${DB_PASSWORD:?set DB_PASSWORD}@postgres:5432/motors?schema=public
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      FRONTEND_URL: https://${DOMAIN}
+      PORT: 3001
+      TRUST_PROXY: 1
+      UPLOAD_DIR: /app/apps/api/uploads
+      # "off": unshipped cash orders are not cancelled automatically; staff cancel them in the dashboard.
+      ORDER_EXPIRY_JOB: ${ORDER_EXPIRY_JOB:-off}
+      SEED_ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@7motors.net}
+    volumes:
+      - uploads:/app/apps/api/uploads
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: motors
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: motors
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U motors -d motors"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:
