@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isStaff } from '../auth/staff-roles';
+import { broadcastsFor } from './staff-scope';
 
 type Viewer = { id: string; roles: string[] };
 
@@ -13,10 +14,10 @@ export class NotificationsService {
 
   /**
    * A notification with no user is a staff broadcast (it names customers, for example a new booking), so only
-   * staff may see it. Everyone else sees only what was addressed to them.
+   * staff may see it, and only the roles that work on that kind. Everyone else sees only what was addressed to them.
    */
   private visibleTo(viewer: Viewer): Prisma.NotificationWhereInput {
-    return isStaff(viewer.roles) ? { OR: [{ userId: viewer.id }, { userId: null }] } : { userId: viewer.id };
+    return isStaff(viewer.roles) ? { OR: [{ userId: viewer.id }, broadcastsFor(viewer.roles)] } : { userId: viewer.id };
   }
 
   list(viewer: Viewer) {
@@ -34,8 +35,10 @@ export class NotificationsService {
     return this.prisma.notification.findUniqueOrThrow({ where: { id } });
   }
 
-  markAllRead(userId: string) {
-    return this.prisma.notification.updateMany({ where: { userId, isRead: false }, data: { isRead: true } });
+  /** Marks everything the viewer can see as read. A broadcast has one shared flag, so it is read for the team too. */
+  async markAllRead(viewer: Viewer) {
+    const changed = await this.prisma.notification.updateMany({ where: { AND: [this.visibleTo(viewer), { isRead: false }] }, data: { isRead: true } });
+    return { updated: changed.count };
   }
 
   create(data: Prisma.NotificationUncheckedCreateInput) {

@@ -60,6 +60,7 @@ export default function NewRequestAlert({ roles }: { roles: string[] }) {
     let alive = true;
     if (!read(SEEN_KEY)) write(SEEN_KEY, new Date().toISOString());
     const mine = roleKey.split(',');
+    let announced = '';
     const poll = () => {
       apiGet<Alert[]>('/notifications')
         .then((list) => {
@@ -74,6 +75,12 @@ export default function NewRequestAlert({ roles }: { roles: string[] }) {
             })
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
           setPending((prev) => (prev.map((n) => n.id).join() === fresh.map((n) => n.id).join() ? prev : fresh));
+          // Something new arrived: the bell and the notifications page catch up now, not at their next turn.
+          const newest = fresh[0]?.id;
+          if (newest && newest !== announced) {
+            announced = newest;
+            window.dispatchEvent(new Event('notifications:changed'));
+          }
         })
         .catch(() => undefined);
     };

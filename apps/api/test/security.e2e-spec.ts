@@ -126,6 +126,7 @@ describe('Staff area security (e2e)', () => {
         'optional DELETE /cart/items/:id',
         'optional PATCH /cart/items/:id',
         'login PATCH /notifications/:id/read',
+        'login PATCH /notifications/read-all',
         'optional POST /bookings',
         'public POST /auth/login',
         'public POST /auth/register',

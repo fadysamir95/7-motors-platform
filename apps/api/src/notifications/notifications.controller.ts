@@ -14,6 +14,9 @@ export class NotificationsController {
   @Get('unread-count')
   @UseGuards(JwtAuthGuard)
   unread(@CurrentUser() user: Viewer) { return this.service.unreadCount(user); }
+  @Patch('read-all')
+  @UseGuards(JwtAuthGuard)
+  readAll(@CurrentUser() user: Viewer) { return this.service.markAllRead(user); }
   @Patch(':id/read')
   @UseGuards(JwtAuthGuard)
   read(@CurrentUser() user: Viewer, @Param('id') id: string) { return this.service.markRead(user, id); }

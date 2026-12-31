@@ -42,6 +42,14 @@ export function useAdminList<T extends { id: string }>(path: string, params: Par
     loading,
     failed: !loading && Boolean(state?.failed),
     reload: () => setReloadKey((n) => n + 1),
+    /** Reads the same page again and swaps the rows in place, without the loading state. A failure keeps what is shown. */
+    refresh: () =>
+      apiGet(`${path}?${qs.toString()}`)
+        .then((d) => {
+          const items: T[] = Array.isArray(d) ? d : d.items ?? [];
+          setState((s) => (s && s.key === key ? { ...s, items, total: d.total ?? items.length, failed: false } : s));
+        })
+        .catch(() => undefined),
     update: (id: string, patch: Partial<T>) =>
       setState((s) => (s ? { ...s, items: s.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) } : s)),
   };

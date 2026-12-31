@@ -58,6 +58,7 @@ const MORE_ACTIVITY: [string[], TranslationKey][] = [
   [["POST /wholesale/maintenance-contracts"], 'actvAContractRequest'],
   [["PUT /wholesale/contract-template", "DELETE /wholesale/contract-template"], 'actvAContractTemplate'],
   [["POST /bookings/manual"], 'actvAManualVisit'],
+  [["PATCH /notifications/read-all"], 'actvAReadAll'],
   [["PUT /bookings/done-template", "DELETE /bookings/done-template"], 'actvADoneTemplate'],
   [["POST /wholesale/car-interest"], 'actvACarInterest'],
   [["POST /marketplace/listings"], 'actvAListingNew'],

@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { apiPatch } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
@@ -52,11 +52,63 @@ const ICON: Record<string, React.ReactNode> = {
   SYSTEM: <ClipboardIcon width={20} height={20} />,
 };
 
+/** The filter chips. Low stock and system notices are not requests from customers. */
+const CATEGORIES = [
+  { id: 'all', label: 'admAll', types: null },
+  { id: 'orders', label: 'ntfCatOrders', types: ['ORDER_CREATED'] },
+  { id: 'bookings', label: 'ntfCatBookings', types: ['BOOKING_CREATED'] },
+  { id: 'listings', label: 'ntfCatListings', types: ['CAR_LISTING_SUBMITTED'] },
+  { id: 'requests', label: 'ntfCatRequests', types: ['WHOLESALE_REQUEST'] },
+  { id: 'system', label: 'ntfCatSystem', types: ['LOW_STOCK', 'SYSTEM'] },
+] as const;
+
+const cairoDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(d);
+
+/** Which day group an alert belongs to, by the workshop's calendar. */
+function dayGroup(iso: string): 'ntfToday' | 'ntfYesterday' | 'ntfOlder' {
+  const day = cairoDay(new Date(iso));
+  if (day === cairoDay(new Date())) return 'ntfToday';
+  return day === cairoDay(new Date(Date.now() - 86_400_000)) ? 'ntfYesterday' : 'ntfOlder';
+}
+
 export default function AdminNotificationsPage() {
   const { t, locale } = useLocale();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const list = useAdminList<Notification>('/notifications', {});
   const [busy, setBusy] = useState<string | null>(null);
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]['id']>('all');
+  const [markingAll, setMarkingAll] = useState(false);
+
+  // New alerts appear without reloading the page.
+  const refresh = useRef(list.refresh);
+  useEffect(() => {
+    refresh.current = list.refresh;
+  });
+  useEffect(() => {
+    const update = () => {
+      if (document.visibilityState === 'visible') void refresh.current();
+    };
+    const timer = window.setInterval(update, 30_000);
+    window.addEventListener('notifications:changed', update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('notifications:changed', update);
+    };
+  }, []);
+
+  const markAll = async () => {
+    if (markingAll) return;
+    setMarkingAll(true);
+    try {
+      await apiPatch('/notifications/read-all');
+      showToast({ message: t('ntfAllRead') });
+      window.dispatchEvent(new Event('notifications:changed'));
+    } catch {
+      showToast({ message: t('admStatusFailed'), tone: 'error' });
+    } finally {
+      setMarkingAll(false);
+    }
+  };
 
   const markRead = async (n: Notification) => {
     if (busy) return;
@@ -90,8 +142,16 @@ export default function AdminNotificationsPage() {
     return n.body.replace(/ EGP$/, ` ${t('ntfEgp')}`);
   };
 
-  const unread = list.items.filter((n) => !n.isRead).length;
-  const shown = unreadOnly ? list.items.filter((n) => !n.isRead) : list.items;
+  const inCategory = (n: Notification, id: string) => {
+    const types: readonly string[] | null = CATEGORIES.find((c) => c.id === id)!.types;
+    return !types || types.includes(n.type);
+  };
+  const unreadIn = (id: string) => list.items.filter((n) => !n.isRead && inCategory(n, id)).length;
+  const unread = unreadIn('all');
+  const shown = list.items.filter((n) => inCategory(n, category) && (!unreadOnly || !n.isRead));
+  const groups = (['ntfToday', 'ntfYesterday', 'ntfOlder'] as const)
+    .map((label) => ({ label, items: shown.filter((n) => dayGroup(n.createdAt) === label) }))
+    .filter((g) => g.items.length);
 
   return (
     <div className="container-xl max-w-4xl py-6 md:py-8">
@@ -99,6 +159,8 @@ export default function AdminNotificationsPage() {
         title={t('admNotificationsTitle')}
         subtitle={t('admNotificationsSub')}
         actions={
+          <div className="flex flex-wrap gap-2">
+          <Button onClick={() => void markAll()} disabled={markingAll || list.loading || unread === 0}>{t('ntfMarkAll')}</Button>
           <ExportButton<Notification>
             path="/notifications"
             paged={false}
@@ -110,9 +172,18 @@ export default function AdminNotificationsPage() {
               { header: t('exRead'), value: (n) => (n.isRead ? t('exYes') : t('exNo')) },
             ]}
           />
+          </div>
         }
       />
       <SoundSamples />
+      <div role="group" aria-label={t('admType')} className="mt-4 flex gap-2 overflow-x-auto pb-1">
+        {CATEGORIES.map((c) => (
+          <button key={c.id} type="button" aria-pressed={category === c.id} onClick={() => setCategory(c.id)} className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${category === c.id ? 'border-brand-ink bg-brand-ink text-white' : 'border-border bg-card text-brand-ink hover:bg-brand-ink/5'}`}>
+            {t(c.label)}
+            {unreadIn(c.id) ? <span className="rounded-full bg-brand-lime px-2 text-xs font-extrabold text-brand-ink">{unreadIn(c.id)}</span> : null}
+          </button>
+        ))}
+      </div>
       <div role="tablist" className="mt-5 inline-flex rounded-xl bg-slate-200 p-1 text-sm font-bold">
         {[{ on: false, label: t('admAll') }, { on: true, label: `${t('admUnread')} (${unread})` }].map((tab) => (
           <button key={String(tab.on)} type="button" role="tab" aria-selected={unreadOnly === tab.on} onClick={() => setUnreadOnly(tab.on)} className={`rounded-lg px-4 py-2 transition focus-visible:outline-2 focus-visible:outline-brand-ink ${unreadOnly === tab.on ? 'bg-card text-brand-ink shadow-sm' : 'text-brand-ink/60 hover:text-brand-ink'}`}>
@@ -121,13 +192,16 @@ export default function AdminNotificationsPage() {
         ))}
       </div>
       <ListState loading={list.loading} failed={list.failed} empty={shown.length === 0} onRetry={list.reload} rows={4}>
-        <ul className="mt-4 space-y-2.5">
-          {shown.map((n) => (
+        {groups.map((group) => (
+        <section key={group.label} className="mt-5">
+        <h2 className="text-sm font-extrabold text-muted">{t(group.label)}</h2>
+        <ul className="mt-2 space-y-2.5">
+          {group.items.map((n) => (
             <li key={n.id} className={`flex items-start gap-3.5 rounded-2xl border p-4 transition ${n.isRead ? 'border-border bg-card' : 'border-brand-ink/25 bg-card shadow-sm'}`}>
               <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${n.isRead ? 'bg-slate-100 text-brand-ink/60' : 'bg-brand-ink text-brand-lime'}`}>{ICON[n.type] ?? ICON.SYSTEM}</span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h2 className={`font-bold ${n.isRead ? 'text-brand-ink/70' : 'text-brand-ink'}`}>{titleOf(n)}</h2>
+                  <h3 className={`font-bold ${n.isRead ? 'text-brand-ink/70' : 'text-brand-ink'}`}>{titleOf(n)}</h3>
                   {!n.isRead ? <span className="h-2 w-2 rounded-full bg-brand-lime-dark" aria-label={t('admUnread')} /> : null}
                 </div>
                 <p className="mt-0.5 text-sm text-muted">{bodyOf(n)}</p>
@@ -146,6 +220,8 @@ export default function AdminNotificationsPage() {
             </li>
           ))}
         </ul>
+        </section>
+        ))}
       </ListState>
     </div>
   );
