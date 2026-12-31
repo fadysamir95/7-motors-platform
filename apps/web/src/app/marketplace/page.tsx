@@ -297,7 +297,7 @@ export default function MarketplacePage() {
         </div>
       </section>
 
-      <div ref={top} className="scroll-mt-24" />
+      <div ref={top} className="scroll-mt-32" />
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-semibold text-muted" aria-live="polite">
           {!loading && result && !result.failed ? t('mkCount').replace('{n}', formatNumber(result.total, locale)) : ' '}

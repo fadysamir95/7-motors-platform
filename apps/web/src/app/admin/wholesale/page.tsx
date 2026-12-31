@@ -11,12 +11,16 @@ import { useLocale } from '@/components/LocaleProvider';
 import { Column, DataTable, FilterBar, ListState, PageHeader, Pager, StatusSelect, filterControl } from '@/components/admin/kit';
 import { CloseIcon } from '@/components/ui/Icons';
 import ExportButton from '@/components/admin/ExportButton';
+import ConfirmationTemplateDialog from '@/components/admin/ConfirmationTemplateDialog';
+import ContractWhatsAppButton from '@/components/admin/ContractWhatsAppButton';
+import { Button } from '@/components/ui/Button';
 
 type Request = {
   id: string;
   businessName: string;
   contactPerson: string;
   phone: string;
+  whatsapp?: string | null;
   address?: string | null;
   businessType?: string | null;
   status: string;
@@ -33,6 +37,9 @@ const NEXT: Record<string, string[]> = {
   APPROVED: ['CLOSED'],
 };
 
+/** The request types with their own label; anything else is a wholesale request. */
+const TYPE_LABEL: Record<string, TranslationKey> = { PARTS_REQUEST: 'admTypeParts', STOCK_ALERT: 'admTypeAlert', CAR_INTEREST: 'admTypeCar', MAINTENANCE_CONTRACT: 'admTypeContract' };
+
 function WholesaleContent() {
   const { t, locale } = useLocale();
   const params = useSearchParams();
@@ -40,6 +47,7 @@ function WholesaleContent() {
   const [type, setType] = useState('');
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const list = useAdminList<Request>('/wholesale/requests', { page, limit: 20, status, type });
 
   const move = async (r: Request, next: string) => {
@@ -69,8 +77,21 @@ function WholesaleContent() {
         </span>
       ),
     },
-    { key: 'phone', header: t('admPhone'), cell: (r) => <span dir="ltr" style={{ textAlign: 'start' }} className="block">{r.phone}</span> },
-    { key: 'type', header: t('admType'), cell: (r) => <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${r.businessType === 'PARTS_REQUEST' || r.businessType === 'STOCK_ALERT' || r.businessType === 'CAR_INTEREST' ? 'bg-brand-lime/40 text-brand-ink' : 'bg-slate-200 text-brand-ink/70'}`}>{r.businessType === 'PARTS_REQUEST' ? t('admTypeParts') : r.businessType === 'STOCK_ALERT' ? t('admTypeAlert') : r.businessType === 'CAR_INTEREST' ? t('admTypeCar') : t('admTypeWholesale')}</span> },
+    {
+      key: 'phone', header: t('admPhone'),
+      cell: (r) => (
+        <span className="block">
+          <span dir="ltr" style={{ textAlign: 'start' }} className="block">{r.phone}</span>
+          {r.businessType === 'MAINTENANCE_CONTRACT' ? (
+            <>
+              {r.whatsapp ? <span className="block text-xs text-muted">{t('mcWhatsapp')}: <bdi dir="ltr">{r.whatsapp}</bdi></span> : null}
+              <span className="mt-1.5 block"><ContractWhatsAppButton request={r} /></span>
+            </>
+          ) : null}
+        </span>
+      ),
+    },
+    { key: 'type', header: t('admType'), cell: (r) => <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${TYPE_LABEL[r.businessType ?? ''] ? 'bg-brand-lime/40 text-brand-ink' : 'bg-slate-200 text-brand-ink/70'}`}>{t(TYPE_LABEL[r.businessType ?? ''] ?? 'admTypeWholesale')}</span> },
     {
       key: 'items', header: t('admRequested'),
       cell: (r) => (
@@ -91,7 +112,7 @@ function WholesaleContent() {
   ];
 
   const filtered = Boolean(status);
-  const tabs: [string, TranslationKey][] = [['', 'admTabAll'], ['wholesale', 'admTypeWholesale'], ['parts', 'admTypeParts'], ['alerts', 'admTypeAlert'], ['cars', 'admTypeCar']];
+  const tabs: [string, TranslationKey][] = [['', 'admTabAll'], ['wholesale', 'admTypeWholesale'], ['parts', 'admTypeParts'], ['alerts', 'admTypeAlert'], ['cars', 'admTypeCar'], ['contracts', 'admTypeContract']];
 
   return (
     <div className="container-xl py-6 md:py-8">
@@ -99,6 +120,8 @@ function WholesaleContent() {
         title={t('admWholesaleTitle')}
         subtitle={t('admWholesaleSub')}
         actions={
+          <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setTemplateOpen(true)}>{t('mtContractEdit')}</Button>
           <ExportButton<Request>
             path="/wholesale/requests"
             params={{ status, type }}
@@ -114,8 +137,10 @@ function WholesaleContent() {
               { header: t('admFilterStatus'), value: (r) => r.status },
             ]}
           />
+          </div>
         }
       />
+      {templateOpen ? <ConfirmationTemplateDialog kind="contract" onClose={() => setTemplateOpen(false)} /> : null}
       <div role="group" aria-label={t('admType')} className="mt-4 flex gap-2 overflow-x-auto pb-1">
         {tabs.map(([v, label]) => (
           <button key={v || 'all'} type="button" aria-pressed={type === v} onClick={() => { setType(v); setPage(1); }} className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${type === v ? 'border-brand-ink bg-brand-ink text-white' : 'border-border bg-card text-brand-ink hover:bg-brand-ink/5'}`}>{t(label)}</button>

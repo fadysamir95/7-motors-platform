@@ -1,10 +1,12 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { WholesaleService } from './wholesale.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Throttle } from '@nestjs/throttler';
+import { CreateMaintenanceContractDto } from './dto/create-maintenance-contract.dto';
+import { UpdateConfirmationTemplateDto } from '../bookings/dto/confirmation-template.dto';
 import { CreatePartsRequestDto } from './dto/create-parts-request.dto';
 import { CreateStockAlertDto } from './dto/create-stock-alert.dto';
 import { CreateCarInterestDto } from './dto/create-car-interest.dto';
@@ -40,6 +42,34 @@ export class WholesaleController {
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
   createCarInterest(@Body() dto: CreateCarInterestDto) {
     return this.service.createCarInterest(dto);
+  }
+
+  /** Public: a company asks for a maintenance contract. Rate limited like the other public forms. */
+  @Post('maintenance-contracts')
+  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  createMaintenanceContract(@Body() dto: CreateMaintenanceContractDto) {
+    return this.service.createMaintenanceContract(dto);
+  }
+
+  @Get('contract-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'WHOLESALE_MANAGER')
+  contractTemplate() {
+    return this.service.getContractTemplate();
+  }
+
+  @Put('contract-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'WHOLESALE_MANAGER')
+  saveContractTemplate(@Body() dto: UpdateConfirmationTemplateDto, @CurrentUser() user: { id: string }) {
+    return this.service.setContractTemplate(dto.template, user.id);
+  }
+
+  @Delete('contract-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'WHOLESALE_MANAGER')
+  resetContractTemplate() {
+    return this.service.resetContractTemplate();
   }
 
   /** Staff: number of shoppers waiting for each part (counts only, so inventory staff can see it too). */

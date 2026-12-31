@@ -13,6 +13,9 @@ import { Prisma, BookingStatus } from '@prisma/client';
 import { CONFIRMATION_TEMPLATE_KEY, DEFAULT_CONFIRMATION_TEMPLATE } from './confirmation-template';
 import { DEFAULT_CLOSE_TIME, DEFAULT_OPEN_TIME, SLOT_STARTS, nowInBookingZone, slotEnd, slotHasPassed, slotsWithin, toMinutes } from './booking-time';
 import { CreateBlockDto, RemoveBlockQueryDto } from './dto/block.dto';
+import { DEFAULT_DONE_TEMPLATE, DONE_TEMPLATE_KEY } from './done-template';
+import { ManualBookingDto } from './dto/manual-booking.dto';
+import { cairoDayStart } from '../orders/cairo-range';
 
 @Injectable()
 export class BookingsService {
@@ -36,6 +39,69 @@ export class BookingsService {
   async resetConfirmationTemplate() {
     await this.prisma.systemSetting.deleteMany({ where: { key: CONFIRMATION_TEMPLATE_KEY } });
     return this.getConfirmationTemplate();
+  }
+
+  async getDoneTemplate() {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key: DONE_TEMPLATE_KEY } });
+    const saved = typeof row?.value === 'string' && row.value.trim() ? row.value : null;
+    return { template: saved ?? DEFAULT_DONE_TEMPLATE, isDefault: saved === null, defaultTemplate: DEFAULT_DONE_TEMPLATE };
+  }
+
+  async setDoneTemplate(template: string, userId?: string) {
+    await this.prisma.systemSetting.upsert({
+      where: { key: DONE_TEMPLATE_KEY },
+      update: { value: template, updatedBy: userId },
+      create: { key: DONE_TEMPLATE_KEY, value: template, updatedBy: userId },
+    });
+    return this.getDoneTemplate();
+  }
+
+  async resetDoneTemplate() {
+    await this.prisma.systemSetting.deleteMany({ where: { key: DONE_TEMPLATE_KEY } });
+    return this.getDoneTemplate();
+  }
+
+  /**
+   * A visit recorded by staff. It takes no BookingSlot, so it is accepted when the hour is full, blocked or outside the
+   * opening hours, and on a past date. A done visit is stored as COMPLETED, with the completion dated at the visit itself
+   * (never later than now) so the customer's history says when the work happened.
+   */
+  async createManual(dto: ManualBookingDto, userId?: string) {
+    const dayStart = cairoDayStart(dto.date); // also refuses a date that does not exist
+    const now = new Date();
+    if (dto.done && dto.date > nowInBookingZone(now).date) throw new BadRequestException('A visit in the future cannot be done yet');
+    const happened = new Date(Math.min(now.getTime(), dayStart.getTime() + toMinutes(dto.startTime) * 60_000));
+    const status: BookingStatus = dto.done ? 'COMPLETED' : 'CONFIRMED';
+
+    try {
+      const id = await this.prisma.$transaction(async (tx) => {
+        const booking = await tx.serviceBooking.create({
+          data: {
+            bookingRef: `BK-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            createdBy: userId,
+            fullName: dto.fullName,
+            phone: dto.phone.trim(),
+            licenseNumber: dto.licenseNumber ?? '',
+            modelId: dto.modelId,
+            vehicleYear: dto.vehicleYear,
+            date: new Date(dto.date),
+            startTime: dto.startTime,
+            endTime: slotEnd(dto.startTime),
+            status,
+            notes: dto.notes || undefined,
+            services: { create: dto.serviceTypeIds.map((serviceTypeId) => ({ serviceTypeId })) },
+          },
+          select: { id: true },
+        });
+        await tx.bookingStatusHistory.create({ data: { bookingId: booking.id, status: 'CONFIRMED', note: 'Added by staff', changedBy: userId, createdAt: dto.done ? happened : now } });
+        if (dto.done) await tx.bookingStatusHistory.create({ data: { bookingId: booking.id, status: 'COMPLETED', changedBy: userId, createdAt: happened } });
+        return booking.id;
+      });
+      return this.getBooking(id);
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2003') throw new BadRequestException('Unknown vehicle model or service');
+      throw err;
+    }
   }
 
   listServiceTypes() {

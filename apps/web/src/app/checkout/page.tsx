@@ -317,7 +317,7 @@ export default function CheckoutPage() {
             </div>
 
             {/* summary */}
-            <aside aria-labelledby="co-summary" className="rounded-2xl border border-border bg-card p-5 shadow-sm md:p-6 lg:sticky lg:top-24">
+            <aside aria-labelledby="co-summary" className="rounded-2xl border border-border bg-card p-5 shadow-sm md:p-6 lg:sticky lg:top-32">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 id="co-summary" className="text-lg font-extrabold text-brand-ink">{t('cartSummary')}</h2>
                 <Link href="/cart" className="text-sm font-semibold text-brand-ink underline underline-offset-4">{t('coBackToCart')}</Link>

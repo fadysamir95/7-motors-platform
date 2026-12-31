@@ -13,6 +13,7 @@ import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { ManualBookingDto } from './dto/manual-booking.dto';
 
 @Controller('bookings')
 export class BookingsController {
@@ -102,6 +103,35 @@ export class BookingsController {
   }
 
   /** Upcoming blocked hours (declared before :id so "blocks" is not read as an id). */
+  @Get('done-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  doneTemplate() {
+    return this.service.getDoneTemplate();
+  }
+
+  @Put('done-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  saveDoneTemplate(@Body() dto: UpdateConfirmationTemplateDto, @CurrentUser() user: { id: string }) {
+    return this.service.setDoneTemplate(dto.template, user.id);
+  }
+
+  @Delete('done-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  resetDoneTemplate() {
+    return this.service.resetDoneTemplate();
+  }
+
+  /** Staff record a visit themselves, whether or not an online slot is free. */
+  @Post('manual')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  createManual(@Body() dto: ManualBookingDto, @CurrentUser() user: { id: string }) {
+    return this.service.createManual(dto, user.id);
+  }
+
   @Get('blocks')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')

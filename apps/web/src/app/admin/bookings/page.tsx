@@ -19,6 +19,9 @@ import ConfirmationTemplateDialog from '@/components/admin/ConfirmationTemplateD
 import { Button } from '@/components/ui/Button';
 import ExportButton from '@/components/admin/ExportButton';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import ManualBookingDialog from '@/components/admin/ManualBookingDialog';
+import DoneWhatsAppButton from '@/components/admin/DoneWhatsAppButton';
+import Modal from '@/components/ui/Modal';
 import type { TranslationKey } from '@/lib/i18n';
 
 type Scope = 'today' | 'upcoming' | 'all' | 'completed';
@@ -44,7 +47,10 @@ function BookingsContent() {
   const [hoursOpen, setHoursOpen] = useState(false);
   const [blocksOpen, setBlocksOpen] = useState(false);
   const [remindersOpen, setRemindersOpen] = useState(false);
-  const [templateOpen, setTemplateOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState<'booking' | 'done' | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  // The visit just recorded as done, offered its WhatsApp message (its card may already have left the list).
+  const [doneFor, setDoneFor] = useState<Booking | null>(null);
   // Tomorrow's bookings not yet reminded (null until known); the dialog refreshes it.
   const [remindersLeft, setRemindersLeft] = useState<number | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -102,6 +108,7 @@ function BookingsContent() {
       return;
     }
     apply(b.id, r);
+    if (action === 'complete') setDoneFor(b);
     showToast({ message: t(action === 'complete' ? 'bkwDoneToast' : action === 'confirm' ? 'bkwConfirmedToast' : 'bkwCancelledToast') });
   };
 
@@ -144,11 +151,13 @@ function BookingsContent() {
                 { header: t('admFilterStatus'), value: (b) => b.status },
               ]}
             />
+            <Button onClick={() => setAddOpen(true)}>{t('mtAddBtn')}</Button>
             <Button variant="secondary" onClick={() => setRemindersOpen(true)}>
               {t('bkrBtn')}
               {remindersLeft ? <span className="ms-2 rounded-full bg-brand-lime px-2 py-0.5 text-xs font-extrabold text-brand-ink">{remindersLeft}</span> : null}
             </Button>
-            <Button variant="secondary" onClick={() => setTemplateOpen(true)}>{t('bkcEditBtn')}</Button>
+            <Button variant="secondary" onClick={() => setTemplateOpen('booking')}>{t('bkcEditBtn')}</Button>
+            <Button variant="secondary" onClick={() => setTemplateOpen('done')}>{t('mtDoneEdit')}</Button>
             <Button variant="secondary" onClick={() => setBlocksOpen(true)}>{t('admBlockBtnOpen')}</Button>
             <Button variant="secondary" onClick={() => setHoursOpen(true)}>{t('admHoursBtn')}</Button>
           </div>
@@ -243,6 +252,7 @@ function BookingsContent() {
                   {active && b.status === 'PENDING_CONFIRMATION' ? <Button variant="outline" disabled={working} onClick={() => void act(b, 'confirm')}>{t('bkwConfirmBtn')}</Button> : null}
                   {active ? <Button variant="danger" disabled={working} onClick={() => setPending({ booking: b, action: 'cancel' })}>{t('bkwCancelBtn')}</Button> : null}
                   {active ? <Button disabled={working} onClick={() => setPending({ booking: b, action: 'complete' })}>{failure === 'failed' ? t('bkwRetry') : t('bkwComplete')}</Button> : null}
+                  {b.status === 'COMPLETED' ? <DoneWhatsAppButton booking={b} services={b.services.map(serviceName)} /> : null}
                 </div>
               </li>
             );
@@ -251,7 +261,30 @@ function BookingsContent() {
         <Pager page={page} totalPages={list.totalPages} onPage={setPage} />
       </ListState>
 
-      {templateOpen ? <ConfirmationTemplateDialog onClose={() => setTemplateOpen(false)} /> : null}
+      {templateOpen ? <ConfirmationTemplateDialog kind={templateOpen} onClose={() => setTemplateOpen(null)} /> : null}
+      {addOpen ? (
+        <ManualBookingDialog
+          onClose={() => setAddOpen(false)}
+          onSaved={(saved) => {
+            setAddOpen(false);
+            list.reload();
+            setSummaryKey((n) => n + 1);
+            if (saved.status === 'COMPLETED') setDoneFor(saved);
+          }}
+        />
+      ) : null}
+      {doneFor ? (
+        <Modal title={t('bkwComplete')} onClose={() => setDoneFor(null)}>
+          <div className="space-y-4 px-6 py-5">
+            <p className="font-semibold text-brand-ink">{doneFor.fullName}</p>
+            <p className="text-sm text-muted">{t('mtDoneAsk')}</p>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+              <Button variant="outline" onClick={() => setDoneFor(null)}>{t('mtLater')}</Button>
+              <DoneWhatsAppButton booking={doneFor} services={doneFor.services.map(serviceName)} />
+            </div>
+          </div>
+        </Modal>
+      ) : null}
       {openId ? (
         <BookingDetailsDialog
           bookingId={openId}

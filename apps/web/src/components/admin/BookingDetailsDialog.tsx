@@ -6,6 +6,7 @@ import { showToast } from '@/lib/toast';
 import { useBookingActions, type ActionResult, type BookingAction } from '@/lib/booking-actions';
 import { useLocale } from '@/components/LocaleProvider';
 import ConfirmWhatsAppButton from '@/components/admin/ConfirmWhatsAppButton';
+import DoneWhatsAppButton from '@/components/admin/DoneWhatsAppButton';
 import WhatsAppConfirmedBadge from '@/components/admin/WhatsAppConfirmedBadge';
 import Modal from '@/components/ui/Modal';
 import CarLoader from '@/components/ui/CarLoader';
@@ -101,7 +102,7 @@ export default function BookingDetailsDialog({ bookingId, onClose, onChanged, on
           <dl className="grid gap-3 rounded-2xl bg-slate-100 p-4 text-sm sm:grid-cols-2">
             <div><dt className="text-muted">{t('admCustomer')}</dt><dd className="font-bold text-brand-ink">{booking.fullName}</dd></div>
             <div><dt className="text-muted">{t('admPhone')}</dt><dd className="font-bold text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>{booking.phone}</dd></div>
-            <div><dt className="text-muted">{t('bkwLicense')}</dt><dd className="font-bold text-brand-ink">{booking.licenseNumber}</dd></div>
+            <div><dt className="text-muted">{t('bkwLicense')}</dt><dd className="font-bold text-brand-ink">{booking.licenseNumber || '—'}</dd></div>
             <div><dt className="text-muted">{t('admVehicle')}</dt><dd className="font-bold text-brand-ink">{[booking.model?.name, booking.vehicleYear].filter(Boolean).join(' · ') || '—'}</dd></div>
             <div className="sm:col-span-2"><dt className="text-muted">{t('admServices')}</dt><dd className="font-bold text-brand-ink">{booking.services.map(serviceName).join('، ') || '—'}</dd></div>
             {booking.notes ? <div className="sm:col-span-2"><dt className="text-muted">{t('admNotes')}</dt><dd className="font-semibold text-brand-ink">{booking.notes}</dd></div> : null}
@@ -124,6 +125,12 @@ export default function BookingDetailsDialog({ bookingId, onClose, onChanged, on
 
           {failure ? (
             <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{t(failure === 'conflict' ? 'bkwConflict' : 'bkwFailed')}</p>
+          ) : null}
+
+          {booking.status === 'COMPLETED' ? (
+            <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+              <DoneWhatsAppButton booking={booking} services={booking.services.map(serviceName)} />
+            </div>
           ) : null}
 
           {isActiveBooking(booking.status) ? (

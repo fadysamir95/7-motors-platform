@@ -215,7 +215,7 @@ export default function CartPage() {
               })}
             </ul>
 
-            <aside aria-labelledby="cart-summary" className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:sticky lg:top-24 md:p-6">
+            <aside aria-labelledby="cart-summary" className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:sticky lg:top-32 md:p-6">
               <h2 id="cart-summary" className="text-lg font-extrabold text-brand-ink">{t('cartSummary')}</h2>
               <dl className="mt-4 space-y-2.5 text-sm">
                 <div className="flex items-center justify-between gap-3">

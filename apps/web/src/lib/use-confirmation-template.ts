@@ -3,13 +3,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiGet } from '@/lib/api';
 
 export type ConfirmationTemplate = { template: string; isDefault: boolean; defaultTemplate: string };
-/** Which saved WhatsApp text: the one confirming a service booking or the one confirming a parts order. */
-export type TemplateKind = 'booking' | 'order' | 'seller';
+/** Which saved WhatsApp text staff are using. */
+export type TemplateKind = 'booking' | 'order' | 'seller' | 'done' | 'contract';
 
 export const TEMPLATE_PATH: Record<TemplateKind, string> = {
   booking: '/bookings/confirmation-template',
   order: '/orders/confirmation-template',
   seller: '/marketplace/admin/seller-message-template',
+  done: '/bookings/done-template',
+  contract: '/wholesale/contract-template',
 };
 
 const CHANGED = 'confirmationTemplate:changed';

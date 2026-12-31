@@ -7,6 +7,8 @@ import { CreatePartsRequestDto } from './dto/create-parts-request.dto';
 import { CreateStockAlertDto } from './dto/create-stock-alert.dto';
 import { CreateCarInterestDto } from './dto/create-car-interest.dto';
 import { CreateWholesaleRequestDto, UpdateWholesaleStatusDto } from './dto/create-wholesale-request.dto';
+import { CreateMaintenanceContractDto } from './dto/create-maintenance-contract.dto';
+import { CONTRACT_TEMPLATE_KEY, DEFAULT_CONTRACT_TEMPLATE } from './contract-template';
 
 /** Marks wholesale rows that came from the shopper "can't find my part" form, so staff can tell them apart. */
 export const PARTS_REQUEST_TYPE = 'PARTS_REQUEST';
@@ -16,6 +18,9 @@ export const STOCK_ALERT_TYPE = 'STOCK_ALERT';
 
 /** Marks "I am interested in this car" requests. The item's `partCode` is `car:<listing id>`. */
 export const CAR_INTEREST_TYPE = 'CAR_INTEREST';
+
+/** Marks a company asking for a maintenance contract. The single item's quantity is the number of cars. */
+export const MAINTENANCE_CONTRACT_TYPE = 'MAINTENANCE_CONTRACT';
 
 /** A waiting shopper stays counted until staff close the request. */
 const OPEN_ALERT_STATUSES = ['NEW', 'CONTACTED'] as const;
@@ -55,6 +60,47 @@ export class WholesaleService {
       data: { kind: 'wholesale', requestId: req.id },
     });
     return req;
+  }
+
+  async createMaintenanceContract(dto: CreateMaintenanceContractDto) {
+    const req = await this.prisma.wholesaleRequest.create({
+      data: {
+        businessName: dto.companyName,
+        contactPerson: dto.contactPerson,
+        phone: dto.phone,
+        whatsapp: dto.whatsapp,
+        businessType: MAINTENANCE_CONTRACT_TYPE,
+        items: { create: [{ productName: 'سيارات للصيانة', quantity: dto.carsCount }] },
+      },
+      select: { id: true, status: true, createdAt: true },
+    });
+    await this.notifications.notifyStaff({
+      type: 'WHOLESALE_REQUEST',
+      title: 'New maintenance contract request',
+      body: `${dto.companyName} · ${dto.carsCount}`,
+      data: { kind: 'maintenance-contract', requestId: req.id },
+    });
+    return req;
+  }
+
+  async getContractTemplate() {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key: CONTRACT_TEMPLATE_KEY } });
+    const saved = typeof row?.value === 'string' && row.value.trim() ? row.value : null;
+    return { template: saved ?? DEFAULT_CONTRACT_TEMPLATE, isDefault: saved === null, defaultTemplate: DEFAULT_CONTRACT_TEMPLATE };
+  }
+
+  async setContractTemplate(template: string, userId?: string) {
+    await this.prisma.systemSetting.upsert({
+      where: { key: CONTRACT_TEMPLATE_KEY },
+      update: { value: template, updatedBy: userId },
+      create: { key: CONTRACT_TEMPLATE_KEY, value: template, updatedBy: userId },
+    });
+    return this.getContractTemplate();
+  }
+
+  async resetContractTemplate() {
+    await this.prisma.systemSetting.deleteMany({ where: { key: CONTRACT_TEMPLATE_KEY } });
+    return this.getContractTemplate();
   }
 
   async createPartsRequest(dto: CreatePartsRequestDto) {
@@ -192,7 +238,8 @@ export class WholesaleService {
     if (type === 'parts') where.businessType = PARTS_REQUEST_TYPE;
     if (type === 'alerts') where.businessType = STOCK_ALERT_TYPE;
     if (type === 'cars') where.businessType = CAR_INTEREST_TYPE;
-    if (type === 'wholesale') where.OR = [{ businessType: null }, { businessType: { notIn: [PARTS_REQUEST_TYPE, STOCK_ALERT_TYPE, CAR_INTEREST_TYPE] } }];
+    if (type === 'contracts') where.businessType = MAINTENANCE_CONTRACT_TYPE;
+    if (type === 'wholesale') where.OR = [{ businessType: null }, { businessType: { notIn: [PARTS_REQUEST_TYPE, STOCK_ALERT_TYPE, CAR_INTEREST_TYPE, MAINTENANCE_CONTRACT_TYPE] } }];
     const { skip, take, page: pageNo, limit: pageSize } = pageParams(page, limit, 50);
     const [items, total] = await Promise.all([
       this.prisma.wholesaleRequest.findMany({

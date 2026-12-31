@@ -140,6 +140,7 @@ describe('Staff area security (e2e)', () => {
         'public POST /wholesale/requests',
         'public POST /wholesale/stock-alerts',
         'public POST /wholesale/car-interest',
+        'public POST /wholesale/maintenance-contracts',
       ].sort((a, b) => a.split(' ').slice(1).join(' ').localeCompare(b.split(' ').slice(1).join(' '))));
     });
 

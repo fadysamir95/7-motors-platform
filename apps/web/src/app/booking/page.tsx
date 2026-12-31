@@ -379,7 +379,7 @@ function BookingContent() {
             </Card>
           </div>
 
-          <aside aria-labelledby="bk-summary" className="rounded-2xl border border-border bg-card p-5 shadow-sm md:p-6 lg:sticky lg:top-24">
+          <aside aria-labelledby="bk-summary" className="rounded-2xl border border-border bg-card p-5 shadow-sm md:p-6 lg:sticky lg:top-32">
             <h2 id="bk-summary" className="text-lg font-extrabold text-brand-ink">{t('bkSummary')}</h2>
             <dl className="mt-4 space-y-3 text-sm">
               <div>

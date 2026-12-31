@@ -19,6 +19,7 @@ const NAV: { href: string; label: TranslationKey }[] = [
   { href: '/booking', label: 'bookService' },
   { href: '/marketplace', label: 'navMarketplace' },
   { href: '/wholesale', label: 'wholesale' },
+  { href: '/maintenance-contracts', label: 'navContracts' },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -142,22 +143,6 @@ export default function Header() {
           <Image src="/brand/logo-dark-bg.png" alt="" width={3122} height={676} priority sizes="150px" className="h-7 w-auto sm:h-8" />
         </Link>
 
-        <nav aria-label={t('navMain')} className="hidden items-center gap-6 lg:flex xl:gap-8">
-          {NAV.map((n) => {
-            const active = isActive(pathname, n.href);
-            return (
-              <Link key={n.href} href={n.href} aria-current={active ? 'page' : undefined} className={linkClass(active)}>
-                {t(n.label)}
-                <span
-                  className={`absolute inset-x-0 -bottom-px h-0.5 origin-center rounded-full bg-brand-lime transition-transform ${
-                    active ? 'scale-x-100' : 'scale-x-0'
-                  }`}
-                />
-              </Link>
-            );
-          })}
-        </nav>
-
         <div className="flex items-center gap-0.5 sm:gap-2">
           {isStaff ? (
             <Link
@@ -244,6 +229,23 @@ export default function Header() {
           </button>
         </div>
       </div>
+
+      {/* The section links have their own row on large screens: beside the logo and the staff buttons they did not fit. */}
+      <nav aria-label={t('navMain')} className="container-xl hidden h-10 items-center gap-6 border-t border-white/10 lg:flex xl:gap-8">
+        {NAV.map((n) => {
+          const active = isActive(pathname, n.href);
+          return (
+            <Link key={n.href} href={n.href} aria-current={active ? 'page' : undefined} className={linkClass(active)}>
+              {t(n.label)}
+              <span
+                className={`absolute inset-x-0 -bottom-px h-0.5 origin-center rounded-full bg-brand-lime transition-transform ${
+                  active ? 'scale-x-100' : 'scale-x-0'
+                }`}
+              />
+            </Link>
+          );
+        })}
+      </nav>
 
       {open ? (
         <nav id="mobile-menu" aria-label={t('navMain')} className="border-t border-white/10 bg-brand-ink lg:hidden">
