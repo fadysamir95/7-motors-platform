@@ -7,19 +7,13 @@ import { showToast } from '@/lib/toast';
 import { useAdminList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import { ListState, PageHeader } from '@/components/admin/kit';
+import { BellIcon } from '@/components/admin/AdminIcons';
 import ExportButton from '@/components/admin/ExportButton';
 import { Button } from '@/components/ui/Button';
-import { newAudioContext, playSound, REQUEST_KINDS, requestKind, type RequestKind } from '@/lib/request-alerts';
-import { BoxIcon, CalendarIcon, CarIcon, CartIcon, CheckIcon, ClipboardIcon, ListIcon } from '@/components/ui/Icons';
+import { alertHref, newAudioContext, playSound, REQUEST_KINDS, requestKind, type RequestKind } from '@/lib/request-alerts';
+import { ArrowIcon, BoxIcon, CalendarIcon, CarIcon, CartIcon, CheckIcon, ClipboardIcon, ListIcon, SearchIcon } from '@/components/ui/Icons';
 
-type Notification = { id: string; type: string; title: string; body: string; isRead: boolean; createdAt: string; data?: { kind?: string } | null };
-
-/** Where an alert leads: the page of its kind of request, or the low-stock parts. */
-const targetOf = (n: Notification): string | null => {
-  const kind = requestKind(n);
-  if (kind) return REQUEST_KINDS[kind].href;
-  return n.type === 'LOW_STOCK' ? '/admin/products?lowStock=1' : null;
-};
+type Notification = { id: string; type: string; title: string; body: string; isRead: boolean; createdAt: string; data?: { kind?: string; orderId?: string; bookingRef?: string; listingId?: string; requestId?: string; sku?: string } | null };
 
 /** Lets staff hear which sound belongs to which request. */
 function SoundSamples() {
@@ -32,7 +26,7 @@ function SoundSamples() {
     playSound(ctx.current, kind);
   };
   return (
-    <details className="mt-4 rounded-2xl border border-border bg-card p-4">
+    <details className="mt-6 rounded-2xl border border-border bg-card p-4">
       <summary className="cursor-pointer text-sm font-extrabold text-brand-ink">{t('rqSounds')}</summary>
       <div className="mt-3 flex flex-wrap gap-2">
         {(Object.keys(REQUEST_KINDS) as RequestKind[]).map((kind) => (
@@ -51,6 +45,25 @@ const ICON: Record<string, React.ReactNode> = {
   LOW_STOCK: <BoxIcon width={20} height={20} />,
   SYSTEM: <ClipboardIcon width={20} height={20} />,
 };
+
+/** Customer requests share one type, so their icon follows the kind of request. */
+const KIND_ICON: Partial<Record<RequestKind, React.ReactNode>> = {
+  contract: <ClipboardIcon width={20} height={20} />,
+  parts: <SearchIcon width={20} height={20} />,
+  stock: <BoxIcon width={20} height={20} />,
+  car: <CarIcon width={20} height={20} />,
+};
+
+/** Stock and system notices ask for attention in a different way from a customer waiting. */
+const WARNING_TYPES = ['LOW_STOCK', 'SYSTEM'];
+
+/** "5 minutes ago" for the last day, the date and time before that. */
+function when(iso: string, locale: 'ar' | 'en'): string {
+  const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60_000);
+  if (minutes <= -24 * 60) return formatDateTime(iso, locale);
+  const relative = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { numeric: 'auto' });
+  return minutes > -60 ? relative.format(Math.min(minutes, 0), 'minute') : relative.format(Math.round(minutes / 60), 'hour');
+}
 
 /** The filter chips. Low stock and system notices are not requests from customers. */
 const CATEGORIES = [
@@ -161,76 +174,103 @@ export default function AdminNotificationsPage() {
     .map((label) => ({ label, items: shown.filter((n) => dayGroup(n.createdAt) === label) }))
     .filter((g) => g.items.length);
 
+  const chip = (on: boolean) => `inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-brand-ink ${on ? 'bg-brand-ink text-brand-bone' : 'text-brand-ink/70 hover:bg-brand-ink/5 hover:text-brand-ink'}`;
+
   return (
     <div className="container-xl max-w-4xl py-6 md:py-8">
       <PageHeader
         title={t('admNotificationsTitle')}
         subtitle={t('admNotificationsSub')}
         actions={
-          <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void markAll()} disabled={markingAll || list.loading || unread === 0}>{t('ntfMarkAll')}</Button>
-          <ExportButton<Notification>
-            path="/notifications"
-            paged={false}
-            filename="notifications"
-            columns={[
-              { header: t('exDate'), value: (n) => n.createdAt.slice(0, 16).replace('T', ' ') },
-              { header: t('exTitle'), value: (n) => n.title },
-              { header: t('exMessage'), value: (n) => n.body },
-              { header: t('exRead'), value: (n) => (n.isRead ? t('exYes') : t('exNo')) },
-            ]}
-          />
-          </div>
+          <>
+            <ExportButton<Notification>
+              path="/notifications"
+              paged={false}
+              filename="notifications"
+              columns={[
+                { header: t('exDate'), value: (n) => n.createdAt.slice(0, 16).replace('T', ' ') },
+                { header: t('exTitle'), value: (n) => n.title },
+                { header: t('exMessage'), value: (n) => n.body },
+                { header: t('exRead'), value: (n) => (n.isRead ? t('exYes') : t('exNo')) },
+              ]}
+            />
+            <Button onClick={() => void markAll()} disabled={markingAll || list.loading || unread === 0}>
+              <CheckIcon width={15} height={15} strokeWidth={3} />{t('ntfMarkAll')}
+            </Button>
+          </>
         }
       />
-      <SoundSamples />
-      <div role="group" aria-label={t('admType')} className="mt-4 flex gap-2 overflow-x-auto pb-1">
-        {CATEGORIES.map((c) => (
-          <button key={c.id} type="button" aria-pressed={category === c.id} onClick={() => setCategory(c.id)} className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${category === c.id ? 'border-brand-ink bg-brand-ink text-white' : 'border-border bg-card text-brand-ink hover:bg-brand-ink/5'}`}>
-            {t(c.label)}
-            {unreadIn(c.id) ? <span className="rounded-full bg-brand-lime px-2 text-xs font-extrabold text-brand-ink">{unreadIn(c.id)}</span> : null}
-          </button>
-        ))}
-      </div>
-      <div role="tablist" className="mt-5 inline-flex rounded-xl bg-slate-200 p-1 text-sm font-bold">
-        {[{ on: false, label: t('admAll') }, { on: true, label: `${t('admUnread')} (${unread})` }].map((tab) => (
-          <button key={String(tab.on)} type="button" role="tab" aria-selected={unreadOnly === tab.on} onClick={() => setUnreadOnly(tab.on)} className={`rounded-lg px-4 py-2 transition focus-visible:outline-2 focus-visible:outline-brand-ink ${unreadOnly === tab.on ? 'bg-card text-brand-ink shadow-sm' : 'text-brand-ink/60 hover:text-brand-ink'}`}>
-            {tab.label}
-          </button>
-        ))}
-      </div>
-      <ListState loading={list.loading} failed={list.failed} empty={shown.length === 0} onRetry={list.reload} rows={4}>
-        {groups.map((group) => (
-        <section key={group.label} className="mt-5">
-        <h2 className="text-sm font-extrabold text-muted">{t(group.label)}</h2>
-        <ul className="mt-2 space-y-2.5">
-          {group.items.map((n) => (
-            <li key={n.id} className={`flex items-start gap-3.5 rounded-2xl border p-4 transition ${n.isRead ? 'border-border bg-card' : 'border-brand-ink/25 bg-card shadow-sm'}`}>
-              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${n.isRead ? 'bg-slate-100 text-brand-ink/60' : 'bg-brand-ink text-brand-lime'}`}>{ICON[n.type] ?? ICON.SYSTEM}</span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h3 className={`font-bold ${n.isRead ? 'text-brand-ink/70' : 'text-brand-ink'}`}>{titleOf(n)}</h3>
-                  {!n.isRead ? <span className="h-2 w-2 rounded-full bg-brand-lime-dark" aria-label={t('admUnread')} /> : null}
-                </div>
-                <p className="mt-0.5 text-sm text-muted">{bodyOf(n)}</p>
-                <p className="mt-1 text-xs text-muted">{formatDateTime(n.createdAt, locale)}</p>
-              </div>
-              {targetOf(n) ? (
-                <Link href={targetOf(n)!} onClick={() => { if (!n.isRead) void markRead(n); }} className="inline-flex shrink-0 items-center rounded-lg bg-brand-ink px-3 py-2 text-sm font-bold text-brand-bone transition hover:bg-brand-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
-                  {t('ntfOpen')}
-                </Link>
-              ) : null}
-              {!n.isRead ? (
-                <button type="button" onClick={() => void markRead(n)} disabled={busy === n.id} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-bold text-brand-ink transition hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink disabled:opacity-60">
-                  <CheckIcon width={14} height={14} strokeWidth={3} />{t('admMarkRead')}
-                </button>
-              ) : null}
-            </li>
+
+      <div className="mt-5 rounded-2xl border border-border bg-card p-2">
+        <div role="group" aria-label={t('admType')} className="flex gap-1 overflow-x-auto">
+          {CATEGORIES.map((c) => (
+            <button key={c.id} type="button" aria-pressed={category === c.id} onClick={() => setCategory(c.id)} className={chip(category === c.id)}>
+              {t(c.label)}
+              {unreadIn(c.id) ? <span className="rounded-full bg-brand-lime px-1.5 text-xs font-extrabold tabular-nums text-brand-ink">{unreadIn(c.id)}</span> : null}
+            </button>
           ))}
-        </ul>
-        </section>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border px-1 pt-2">
+          <p className="text-sm text-muted" aria-live="polite">{list.loading ? '' : unread ? t('ntfWaiting').replace('{n}', String(unread)) : t('ntfCaughtUp')}</p>
+          <button type="button" role="switch" aria-checked={unreadOnly} onClick={() => setUnreadOnly(!unreadOnly)} className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-bold text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink">
+            {t('ntfUnreadOnly')}
+            <span aria-hidden="true" className={`flex h-6 w-11 items-center rounded-full p-0.5 transition ${unreadOnly ? 'justify-end bg-brand-ink' : 'justify-start bg-slate-300'}`}>
+              <span className="h-5 w-5 rounded-full bg-card shadow-sm" />
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <ListState loading={list.loading} failed={list.failed} empty={false} onRetry={list.reload} rows={4}>
+        {shown.length === 0 ? (
+          <div className="mt-5 flex flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-card px-6 py-12 text-center">
+            <span className="grid h-14 w-14 place-items-center rounded-full bg-slate-100 text-brand-ink/60"><BellIcon width={26} height={26} /></span>
+            <p className="mt-3 text-lg font-extrabold text-brand-ink">{t(unreadOnly ? 'ntfCaughtUp' : 'ntfNone')}</p>
+            <p className="mt-1 text-sm text-muted">{t('ntfNoneHint')}</p>
+          </div>
+        ) : null}
+        {groups.map((group) => (
+          <section key={group.label} className="mt-6">
+            <h2 className="px-1 text-sm font-extrabold text-muted">{t(group.label)}</h2>
+            <ul className="mt-2 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+              {group.items.map((n) => {
+                const kind = requestKind(n);
+                const target = alertHref(n);
+                const warning = WARNING_TYPES.includes(n.type);
+                return (
+                  <li key={n.id} className={`relative flex items-start gap-3 p-4 transition ${n.isRead ? '' : 'bg-brand-lime/10'} ${target ? 'hover:bg-slate-100' : ''}`}>
+                    {!n.isRead ? <span aria-hidden="true" className="absolute inset-y-0 start-0 w-1 bg-brand-lime-dark" /> : null}
+                    <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${warning ? 'bg-amber-100 text-amber-900' : n.isRead ? 'bg-slate-100 text-brand-ink/60' : 'bg-brand-ink text-brand-lime'}`}>
+                      {(n.type === 'WHOLESALE_REQUEST' && kind ? KIND_ICON[kind] : null) ?? ICON[n.type] ?? ICON.SYSTEM}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className={`font-bold leading-snug ${n.isRead ? 'text-brand-ink/70' : 'text-brand-ink'}`}>
+                        {/* The link covers the whole row, so the alert opens from anywhere on it. */}
+                        {target ? (
+                          <Link href={target} onClick={() => { if (!n.isRead) void markRead(n); }} className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink">
+                            {titleOf(n)}
+                          </Link>
+                        ) : titleOf(n)}
+                        {!n.isRead ? <span className="sr-only"> ({t('admUnread')})</span> : null}
+                      </h3>
+                      <p className="mt-0.5 break-words text-sm text-brand-ink/70"><bdi>{bodyOf(n)}</bdi></p>
+                      <time dateTime={n.createdAt} title={formatDateTime(n.createdAt, locale)} className="mt-1 block text-xs text-muted">{when(n.createdAt, locale)}</time>
+                    </div>
+                    {!n.isRead ? (
+                      <button type="button" onClick={() => void markRead(n)} disabled={busy === n.id} aria-label={t('admMarkRead')} title={t('admMarkRead')} className="relative z-10 grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border bg-card text-brand-ink transition hover:border-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink disabled:opacity-60">
+                        <CheckIcon width={16} height={16} strokeWidth={3} />
+                      </button>
+                    ) : null}
+                    {target ? <ArrowIcon width={18} height={18} className="mt-3 shrink-0 text-brand-ink/40" /> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         ))}
       </ListState>
+
+      <SoundSamples />
     </div>
   );
 }

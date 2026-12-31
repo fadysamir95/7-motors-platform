@@ -220,6 +220,8 @@ export class OrdersService {
   async listOrders(query: any) {
     const { status, paymentStatus, view, fulfillment, whatsapp, customerId, profileId, from, to, page = 1, limit = 20 } = query;
     const where: any = {};
+    // One record, for the page a notification opens.
+    if (query.id !== undefined) where.id = String(query.id);
     if (status) where.status = status;
     if (paymentStatus) where.paymentStatus = paymentStatus;
     // The admin pages: active orders, sales history (shipped), returns, cancelled. An unknown view matches nothing.

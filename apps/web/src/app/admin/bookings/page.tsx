@@ -5,10 +5,11 @@ import { apiGet } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { STATUS } from '@/lib/admin-status';
 import { showToast } from '@/lib/toast';
-import { useAdminList } from '@/lib/use-admin-list';
+import { useFocusedList } from '@/lib/use-admin-list';
 import { useBookingActions, type ActionResult, type BookingAction } from '@/lib/booking-actions';
 import { useLocale } from '@/components/LocaleProvider';
 import { FilterBar, ListState, PageHeader, Pager, StatusBadge, filterControl } from '@/components/admin/kit';
+import FocusBanner, { FOCUS_CARD, useFocus } from '@/components/admin/FocusBanner';
 import BookingDetailsDialog, { isActiveBooking, type BookingDetails } from '@/components/admin/BookingDetailsDialog';
 import BusinessHoursDialog from '@/components/admin/BusinessHoursDialog';
 import BlockedHoursDialog from '@/components/admin/BlockedHoursDialog';
@@ -39,7 +40,10 @@ function BookingsContent() {
   const { t, locale } = useLocale();
   const params = useSearchParams();
   const initial = params.get('scope');
-  const [scope, setScope] = useState<Scope>(SCOPES.some((s) => s.id === initial) ? (initial as Scope) : 'today');
+  // Opened from a notification: all bookings, with that one marked.
+  const focus = useFocus();
+  const [pickedScope, setScope] = useState<Scope | null>(null);
+  const scope: Scope = pickedScope ?? (focus ? 'all' : SCOPES.some((x) => x.id === initial) ? (initial as Scope) : 'today');
   const [status, setStatus] = useState(params.get('status') ?? '');
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
@@ -59,7 +63,8 @@ function BookingsContent() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [summaryKey, setSummaryKey] = useState(0);
   const actions = useBookingActions();
-  const list = useAdminList<Booking>('/bookings', { scope, status: scope === 'all' ? status : '', search, page, limit: 20 });
+  const list = useFocusedList<Booking>('/bookings', { scope, status: scope === 'all' ? status : '', search, page, limit: 20 },
+    focus ? { params: { scope: 'all', search: focus }, match: (b) => b.bookingRef === focus } : null, page === 1 && scope === 'all' && !status && !search);
 
   useEffect(() => {
     let alive = true;
@@ -173,6 +178,8 @@ function BookingsContent() {
         ))}
       </dl>
 
+      {focus ? <FocusBanner ready={!list.loading} missing={list.missing} /> : null}
+
       <div role="tablist" aria-label={t('admBookingsTitle')} className="mt-5 flex flex-wrap gap-2">
         {SCOPES.map((s) => (
           <button
@@ -215,7 +222,7 @@ function BookingsContent() {
             const working = actions.busy === b.id;
             const active = isActiveBooking(b.status);
             return (
-              <li key={b.id} className="rounded-2xl border border-border bg-card p-4">
+              <li key={b.id} className={`rounded-2xl border border-border bg-card p-4 ${b.bookingRef === focus ? FOCUS_CARD : ''}`}>
                 <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
                   <div className="min-w-[4.5rem] text-center">
                     <p className="text-2xl font-extrabold leading-none text-brand-ink" dir="ltr">{b.startTime}</p>

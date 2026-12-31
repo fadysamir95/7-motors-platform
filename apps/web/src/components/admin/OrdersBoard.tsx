@@ -5,13 +5,14 @@ import { formatDateTime, formatPrice } from '@/lib/format';
 import { partName } from '@/lib/part-name';
 import { showToast } from '@/lib/toast';
 import { OrderAction, useOrderActions } from '@/lib/order-actions';
-import { useAdminList } from '@/lib/use-admin-list';
+import { useFocusedList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import type { TranslationKey } from '@/lib/i18n';
 import { Button } from '@/components/ui/Button';
 import { Column, DataTable, FilterBar, ListState, filterControl, PageHeader, Pager, StatusBadge } from '@/components/admin/kit';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
+import FocusBanner, { FOCUS_CARD, FOCUS_ROW, useFocus } from '@/components/admin/FocusBanner';
 import OrderDetailsDialog from '@/components/admin/OrderDetailsDialog';
 import ExportButton from '@/components/admin/ExportButton';
 import WhatsAppConfirmedBadge from '@/components/admin/WhatsAppConfirmedBadge';
@@ -83,6 +84,7 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
   // Cancelling and the message text are for administrators; the API refuses anyone else.
   const isAdmin = canUse(useAdminRoles(), ['SUPER_ADMIN', 'ADMIN']);
   const params = useSearchParams();
+  const focus = useFocus();
   // The dashboard links here with ?from=&to= (Cairo days); anything that is not YYYY-MM-DD is ignored.
   const [from, setFrom] = useState(dayParam(params.get("from")));
   const [to, setTo] = useState(dayParam(params.get("to")));
@@ -99,7 +101,9 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
   const [pending, setPending] = useState<{ order: Order; action: OrderAction } | null>(null);
   const actions = useOrderActions();
   const view = mode === 'active' && cancelled ? 'cancelled' : mode;
-  const list = useAdminList<Order>('/orders', { page, limit: 20, view, fulfillment, whatsapp, from: badRange ? '' : from, to: badRange ? '' : to });
+  // Opened from a notification: the usual list, with that order marked (and added on top if this list leaves it out).
+  const list = useFocusedList<Order>('/orders', { page, limit: 20, view, fulfillment, whatsapp, from: badRange ? '' : from, to: badRange ? '' : to },
+    focus ? { params: { id: focus }, match: (o) => o.id === focus } : null, page === 1 && !cancelled && !fulfillment && !whatsapp && !from && !to);
 
   const confirm = async () => {
     if (!pending) return;
@@ -150,7 +154,10 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
       key: 'actions', header: t('ordActions'), actions: true, className: 'whitespace-nowrap',
       cell: (o) => {
         const working = actions.busy === o.id;
-        if (mode === 'active' && !cancelled) {
+        // The pointed-at order may have moved on, so its buttons follow its own status.
+        const rowMode = o.id !== focus ? (mode === 'active' && cancelled ? 'none' : mode)
+          : o.status === 'CONFIRMED' || o.status === 'PENDING_PAYMENT' ? 'active' : o.status === 'SHIPPED' ? 'shipping' : 'none';
+        if (rowMode === 'active') {
           return (
             <span className="flex flex-wrap items-center gap-1.5 md:flex-nowrap">
               {/* A branch pickup order is handed over directly; a delivery order goes to the shipping company first. */}
@@ -163,7 +170,7 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
           );
         }
         // A shipped order can still come back (the customer refused it, or the shipping company returned it).
-        if (mode === 'shipping') {
+        if (rowMode === 'shipping') {
           return (
             <span className="flex flex-wrap gap-2">
               <Button size="sm" disabled={working} onClick={() => setPending({ order: o, action: 'DELIVERED' })}>{t('ordDeliverBtn')}</Button>
@@ -171,7 +178,7 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
             </span>
           );
         }
-        if (mode === 'sales') return <Button size="sm" variant="danger" disabled={working} onClick={() => setPending({ order: o, action: 'RETURNED' })}>{t('ordReturnBtn')}</Button>;
+        if (rowMode === 'sales') return <Button size="sm" variant="danger" disabled={working} onClick={() => setPending({ order: o, action: 'RETURNED' })}>{t('ordReturnBtn')}</Button>;
         return null;
       },
     },
@@ -206,6 +213,7 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
           </>
         }
       />
+      {focus ? <FocusBanner ready={!list.loading} missing={list.missing} /> : null}
       {mode === 'sales' || mode === 'returns' ? (
         <FilterBar>
           <button type="button" aria-pressed={mode === 'sales'} className={tab(mode === 'sales')} onClick={() => { setGroup('sales'); setPage(1); }}>{t('ordTabSales')}</button>
@@ -244,7 +252,7 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
       </FilterBar>
       {!list.loading && !list.failed ? <p className="mt-4 text-sm text-muted" aria-live="polite">{t('admCount').replace('{n}', String(list.total))}</p> : null}
       <ListState loading={list.loading} failed={list.failed} empty={list.items.length === 0} onRetry={list.reload}>
-        <DataTable rows={list.items} columns={shown} />
+        <DataTable rows={list.items} columns={shown} rowClass={(o) => (o.id === focus ? FOCUS_ROW : '')} cardClass={(o) => (o.id === focus ? FOCUS_CARD : '')} />
         <Pager page={page} totalPages={list.totalPages} onPage={setPage} />
       </ListState>
       {templateOpen ? <ConfirmationTemplateDialog kind="order" onClose={() => setTemplateOpen(false)} /> : null}

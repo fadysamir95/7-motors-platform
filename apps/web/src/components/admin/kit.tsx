@@ -141,7 +141,7 @@ export type Column<T> = {
 };
 
 /** A table on wide screens and a stack of cards on phones, from the same column definitions. */
-export function DataTable<T extends { id: string }>({ rows, columns }: { rows: T[]; columns: Column<T>[] }) {
+export function DataTable<T extends { id: string }>({ rows, columns, rowClass, cardClass }: { rows: T[]; columns: Column<T>[]; rowClass?: (row: T) => string; cardClass?: (row: T) => string }) {
   const primary = columns.filter((c) => c.primary);
   const actions = columns.filter((c) => c.actions);
   const details = columns.filter((c) => !c.primary && !c.actions);
@@ -154,7 +154,7 @@ export function DataTable<T extends { id: string }>({ rows, columns }: { rows: T
           </thead>
           <tbody className="divide-y divide-border">
             {rows.map((r) => (
-              <tr key={r.id} className="align-middle transition hover:bg-slate-50">
+              <tr key={r.id} className={`align-middle transition hover:bg-slate-50 ${rowClass?.(r) ?? ''}`}>
                 {columns.map((c) => <td key={c.key} className={`px-4 py-3 ${c.className ?? ''}`}>{c.cell(r)}</td>)}
               </tr>
             ))}
@@ -163,7 +163,7 @@ export function DataTable<T extends { id: string }>({ rows, columns }: { rows: T
       </div>
       <ul className="mt-3 space-y-3 md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="rounded-2xl border border-border bg-card p-4">
+          <li key={r.id} className={`rounded-2xl border border-border bg-card p-4 ${cardClass?.(r) ?? ''}`}>
             {primary.map((c) => <div key={c.key}>{c.cell(r)}</div>)}
             <dl className="mt-3 space-y-2 text-sm">
               {details.map((c) => (

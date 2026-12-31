@@ -223,6 +223,7 @@ export class MarketplaceService {
     if (sortBy !== undefined && sortBy !== 'newest' && sortBy !== 'interest') throw new BadRequestException('sortBy must be one of: newest, interest');
     const where: any = {};
     if (status) where.status = status;
+    if (query.id !== undefined) where.id = String(query.id);
     const { skip, take, page: pageNo, limit: pageSize } = pageParams(page, limit, 50);
     // The latest history line tells the staff page whether an extension can still be undone.
     const include = { images: { orderBy: { sortOrder: 'asc' as const } }, model: true, seller: true, statusHistory: { orderBy: { createdAt: 'desc' as const }, take: 1, select: { note: true } } };

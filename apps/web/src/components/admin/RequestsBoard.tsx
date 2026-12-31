@@ -5,10 +5,11 @@ import { apiPatch } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { STATUS } from '@/lib/admin-status';
 import { showToast } from '@/lib/toast';
-import { useAdminList } from '@/lib/use-admin-list';
+import { useFocusedList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import { Column, DataTable, FilterBar, ListState, PageHeader, Pager, StatusSelect, filterControl } from '@/components/admin/kit';
 import { CloseIcon } from '@/components/ui/Icons';
+import FocusBanner, { FOCUS_CARD, FOCUS_ROW, useFocus } from '@/components/admin/FocusBanner';
 import ExportButton from '@/components/admin/ExportButton';
 import ConfirmationTemplateDialog from '@/components/admin/ConfirmationTemplateDialog';
 import ContractWhatsAppButton from '@/components/admin/ContractWhatsAppButton';
@@ -50,11 +51,12 @@ export type RequestPage = keyof typeof PAGES;
 function Board({ type }: { type: RequestPage }) {
   const { t, locale } = useLocale();
   const params = useSearchParams();
+  const focus = useFocus();
   const [status, setStatus] = useState(params.get('status') ?? '');
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
   const [templateOpen, setTemplateOpen] = useState(false);
-  const list = useAdminList<Request>('/wholesale/requests', { page, limit: 20, status, type });
+  const list = useFocusedList<Request>('/wholesale/requests', { page, limit: 20, status, type }, focus ? { params: { id: focus, type }, match: (r) => r.id === focus } : null, page === 1 && !status);
 
   const move = async (r: Request, next: string) => {
     if (busy) return;
@@ -144,6 +146,7 @@ function Board({ type }: { type: RequestPage }) {
         }
       />
       {templateOpen ? <ConfirmationTemplateDialog kind="contract" onClose={() => setTemplateOpen(false)} /> : null}
+      {focus ? <FocusBanner ready={!list.loading} missing={list.missing} /> : null}
       <FilterBar>
         <select suppressHydrationWarning aria-label={t('admFilterStatus')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={filterControl}>
           <option value="">{t('admFilterAllStatuses')}</option>
@@ -157,7 +160,7 @@ function Board({ type }: { type: RequestPage }) {
       </FilterBar>
       {!list.loading && !list.failed ? <p className="mt-4 text-sm text-muted" aria-live="polite">{t('admCount').replace('{n}', String(list.total))}</p> : null}
       <ListState loading={list.loading} failed={list.failed} empty={list.items.length === 0} onRetry={list.reload}>
-        <DataTable rows={list.items} columns={columns} />
+        <DataTable rows={list.items} columns={columns} rowClass={(r) => (r.id === focus ? FOCUS_ROW : '')} cardClass={(r) => (r.id === focus ? FOCUS_CARD : '')} />
         <Pager page={page} totalPages={list.totalPages} onPage={setPage} />
       </ListState>
     </div>

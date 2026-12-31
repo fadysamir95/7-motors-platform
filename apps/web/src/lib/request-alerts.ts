@@ -74,3 +74,14 @@ export function newAudioContext(): AudioContext | null {
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   return Ctor ? new Ctor() : null;
 }
+
+/** Where an alert leads: the page of its kind, narrowed to the very item it is about when the alert says which. */
+export function alertHref(n: { type: string; data?: { kind?: string; orderId?: string; bookingRef?: string; listingId?: string; requestId?: string; sku?: string } | null }): string | null {
+  const d = n.data;
+  const at = (path: string, key?: string) => (key ? `${path}?focus=${encodeURIComponent(key)}` : path);
+  const kind = requestKind(n);
+  if (kind) return at(REQUEST_KINDS[kind].href, kind === 'order' ? d?.orderId : kind === 'booking' ? d?.bookingRef : kind === 'listing' ? d?.listingId : d?.requestId);
+  if (n.type === 'LOW_STOCK') return d?.sku ? at('/admin/products', d.sku) : '/admin/products?lowStock=1';
+  // A refund notice names its order; other system notices have nowhere to go.
+  return n.type === 'SYSTEM' && d?.orderId ? at('/admin/orders', d.orderId) : null;
+}

@@ -6,11 +6,12 @@ import { formatDateTime, formatNumber, formatPrice } from '@/lib/format';
 import { conditionLabels } from '@/lib/car-condition';
 import { STATUS } from '@/lib/admin-status';
 import { showToast } from '@/lib/toast';
-import { useAdminList } from '@/lib/use-admin-list';
+import { useFocusedList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import Modal from '@/components/ui/Modal';
 import PriceText from '@/components/PriceText';
 import type { TranslationKey } from '@/lib/i18n';
+import FocusBanner, { FOCUS_CARD, useFocus } from '@/components/admin/FocusBanner';
 import ListingReviewDialog from '@/components/admin/ListingReviewDialog';
 import ListingDurationDialog from '@/components/admin/ListingDurationDialog';
 import ListingMoreMenu from '@/components/admin/ListingMoreMenu';
@@ -63,6 +64,7 @@ function daysLeft(iso?: string | null): number | null {
 function ListingsContent() {
   const { t, locale } = useLocale();
   const params = useSearchParams();
+  const focus = useFocus();
   const [status, setStatus] = useState(params.get('status') ?? '');
   const [page, setPage] = useState(1);
   const [sortBy, setSortBy] = useState('');
@@ -77,7 +79,7 @@ function ListingsContent() {
   const [deleting, setDeleting] = useState<Listing | null>(null);
   const [undoing, setUndoing] = useState<Listing | null>(null);
   const [reason, setReason] = useState('');
-  const list = useAdminList<Listing>('/marketplace/admin/listings', { page, limit: 12, status, sortBy });
+  const list = useFocusedList<Listing>('/marketplace/admin/listings', { page, limit: 12, status, sortBy }, focus ? { params: { id: focus }, match: (l) => l.id === focus } : null, page === 1 && !status && !sortBy);
 
   const move = async (l: Listing, next: string, rejectionReason?: string, days?: number) => {
     if (busy) return;
@@ -188,6 +190,7 @@ function ListingsContent() {
           </>
         }
       />
+      {focus ? <FocusBanner ready={!list.loading} missing={list.missing} /> : null}
       <FilterBar>
         <select suppressHydrationWarning aria-label={t('admFilterStatus')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={filterControl}>
           <option value="">{t('admFilterAllStatuses')}</option>
@@ -208,7 +211,7 @@ function ListingsContent() {
       <ListState loading={list.loading} failed={list.failed} empty={list.items.length === 0} onRetry={list.reload}>
         <ul className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {list.items.map((l) => (
-            <li key={l.id} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+            <li key={l.id} className={`flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm ${l.id === focus ? FOCUS_CARD : ''}`}>
               <div className="relative aspect-[16/10] max-h-64 overflow-hidden bg-slate-100">
                 {/* The photo opens the full review, like the "Review details" button. */}
                 <button type="button" onClick={() => setReviewing(l.id)} aria-label={`${t('admReviewBtn')}: ${l.model?.name ?? ''} ${l.year}`} className="group absolute inset-0 z-0 block cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink">

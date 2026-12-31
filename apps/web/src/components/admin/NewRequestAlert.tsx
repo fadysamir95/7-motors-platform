@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiGet } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
-import { newAudioContext, playSound, REQUEST_KINDS, requestKind, soundLength, type RequestKind } from '@/lib/request-alerts';
+import { alertHref, newAudioContext, playSound, REQUEST_KINDS, requestKind, soundLength, type RequestKind } from '@/lib/request-alerts';
 import { useLocale } from '@/components/LocaleProvider';
 import { Button } from '@/components/ui/Button';
 
@@ -14,7 +14,7 @@ const OPENED_KEY = 'requestAlertOpened';
 const POLL_MS = 15_000;
 const REPEAT_MS = 4_000;
 
-type Alert = { id: string; type: string; body: string; createdAt: string; data?: { kind?: string } | null };
+type Alert = { id: string; type: string; body: string; createdAt: string; data?: { kind?: string; orderId?: string; bookingRef?: string; listingId?: string; requestId?: string } | null };
 type Pending = Alert & { kind: RequestKind };
 
 function read(key: string): string | null {
@@ -139,7 +139,7 @@ export default function NewRequestAlert({ roles }: { roles: string[] }) {
   const open = (n: Pending) => {
     write(OPENED_KEY, JSON.stringify([...openedIds(), n.id].slice(-200)));
     setPending((list) => list.filter((x) => x.id !== n.id));
-    router.push(REQUEST_KINDS[n.kind].href);
+    router.push(alertHref(n) ?? REQUEST_KINDS[n.kind].href);
   };
 
   if (!pending.length) return null;

@@ -1,6 +1,8 @@
 'use client';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { useAdminList } from '@/lib/use-admin-list';
+import FocusBanner, { FOCUS_CARD, FOCUS_ROW, useFocus } from '@/components/admin/FocusBanner';
 import { apiDelete, apiGet, apiPatch } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
 import Link from 'next/link';
@@ -43,6 +45,7 @@ const control = 'h-11 rounded-xl border border-border bg-card px-3.5 text-base t
 function ProductsContent() {
   const { t, locale } = useLocale();
   const params = useSearchParams();
+  const focus = useFocus();
   const [searchInput, setSearchInput] = useState(params.get('q') ?? ''); // the staff search box links here
   const [search, setSearch] = useState((params.get('q') ?? '').trim());
   const [categoryId, setCategoryId] = useState('');
@@ -106,9 +109,17 @@ function ProductsContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const loading = result?.key !== key;
-  const items = loading ? [] : result?.items ?? [];
-  const refresh = () => setReload((n) => n + 1);
+  // Opened from a notification: the part with that SKU is marked, and put on top when this page of the list lacks it.
+  const lookup = useAdminList<Row>('/admin/products', { search: focus }, { skip: !focus });
+  const target = focus ? lookup.items.find((r) => r.sku === focus) : undefined;
+  const loading = result?.key !== key || lookup.loading;
+  const rows = loading ? [] : result?.items ?? [];
+  const pin = page === 1 && !search && !categoryId && !status && !lowStock;
+  const items = target && pin && !loading && !rows.some((r) => r.sku === focus) ? [target, ...rows] : rows;
+  const refresh = () => {
+    setReload((n) => n + 1);
+    if (focus) lookup.reload();
+  };
 
   const nameOf = (r: Row) => {
     return partName(r.translations) || t('apNameFallback');
@@ -256,6 +267,8 @@ function ProductsContent() {
         ) : null}
       </div>
 
+      {focus ? <FocusBanner ready={!loading} missing={!loading && !lookup.failed && !target} /> : null}
+
       {!loading && !result?.failed ? <p className="mt-4 text-sm text-muted" aria-live="polite">{t('apResults').replace('{n}', String(result?.total ?? 0))}</p> : null}
 
       {loading ? (
@@ -287,7 +300,7 @@ function ProductsContent() {
               </thead>
               <tbody className="divide-y divide-border">
                 {items.map((r) => (
-                  <tr key={r.id} className="align-middle">
+                  <tr key={r.id} className={`align-middle ${r.sku === focus ? FOCUS_ROW : ''}`}>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {thumb(r)}
@@ -313,7 +326,7 @@ function ProductsContent() {
           {/* mobile cards */}
           <ul className="mt-3 space-y-3 md:hidden">
             {items.map((r) => (
-              <li key={r.id} className="rounded-2xl border border-border bg-card p-3.5">
+              <li key={r.id} className={`rounded-2xl border border-border bg-card p-3.5 ${r.sku === focus ? FOCUS_CARD : ''}`}>
                 <div className="flex items-start gap-3">
                   {thumb(r)}
                   <div className="min-w-0 flex-1">

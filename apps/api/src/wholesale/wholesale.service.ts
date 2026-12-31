@@ -233,6 +233,7 @@ export class WholesaleService {
   async listRequests(query: any) {
     const { status, type, page = 1, limit = 50 } = query;
     const where: any = {};
+    if (query.id !== undefined) where.id = String(query.id);
     if (status) where.status = status;
     // "parts" = shoppers asking for a part that is not in the catalog; "wholesale" = everything else.
     if (type === 'parts') where.businessType = PARTS_REQUEST_TYPE;
