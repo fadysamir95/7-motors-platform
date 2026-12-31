@@ -39,6 +39,9 @@ services:
         NEXT_PUBLIC_DELIVERY_DAYS: ${DELIVERY_DAYS:-}
     restart: unless-stopped
     logging: *logging
+    environment:
+      # Lets the website's server read from the API without sharing one visitor's rate limit. Same value as the API's.
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-}
     depends_on: [api]
 
   api:
@@ -53,6 +56,7 @@ services:
       FRONTEND_URL: https://${DOMAIN}
       PORT: 3001
       TRUST_PROXY: 1
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-}
       UPLOAD_DIR: /app/apps/api/uploads
       # "off": unshipped cash orders are not cancelled automatically; staff cancel them in the dashboard.
       ORDER_EXPIRY_JOB: ${ORDER_EXPIRY_JOB:-off}

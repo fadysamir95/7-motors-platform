@@ -4,6 +4,12 @@ import type { PartProduct } from '@/components/PartDetails';
 /** Where the server-side code (pages, sitemap) reaches the API. Set API_INTERNAL_URL when the API has a private address. */
 const API = process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
+/** A read from the website's own server. The key (server only) keeps these reads out of the API's per-address rate limit. */
+function apiFetch(path: string): Promise<Response> {
+  const key = process.env.INTERNAL_API_KEY;
+  return fetch(`${API}${path}`, { signal: AbortSignal.timeout(8000), headers: key ? { 'x-internal-key': key } : undefined });
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type PublicPart = PartProduct & {
@@ -14,7 +20,7 @@ export type PublicPart = PartProduct & {
 /** One part as a shopper sees it, or null when it does not exist or is not on sale (the API answers 404 for both). */
 export async function fetchPart(id: string): Promise<PublicPart | null> {
   if (!UUID.test(id)) return null;
-  const res = await fetch(`${API}/products/${id}`, { signal: AbortSignal.timeout(8000) });
+  const res = await apiFetch(`/products/${id}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`The catalog answered ${res.status}`);
   return (await res.json()) as PublicPart;
@@ -25,7 +31,7 @@ export async function listPartsForSitemap(): Promise<{ id: string; updatedAt?: s
   const found: { id: string; updatedAt?: string }[] = [];
   try {
     for (let page = 1; page <= 50; page++) {
-      const res = await fetch(`${API}/products?limit=100&page=${page}`, { signal: AbortSignal.timeout(8000) });
+      const res = await apiFetch(`/products?limit=100&page=${page}`);
       if (!res.ok) break;
       const body = (await res.json()) as { items: { id: string; updatedAt?: string }[]; totalPages: number };
       found.push(...body.items.map((p) => ({ id: p.id, updatedAt: p.updatedAt })));
@@ -53,7 +59,7 @@ export type PublicVehicle = {
 /** One vehicle model or version, or null when it does not exist. */
 export async function fetchVehicle(id: string): Promise<PublicVehicle | null> {
   if (!UUID.test(id)) return null;
-  const res = await fetch(`${API}/vehicles/${id}`, { signal: AbortSignal.timeout(8000) });
+  const res = await apiFetch(`/vehicles/${id}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`The catalog answered ${res.status}`);
   return (await res.json()) as PublicVehicle;
@@ -62,7 +68,7 @@ export async function fetchVehicle(id: string): Promise<PublicVehicle | null> {
 /** Every active vehicle model and version, for the sitemap. Empty on failure (the fixed pages still go out). */
 export async function listVehiclesForSitemap(): Promise<{ id: string; updatedAt?: string }[]> {
   try {
-    const res = await fetch(`${API}/vehicles?active=true`, { signal: AbortSignal.timeout(8000) });
+    const res = await apiFetch(`/vehicles?active=true`);
     if (!res.ok) return [];
     const rows = (await res.json()) as { id: string; updatedAt?: string }[];
     return Array.isArray(rows) ? rows.map((v) => ({ id: v.id, updatedAt: v.updatedAt })) : [];
@@ -103,7 +109,7 @@ export type PublicListing = {
 /** One car listing as a visitor sees it, or null when it is not public (the API answers 404 for every hidden state). */
 export async function fetchListing(id: string): Promise<PublicListing | null> {
   if (!UUID.test(id)) return null;
-  const res = await fetch(`${API}/marketplace/listings/${id}`, { signal: AbortSignal.timeout(8000) });
+  const res = await apiFetch(`/marketplace/listings/${id}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`The marketplace answered ${res.status}`);
   return (await res.json()) as PublicListing;
@@ -121,7 +127,7 @@ export async function listListingsForSitemap(): Promise<{ id: string; updatedAt?
   const found: { id: string; updatedAt?: string }[] = [];
   try {
     for (let page = 1; page <= 40; page++) {
-      const res = await fetch(`${API}/marketplace/listings?limit=50&page=${page}`, { signal: AbortSignal.timeout(8000) });
+      const res = await apiFetch(`/marketplace/listings?limit=50&page=${page}`);
       if (!res.ok) break;
       const body = (await res.json()) as { items: { id: string; publishedAt?: string | null }[]; totalPages?: number };
       found.push(...body.items.map((l) => ({ id: l.id, updatedAt: l.publishedAt ?? undefined })));

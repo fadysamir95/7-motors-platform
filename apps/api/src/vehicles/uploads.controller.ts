@@ -1,10 +1,13 @@
 import { Controller, Get, NotFoundException, Param, Query, Res } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { IMAGE_FILE_RE, IMAGE_MIME, UploadKind, uploadDirFor } from './vehicle-images';
 import { readRemoteFile, remoteStorageEnabled } from '../storage/file-store';
 import { REPORT_FILE_RE, REPORT_MIME } from '../marketplace/inspection-report';
 
 /** Serves the uploaded photos (vehicle models and spare parts by staff, car listings by sellers). Public on purpose: they are shown on the storefront. */
+// Not rate limited: the website's image resizer asks for photos without the visitor's address, so all visitors would share one limit.
+@SkipThrottle()
 @Controller('uploads')
 export class UploadsController {
   @Get('vehicles/:file')

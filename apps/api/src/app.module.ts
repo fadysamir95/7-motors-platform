@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { skipRateLimit } from './config/throttle';
 import { validateEnv } from './config/env.validation';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
@@ -25,7 +26,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     // The counters live in memory, so with several API instances they are per instance. RATE_LIMIT=off disables it (tests only).
     ThrottlerModule.forRoot({
       throttlers: [{ name: 'default', ttl: 60_000, limit: 300 }],
-      skipIf: () => process.env.RATE_LIMIT === 'off',
+      skipIf: skipRateLimit,
     }),
     PrismaModule,
     AuthModule,
