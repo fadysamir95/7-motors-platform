@@ -4,6 +4,7 @@ import { STAFF_ROLES } from '@/components/admin/AdminContext';
 const ORDER = ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER'] as const;
 const SERVICE = ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'] as const;
 const STOCK = ['SUPER_ADMIN', 'ADMIN', 'INVENTORY_MANAGER'] as const;
+const TRADE = ['SUPER_ADMIN', 'ADMIN', 'WHOLESALE_MANAGER'] as const;
 
 export type NavIcon = 'dashboard' | 'orders' | 'sales' | 'returns' | 'shipping' | 'reports' | 'parts' | 'vehicles' | 'customers' | 'requests' | 'bookings' | 'listings' | 'notifications' | 'activity';
 export type NavItem = { href: string; label: TranslationKey; roles: readonly string[]; icon: NavIcon };
@@ -46,7 +47,17 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'agCustomers',
     items: [
       { href: '/admin/customers', label: 'apNavCustomers', roles: ['SUPER_ADMIN', 'ADMIN', 'ORDER_MANAGER', 'SERVICE_MANAGER'], icon: 'customers' },
-      { href: '/admin/wholesale', label: 'apNavWholesale', roles: ['SUPER_ADMIN', 'ADMIN', 'WHOLESALE_MANAGER'], icon: 'requests' },
+    ],
+  },
+  {
+    id: 'requests',
+    label: 'agRequests',
+    items: [
+      { href: '/admin/wholesale', label: 'apNavTraders', roles: TRADE, icon: 'requests' },
+      { href: '/admin/maintenance-contracts', label: 'apNavContracts', roles: TRADE, icon: 'bookings' },
+      { href: '/admin/part-requests', label: 'apNavPartRequests', roles: TRADE, icon: 'parts' },
+      { href: '/admin/stock-alerts', label: 'apNavStockAlerts', roles: TRADE, icon: 'notifications' },
+      { href: '/admin/car-interest', label: 'apNavCarInterest', roles: TRADE, icon: 'vehicles' },
     ],
   },
   { id: 'reports', label: 'agReports', items: [{ href: '/admin/reports', label: 'apNavReports', roles: ORDER, icon: 'reports' }] },

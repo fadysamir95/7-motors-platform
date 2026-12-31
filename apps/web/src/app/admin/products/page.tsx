@@ -140,7 +140,7 @@ function ProductsContent() {
         <span className={`text-lg font-extrabold ${inv.stock === 0 ? 'text-red-700' : low ? 'text-amber-700' : 'text-brand-ink'}`} dir="ltr">{inv.stock}</span>
         {inv.stock > 0 && (low || inv.lowStockIgnored) ? <button type="button" onClick={() => void toggleIgnore(r)} className="rounded-full border border-border px-2.5 py-1 text-xs font-bold text-brand-ink hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-ink">{inv.lowStockIgnored ? t('apLowUnignoreBtn') : t('apLowIgnoreBtn')}</button> : null}
         {inv.reserved > 0 ? <span className="text-xs text-muted">{t('apReserved').replace('{n}', String(inv.reserved))}</span> : null}
-        {waiting[r.sku] ? <Link href="/admin/wholesale" title={t('naWaitingTitle')} className="rounded-full bg-brand-lime/40 px-2.5 py-1 text-xs font-bold text-brand-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-ink">{t('naWaiting').replace('{n}', String(waiting[r.sku]))}</Link> : null}
+        {waiting[r.sku] ? <Link href="/admin/stock-alerts" title={t('naWaitingTitle')} className="rounded-full bg-brand-lime/40 px-2.5 py-1 text-xs font-bold text-brand-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-ink">{t('naWaiting').replace('{n}', String(waiting[r.sku]))}</Link> : null}
       </span>
     );
   };

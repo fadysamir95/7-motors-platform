@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { apiPatch } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
@@ -8,18 +8,40 @@ import { useAdminList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import { ListState, PageHeader } from '@/components/admin/kit';
 import ExportButton from '@/components/admin/ExportButton';
+import { Button } from '@/components/ui/Button';
+import { newAudioContext, playSound, REQUEST_KINDS, requestKind, type RequestKind } from '@/lib/request-alerts';
 import { BoxIcon, CalendarIcon, CarIcon, CartIcon, CheckIcon, ClipboardIcon, ListIcon } from '@/components/ui/Icons';
 
 type Notification = { id: string; type: string; title: string; body: string; isRead: boolean; createdAt: string; data?: { kind?: string } | null };
 
-/** Where each kind of alert leads. */
-const TARGET: Record<string, string> = {
-  BOOKING_CREATED: '/admin/bookings',
-  ORDER_CREATED: '/admin/orders',
-  WHOLESALE_REQUEST: '/admin/wholesale',
-  CAR_LISTING_SUBMITTED: '/admin/listings',
-  LOW_STOCK: '/admin/products?lowStock=1',
+/** Where an alert leads: the page of its kind of request, or the low-stock parts. */
+const targetOf = (n: Notification): string | null => {
+  const kind = requestKind(n);
+  if (kind) return REQUEST_KINDS[kind].href;
+  return n.type === 'LOW_STOCK' ? '/admin/products?lowStock=1' : null;
 };
+
+/** Lets staff hear which sound belongs to which request. */
+function SoundSamples() {
+  const { t } = useLocale();
+  const ctx = useRef<AudioContext | null>(null);
+  const play = (kind: RequestKind) => {
+    ctx.current ??= newAudioContext();
+    if (!ctx.current) return;
+    void ctx.current.resume().catch(() => undefined);
+    playSound(ctx.current, kind);
+  };
+  return (
+    <details className="mt-4 rounded-2xl border border-border bg-card p-4">
+      <summary className="cursor-pointer text-sm font-extrabold text-brand-ink">{t('rqSounds')}</summary>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {(Object.keys(REQUEST_KINDS) as RequestKind[]).map((kind) => (
+          <Button key={kind} variant="outline" size="sm" onClick={() => play(kind)}>{t(REQUEST_KINDS[kind].label)}</Button>
+        ))}
+      </div>
+    </details>
+  );
+}
 
 const ICON: Record<string, React.ReactNode> = {
   BOOKING_CREATED: <CalendarIcon width={20} height={20} />,
@@ -56,7 +78,7 @@ export default function AdminNotificationsPage() {
     switch (n.type) {
       case 'BOOKING_CREATED': return t('ntfBooking');
       case 'ORDER_CREATED': return t('ntfOrder');
-      case 'WHOLESALE_REQUEST': return n.data?.kind === 'parts' ? t('ntfParts') : t('ntfWholesale');
+      case 'WHOLESALE_REQUEST': return t(REQUEST_KINDS[requestKind(n) ?? 'wholesale'].label);
       case 'CAR_LISTING_SUBMITTED': return t('ntfListing');
       case 'LOW_STOCK': return t('ntfLowStock');
       default: return n.title;
@@ -90,6 +112,7 @@ export default function AdminNotificationsPage() {
           />
         }
       />
+      <SoundSamples />
       <div role="tablist" className="mt-5 inline-flex rounded-xl bg-slate-200 p-1 text-sm font-bold">
         {[{ on: false, label: t('admAll') }, { on: true, label: `${t('admUnread')} (${unread})` }].map((tab) => (
           <button key={String(tab.on)} type="button" role="tab" aria-selected={unreadOnly === tab.on} onClick={() => setUnreadOnly(tab.on)} className={`rounded-lg px-4 py-2 transition focus-visible:outline-2 focus-visible:outline-brand-ink ${unreadOnly === tab.on ? 'bg-card text-brand-ink shadow-sm' : 'text-brand-ink/60 hover:text-brand-ink'}`}>
@@ -110,8 +133,8 @@ export default function AdminNotificationsPage() {
                 <p className="mt-0.5 text-sm text-muted">{bodyOf(n)}</p>
                 <p className="mt-1 text-xs text-muted">{formatDateTime(n.createdAt, locale)}</p>
               </div>
-              {TARGET[n.type] ? (
-                <Link href={TARGET[n.type]} onClick={() => { if (!n.isRead) void markRead(n); }} className="inline-flex shrink-0 items-center rounded-lg bg-brand-ink px-3 py-2 text-sm font-bold text-brand-bone transition hover:bg-brand-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
+              {targetOf(n) ? (
+                <Link href={targetOf(n)!} onClick={() => { if (!n.isRead) void markRead(n); }} className="inline-flex shrink-0 items-center rounded-lg bg-brand-ink px-3 py-2 text-sm font-bold text-brand-bone transition hover:bg-brand-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
                   {t('ntfOpen')}
                 </Link>
               ) : null}
