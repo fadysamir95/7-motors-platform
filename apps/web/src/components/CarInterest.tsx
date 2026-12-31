@@ -44,11 +44,11 @@ function readContact(): { name: string; phone: string } {
 }
 
 /**
- * "I am interested in this car". With a business WhatsApp number configured the button opens WhatsApp with the message
- * already typed (car, price, link): the buyer just presses send. Without one it falls back to a small form. The form version: a button (on the listing card and on the listing page) that opens a small form (name,
- * phone, optional email) and posts it to POST /wholesale/car-interest. The browser remembers which cars were asked about,
- * so the button turns into a confirmation (also on the other card or page showing the same car). The team calls the
- * buyer; nothing is sent automatically. Mount it outside any link: it renders a button.
+ * "I am interested in this car". The button (on the listing card and on the listing page) opens a small form (name,
+ * phone, optional email) that records the request with POST /wholesale/car-interest, so staff are alerted. With a business
+ * WhatsApp number configured, WhatsApp then opens with the message already typed (car, price, link): the buyer just
+ * presses send. The browser remembers which cars were asked about, so the button then opens WhatsApp directly (or, with
+ * no number, turns into a confirmation). Mount it outside any link: it renders a button.
  */
 export default function CarInterest({ listingId, carName, priceText, compact = false, className = '' }: { listingId: string; carName: string; priceText: string; compact?: boolean; className?: string }) {
   const { t } = useLocale();
@@ -82,6 +82,10 @@ export default function CarInterest({ listingId, carName, priceText, compact = f
     setErrors((er) => Object.fromEntries(Object.entries(er).filter(([k]) => k !== key)));
   };
 
+  const whatsappUrl = whatsapp
+    ? whatsappLink(t('mkInquiryMsg').replace('{name}', carName).replace('{price}', priceText).replace('{url}', listingUrl(listingId)), whatsapp)
+    : null;
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (sending) return;
@@ -97,6 +101,9 @@ export default function CarInterest({ listingId, carName, priceText, compact = f
       return;
     }
     setSending(true);
+    // The tab has to be opened now, during the click: after waiting for the API the browser would block it.
+    const tab = whatsappUrl ? window.open('', '_blank') : null;
+    if (tab) tab.opener = null;
     try {
       await apiPost('/wholesale/car-interest', {
         listingId,
@@ -113,7 +120,10 @@ export default function CarInterest({ listingId, carName, priceText, compact = f
       window.dispatchEvent(new Event(CHANGED));
       setAsked(true);
       setOpen(false);
+      // A blocked tab is no loss: the button is now a WhatsApp link.
+      if (tab && whatsappUrl) tab.location.href = whatsappUrl;
     } catch (err) {
+      tab?.close();
       const message = err instanceof Error ? err.message : '';
       setProblem(/"statusCode":429/.test(message) ? t('naTooMany') : /"statusCode":409/.test(message) ? t('ciSold') : t('naError'));
     } finally {
@@ -121,15 +131,11 @@ export default function CarInterest({ listingId, carName, priceText, compact = f
     }
   };
 
-  if (whatsapp) {
-    const message = t('mkInquiryMsg').replace('{name}', carName).replace('{price}', priceText).replace('{url}', listingUrl(listingId));
+  const linkClass = `inline-flex items-center justify-center gap-2 rounded-lg bg-brand-ink px-4 font-semibold text-brand-bone transition hover:bg-brand-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${compact ? 'h-11 w-full text-sm' : 'h-11 text-base'} ${className}`;
+
+  if (asked && whatsappUrl) {
     return (
-      <a
-        href={whatsappLink(message, whatsapp)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`inline-flex items-center justify-center gap-2 rounded-lg bg-brand-ink px-4 font-semibold text-brand-bone transition hover:bg-brand-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink ${compact ? 'h-11 w-full text-sm' : 'h-11 text-base'} ${className}`}
-      >
+      <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={linkClass}>
         <WhatsAppGlyph />{t('mkInterestedCta')}
       </a>
     );
@@ -146,14 +152,20 @@ export default function CarInterest({ listingId, carName, priceText, compact = f
 
   return (
     <>
-      <Button type="button" variant="outline" className={`${compact ? 'h-11 w-full px-3 py-0 text-sm' : 'py-3'} ${className}`} onClick={start}>
-        {t('ciButton')}
-      </Button>
+      {whatsappUrl ? (
+        <button type="button" className={linkClass} onClick={start}>
+          <WhatsAppGlyph />{t('mkInterestedCta')}
+        </button>
+      ) : (
+        <Button type="button" variant="outline" className={`${compact ? 'h-11 w-full px-3 py-0 text-sm' : 'py-3'} ${className}`} onClick={start}>
+          {t('ciButton')}
+        </Button>
+      )}
       {open ? (
         <Modal title={t('ciTitle')} onClose={() => { setOpen(false); setProblem(''); }}>
           <form onSubmit={submit} noValidate className="space-y-3 p-6">
             <p className="text-sm font-bold text-brand-ink">{carName}</p>
-            <p className="text-sm text-muted">{t('ciHint')}</p>
+            <p className="text-sm text-muted">{t(whatsappUrl ? 'ciHintWhatsApp' : 'ciHint')}</p>
             <div>
               <label htmlFor="ci-name" className="text-sm font-bold text-brand-ink">{t('naName')}</label>
               <input id="ci-name" className={field} value={form.name} onChange={set('name')} maxLength={80} autoComplete="name" autoFocus aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'ci-name-err' : undefined} />
@@ -170,7 +182,9 @@ export default function CarInterest({ listingId, carName, priceText, compact = f
               {errors.email ? <p id="ci-email-err" className="mt-1 text-sm font-semibold text-red-700">{errors.email}</p> : null}
             </div>
             {problem ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">{problem}</p> : null}
-            <Button type="submit" className="w-full py-3" disabled={sending} aria-busy={sending}>{sending ? t('naSending') : t('ciSubmit')}</Button>
+            {/* Recording failed: the buyer can still reach the team. */}
+            {problem && whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="block text-center text-sm font-bold text-brand-ink underline underline-offset-4">{t('ciDirect')}</a> : null}
+            <Button type="submit" className="w-full py-3" disabled={sending} aria-busy={sending}>{sending ? t('naSending') : t(whatsappUrl ? 'ciSubmitWhatsApp' : 'ciSubmit')}</Button>
           </form>
         </Modal>
       ) : null}
