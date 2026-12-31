@@ -7,7 +7,7 @@ import { UpdateBusinessHourDto } from './dto/business-hour.dto';
 import { confirmationTokenMatches } from '../orders/order-token';
 import { phoneKey } from '../orders/phone';
 
-import { ACTIVE_BOOKING_STATUSES, BOOKING_MOVES_FROM, RELEASES_SLOT, REMINDER_NOTE, WHATSAPP_CONFIRM_NOTE } from './booking-state';
+import { ACTIVE_BOOKING_STATUSES, BOOKING_MOVES_FROM, RELEASES_SLOT, REMINDER_NOTE, WHATSAPP_CONFIRM_NOTE, MAINTENANCE_REMINDER_NOTE } from './booking-state';
 import { ListBookingsQueryDto } from './dto/booking-admin.dto';
 import { Prisma, BookingStatus } from '@prisma/client';
 import { CONFIRMATION_TEMPLATE_KEY, DEFAULT_CONFIRMATION_TEMPLATE } from './confirmation-template';
@@ -123,7 +123,7 @@ export class BookingsService {
             customer: { select: { phone: true } },
             model: { select: { name: true } },
             services: { include: { serviceType: { select: { slug: true, translations: { select: { locale: true, name: true } } } } } },
-            statusHistory: { where: { OR: [{ note: null }, { note: { notIn: [REMINDER_NOTE, WHATSAPP_CONFIRM_NOTE] } }] }, select: { status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+            statusHistory: { where: { OR: [{ note: null }, { note: { notIn: [REMINDER_NOTE, WHATSAPP_CONFIRM_NOTE, MAINTENANCE_REMINDER_NOTE] } }] }, select: { status: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
           },
         })
       : null;
@@ -301,7 +301,11 @@ export class BookingsService {
     services: { include: { serviceType: { include: { translations: true } } } },
     model: true,
     slot: true,
-    statusHistory: { where: { status: { in: ['COMPLETED', 'CANCELLED'] as BookingStatus[] } }, orderBy: { createdAt: 'desc' as const }, take: 1 },
+    statusHistory: {
+      where: { status: { in: ['COMPLETED', 'CANCELLED'] as BookingStatus[] }, OR: [{ note: null }, { note: { not: MAINTENANCE_REMINDER_NOTE } }] },
+      orderBy: { createdAt: 'desc' as const },
+      take: 1,
+    },
   } satisfies Prisma.ServiceBookingInclude;
 
   /**
@@ -451,6 +455,92 @@ export class BookingsService {
     return { id, reminded: true };
   }
 
+  /**
+   * Customers due for their next maintenance: the last completed visit is at least `months` months old and no visit is
+   * booked from today on. A customer is a phone number (its last ten digits), as in the customer search. Those not yet
+   * reminded come first, the most recently due at the top.
+   */
+  async listDueMaintenance(months = 6) {
+    const today = nowInBookingZone().date;
+    const before = new Date(today);
+    const dayOfMonth = before.getUTCDate();
+    before.setUTCMonth(before.getUTCMonth() - months);
+    if (before.getUTCDate() !== dayOfMonth) before.setUTCDate(0); // 31 August less 6 months is the end of February
+    const cutoff = before.toISOString().slice(0, 10);
+
+    const due = await this.prisma.$queryRaw<{ id: string; remindedAt: Date | null; changedBy: string | null; total: number }[]>`
+      WITH keyed AS (
+        SELECT b."id", b."status", b."date", b."startTime",
+               CASE WHEN length(regexp_replace(b."phone", '\\D', '', 'g')) >= 7 THEN right(regexp_replace(b."phone", '\\D', '', 'g'), 10) ELSE b."id" END AS ckey
+        FROM "ServiceBooking" b
+      ), latest AS (
+        SELECT DISTINCT ON (ckey) ckey, "id", "date" FROM keyed WHERE "status" = 'COMPLETED' ORDER BY ckey, "date" DESC, "startTime" DESC
+      )
+      SELECT l."id", h."createdAt" AS "remindedAt", h."changedBy", (COUNT(*) OVER())::int AS total
+      FROM latest l
+      LEFT JOIN LATERAL (
+        SELECT "createdAt", "changedBy" FROM "BookingStatusHistory" WHERE "bookingId" = l."id" AND "note" = ${MAINTENANCE_REMINDER_NOTE} LIMIT 1
+      ) h ON TRUE
+      WHERE l."date" <= ${cutoff}::date
+        AND NOT EXISTS (
+          SELECT 1 FROM keyed k WHERE k.ckey = l.ckey AND k."status" IN ('PENDING_CONFIRMATION', 'CONFIRMED', 'RESCHEDULED') AND k."date" >= ${today}::date
+        )
+      ORDER BY (h."createdAt" IS NOT NULL), l."date" DESC, l."id"
+      LIMIT 200`;
+
+    const rows = await this.prisma.serviceBooking.findMany({
+      where: { id: { in: due.map((d) => d.id) } },
+      select: {
+        id: true, fullName: true, phone: true, date: true, vehicleYear: true,
+        model: { select: { name: true } },
+        services: { select: { serviceType: { select: { slug: true, translations: { select: { locale: true, name: true } } } } } },
+      },
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const ids = [...new Set(due.map((d) => d.changedBy).filter((x): x is string => Boolean(x)))];
+    const users = ids.length ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, firstName: true, lastName: true } }) : [];
+    const nameOf = new Map(users.map((u) => [u.id, [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email.split('@')[0]]));
+
+    return {
+      months,
+      total: due[0]?.total ?? 0,
+      items: due.flatMap((d) => {
+        const row = byId.get(d.id);
+        if (!row) return [];
+        const { services, model, ...r } = row;
+        return [{
+          ...r,
+          model: model?.name ?? null,
+          services: services.map((x) => ({ slug: x.serviceType.slug, translations: x.serviceType.translations })),
+          remindedAt: d.remindedAt,
+          remindedBy: d.changedBy ? nameOf.get(d.changedBy) ?? null : null,
+        }];
+      }),
+    };
+  }
+
+  /** Records once that staff opened the next-maintenance reminder for a completed visit; a repeat answers 409. */
+  async markMaintenanceReminded(id: string, userId?: string) {
+    // The row lock makes simultaneous clicks take turns, so the NOT EXISTS check sees the first click's line.
+    const added = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "ServiceBooking" WHERE "id" = ${id} FOR UPDATE`;
+      return tx.$executeRaw`
+        INSERT INTO "BookingStatusHistory" ("id", "bookingId", "status", "note", "changedBy", "createdAt")
+        SELECT ${randomUUID()}, b."id", b."status", ${MAINTENANCE_REMINDER_NOTE}, ${userId ?? null}, NOW()
+        FROM "ServiceBooking" b
+        WHERE b."id" = ${id}
+          AND b."status" = 'COMPLETED'
+          AND NOT EXISTS (SELECT 1 FROM "BookingStatusHistory" h WHERE h."bookingId" = b."id" AND h."note" = ${MAINTENANCE_REMINDER_NOTE})`;
+    });
+    if (added === 0) {
+      const b = await this.prisma.serviceBooking.findUnique({ where: { id }, select: { status: true } });
+      if (!b) throw new NotFoundException('Booking not found');
+      if (b.status !== 'COMPLETED') throw new ConflictException('Only a completed visit can have a maintenance reminder');
+      throw new ConflictException('This customer was already marked as reminded');
+    }
+    return { id, reminded: true };
+  }
+
   /** The day's counts by status (default: today in Cairo), for the small summary at the top of the bookings page. */
   async summary(dateStr?: string) {
     const date = dateStr ?? nowInBookingZone().date;
@@ -468,7 +558,7 @@ export class BookingsService {
     });
     if (!b) throw new NotFoundException('Booking not found');
     const [withDone] = await this.withCompletion([
-      { ...b, statusHistory: b.statusHistory.filter((h) => h.status === 'COMPLETED').slice(-1) },
+      { ...b, statusHistory: b.statusHistory.filter((h) => h.status === 'COMPLETED' && h.note !== MAINTENANCE_REMINDER_NOTE).slice(-1) },
     ]);
     const [withWa] = await this.withWhatsApp([withDone]);
     return { ...withWa, statusHistory: b.statusHistory };

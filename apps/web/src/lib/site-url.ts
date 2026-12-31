@@ -19,3 +19,6 @@ export const trackUrl = (orderNumber: string) => `${SITE_URL}/track?n=${encodeUR
 
 /** The tracking page opened on a service booking (the customer still has to type the phone, so the link alone shows nothing). */
 export const bookingTrackUrl = (bookingRef: string) => `${SITE_URL}/track?b=${encodeURIComponent(bookingRef)}`;
+
+/** The service booking page, for messages staff send. */
+export const bookingPageUrl = () => `${SITE_URL}/booking`;

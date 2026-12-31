@@ -7,7 +7,7 @@ import { SlotsQueryDto } from './dto/slots-query.dto';
 import { UpdateBusinessHourDto } from './dto/business-hour.dto';
 import { UpdateConfirmationTemplateDto } from './dto/confirmation-template.dto';
 import { BlockSlotDto, CreateBlockDto, RemoveBlockQueryDto } from './dto/block.dto';
-import { BookingSummaryQueryDto, CompleteBookingDto, ListBookingsQueryDto, UpdateBookingStatusDto } from './dto/booking-admin.dto';
+import { BookingSummaryQueryDto, CompleteBookingDto, DueMaintenanceQueryDto, ListBookingsQueryDto, UpdateBookingStatusDto } from './dto/booking-admin.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -77,6 +77,14 @@ export class BookingsController {
   @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
   reminders() {
     return this.service.listReminders();
+  }
+
+  /** Customers whose last visit is old enough for the next maintenance (declared before :id). */
+  @Get('due-maintenance')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  dueMaintenance(@Query() query: DueMaintenanceQueryDto) {
+    return this.service.listDueMaintenance(query.months);
   }
 
   /** The saved booking-confirmation WhatsApp text (declared before :id). */
@@ -181,6 +189,14 @@ export class BookingsController {
   @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
   reminded(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: any) {
     return this.service.markReminded(id, user?.id);
+  }
+
+  /** The team opened the next-maintenance reminder for this completed visit. Once only: a repeat answers 409. */
+  @Post(':id/maintenance-reminded')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER')
+  maintenanceReminded(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: { id: string }) {
+    return this.service.markMaintenanceReminded(id, user?.id);
   }
 
   /** Staff opened the confirmation message on WhatsApp for this booking (recorded once; a repeat answers 200). */

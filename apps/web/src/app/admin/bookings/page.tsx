@@ -14,6 +14,7 @@ import BookingDetailsDialog, { isActiveBooking, type BookingDetails } from '@/co
 import BusinessHoursDialog from '@/components/admin/BusinessHoursDialog';
 import BlockedHoursDialog from '@/components/admin/BlockedHoursDialog';
 import BookingRemindersDialog from '@/components/admin/BookingRemindersDialog';
+import DueMaintenanceDialog from '@/components/admin/DueMaintenanceDialog';
 import ConfirmWhatsAppButton from '@/components/admin/ConfirmWhatsAppButton';
 import WhatsAppConfirmedBadge from '@/components/admin/WhatsAppConfirmedBadge';
 import ConfirmationTemplateDialog from '@/components/admin/ConfirmationTemplateDialog';
@@ -51,6 +52,7 @@ function BookingsContent() {
   const [hoursOpen, setHoursOpen] = useState(false);
   const [blocksOpen, setBlocksOpen] = useState(false);
   const [remindersOpen, setRemindersOpen] = useState(false);
+  const [dueOpen, setDueOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState<'booking' | 'done' | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   // The visit just recorded as done, offered its WhatsApp message (its card may already have left the list).
@@ -161,6 +163,7 @@ function BookingsContent() {
               {t('bkrBtn')}
               {remindersLeft ? <span className="ms-2 rounded-full bg-brand-lime px-2 py-0.5 text-xs font-extrabold text-brand-ink">{remindersLeft}</span> : null}
             </Button>
+            <Button variant="secondary" onClick={() => setDueOpen(true)}>{t('mdTitle')}</Button>
             <Button variant="secondary" onClick={() => setTemplateOpen('booking')}>{t('bkcEditBtn')}</Button>
             <Button variant="secondary" onClick={() => setTemplateOpen('done')}>{t('mtDoneEdit')}</Button>
             <Button variant="secondary" onClick={() => setBlocksOpen(true)}>{t('admBlockBtnOpen')}</Button>
@@ -312,6 +315,7 @@ function BookingsContent() {
         />
       ) : null}
       {hoursOpen ? <BusinessHoursDialog onClose={() => setHoursOpen(false)} /> : null}
+      {dueOpen ? <DueMaintenanceDialog onClose={() => setDueOpen(false)} /> : null}
       {remindersOpen ? <BookingRemindersDialog onClose={() => setRemindersOpen(false)} onCount={setRemindersLeft} /> : null}
       {blocksOpen ? <BlockedHoursDialog onClose={() => setBlocksOpen(false)} /> : null}
     </div>

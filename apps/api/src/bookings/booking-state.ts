@@ -27,3 +27,8 @@ export const RELEASES_SLOT = (to: BookingStatus) => to === 'CANCELLED' || to ===
 export const REMINDER_NOTE = 'Reminder opened';
 /** History line left when staff open the confirmation message on WhatsApp (hidden from the public tracking page). */
 export const WHATSAPP_CONFIRM_NOTE = 'Confirmed on WhatsApp';
+/**
+ * History line on a customer's last completed visit: "the team opened the next-maintenance reminder". Its status is
+ * COMPLETED like the booking, so every lookup of the completion time must leave lines with this note out.
+ */
+export const MAINTENANCE_REMINDER_NOTE = 'Maintenance reminder opened';

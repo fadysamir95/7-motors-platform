@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeText, normalized } from '../catalog/product-search';
 import { SALE_STATUSES } from '../orders/order-state';
+import { MAINTENANCE_REMINDER_NOTE } from '../bookings/booking-state';
 
 const ORDER_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 const SERVICE_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SERVICE_MANAGER'];
@@ -124,7 +125,7 @@ export class CustomersAdminService {
             select: {
               id: true, bookingRef: true, status: true, date: true, startTime: true, createdAt: true, customerId: true, fullName: true, phone: true, licenseNumber: true, vehicleYear: true,
               model: { select: { name: true } },
-              statusHistory: { where: { status: 'COMPLETED' }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } },
+              statusHistory: { where: { status: 'COMPLETED', OR: [{ note: null }, { note: { not: MAINTENANCE_REMINDER_NOTE } }] }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } },
               services: { select: { serviceType: { select: { slug: true, translations: { select: { locale: true, name: true } } } } } },
             },
             orderBy: [{ date: 'desc' }, { startTime: 'desc' }],

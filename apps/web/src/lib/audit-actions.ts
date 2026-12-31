@@ -32,6 +32,7 @@ export const ACTIVITY: { test: RegExp; label: TranslationKey; kind: ActivityKind
 const MORE_ACTIVITY: [string[], TranslationKey][] = [
   [["POST /bookings"], 'actvABookingNew'],
   [["POST /bookings/:id/reminded"], 'actvABookingReminded'],
+  [["POST /bookings/:id/maintenance-reminded"], 'actvAMaintenanceReminded'],
   [["POST /bookings/blocks", "POST /bookings/block-slot"], 'actvABlockHours'],
   [["DELETE /bookings/blocks"], 'actvAUnblockHours'],
   [["PUT /bookings/business-hours/:day"], 'actvAHours'],

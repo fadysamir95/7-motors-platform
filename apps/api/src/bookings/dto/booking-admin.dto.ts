@@ -1,6 +1,6 @@
 import { BookingStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsIn, IsEnum, IsInt, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
+import { IsIn, IsEnum, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -27,4 +27,9 @@ export class ListBookingsQueryDto {
 
 export class BookingSummaryQueryDto {
   @IsOptional() @Matches(DAY, { message: 'date must be in YYYY-MM-DD format' }) date?: string;
+}
+
+/** How long after the last visit a customer counts as due for the next maintenance. */
+export class DueMaintenanceQueryDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(24) months?: number;
 }

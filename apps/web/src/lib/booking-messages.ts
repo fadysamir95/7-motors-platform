@@ -33,3 +33,19 @@ export function confirmationMessage(template: string, b: ReminderBooking, servic
   };
   return template.replace(/\{(الاسم|الخدمة|اليوم|الساعة)\}/g, (m) => values[m]);
 }
+
+/** The "time for your next maintenance" message for a customer whose last visit is some months old. */
+export function maintenanceDueMessage(
+  v: { fullName: string; date: string; model: string | null },
+  opts: { services: string[]; bookingUrl: string },
+): string {
+  const name = v.fullName.trim();
+  const when = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(v.date));
+  const services = opts.services.filter(Boolean);
+  return [
+    name ? `أهلًا ${name}،` : 'أهلًا،',
+    `آخر زيارة لك في 7 MOTORS كانت في ${when}${v.model ? ` بعربيتك ${v.model}` : ''}${services.length ? ` (${services.join('، ')})` : ''}.`,
+    'جه وقت الصيانة الدورية عشان العربية تفضل بحالتها.',
+    `احجز ميعادك من هنا: ${opts.bookingUrl}`,
+  ].join('\n');
+}
