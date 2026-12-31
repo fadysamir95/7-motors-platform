@@ -9,7 +9,7 @@ import { useFocusedList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
 import type { TranslationKey } from '@/lib/i18n';
 import { Button } from '@/components/ui/Button';
-import { Column, DataTable, FilterBar, ListState, filterControl, PageHeader, Pager, StatusBadge } from '@/components/admin/kit';
+import { Column, DataTable, FilterBar, ListState, filterControl, PageHeader, Pager, Qty, StatusBadge } from '@/components/admin/kit';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
 import FocusBanner, { FOCUS_CARD, FOCUS_ROW, useFocus } from '@/components/admin/FocusBanner';
@@ -136,7 +136,8 @@ function OrdersBoardContent({ mode: start }: { mode: BoardMode }) {
       ),
     },
     { key: 'customer', header: t('admCustomer'), className: 'whitespace-nowrap', cell: (o) => (<span className="block"><span className="block max-w-[11rem] truncate font-semibold text-brand-ink">{o.customer?.fullName || o.guestName || t('admGuest')}</span><span className="block text-xs text-muted" dir="ltr" style={{ textAlign: 'start' }}>{o.customer?.phone || o.guestPhone || ''}</span></span>) },
-    { key: 'items', header: t('admItems'), className: 'min-w-[11rem]', cell: (o) => <span className="block"><span className="line-clamp-2 font-semibold text-brand-ink">{itemName(o)}</span><span className="mt-0.5 block text-xs text-muted">{t('ordQty')} <span dir="ltr">{units(o)}</span></span></span> },
+    { key: 'items', header: t('admItems'), className: 'min-w-[11rem]', cell: (o) => <span className="block"><span className="line-clamp-2 font-semibold text-brand-ink">{itemName(o)}</span></span> },
+    { key: 'qty', header: t('admQty'), className: 'w-20 !text-center', cell: (o) => <Qty value={units(o)} /> },
     { key: 'total', header: t('admTotal'), className: 'whitespace-nowrap', cell: (o) => <span className="font-extrabold tabular-nums text-brand-ink" dir="ltr">{formatPrice(o.total, locale)}</span> },
     { key: 'fulfillment', header: t('ordFulfillment'), className: 'whitespace-nowrap', cell: (o) => <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${o.fulfillmentMethod === 'PICKUP' ? 'bg-slate-200 text-brand-ink' : 'bg-blue-100 text-blue-900'}`}>{o.fulfillmentMethod === 'PICKUP' ? t('branchPickup') : t('homeDelivery')}</span> },
     ...(mode === 'active' && !cancelled ? [] : [{ key: 'date', header: dateHeader, className: 'whitespace-nowrap', cell: (o: Order) => <span className="text-xs">{dateOf(o) ? formatDateTime(dateOf(o) as string, locale) : '—'}</span> }]),

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { apiGet, apiPatch } from '@/lib/api';
 import { showToast } from '@/lib/toast';
 import { canUse, useAdminRoles } from '@/components/admin/AdminContext';
+import { Qty } from '@/components/admin/kit';
 import { Button } from '@/components/ui/Button';
 import { formatDateTime, formatPrice } from '@/lib/format';
 import { partName } from '@/lib/part-name';
@@ -128,7 +129,7 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
               <thead className="bg-slate-100 text-xs font-bold text-muted">
                 <tr>
                   <th className="px-4 py-2.5 text-start">{t('admItems')}</th>
-                  <th className="px-4 py-2.5 text-start">{t('admQty')}</th>
+                  <th className="w-20 px-4 py-2.5 text-center">{t('admQty')}</th>
                   <th className="px-4 py-2.5 text-start">{t('admTotal')}</th>
                 </tr>
               </thead>
@@ -136,7 +137,7 @@ export default function OrderDetailsDialog({ orderId, onClose }: { orderId: stri
                 {order.items.map((i) => (
                   <tr key={i.id}>
                     <td className="px-4 py-2.5 font-semibold text-brand-ink">{itemName(i)}</td>
-                    <td className="px-4 py-2.5" dir="ltr" style={{ textAlign: 'start' }}>{i.quantity}</td>
+                    <td className="px-4 py-2.5 text-center"><Qty value={i.quantity} /></td>
                     <td className="px-4 py-2.5 font-bold text-brand-ink" dir="ltr" style={{ textAlign: 'start' }}>{money(i.subtotal)}</td>
                   </tr>
                 ))}

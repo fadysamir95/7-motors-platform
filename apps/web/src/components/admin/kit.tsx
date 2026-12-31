@@ -28,6 +28,11 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
+/** A quantity, the same in every table. */
+export function Qty({ value }: { value: number }) {
+  return <span className="inline-flex h-7 min-w-9 items-center justify-center rounded-lg border border-border bg-slate-100 px-2 text-sm font-extrabold tabular-nums text-brand-ink" dir="ltr">{value}</span>;
+}
+
 export function StatusBadge({ kind, status }: { kind: StatusKind; status: string }) {
   const { t } = useLocale();
   const { label, tone } = statusInfo(kind, status);
@@ -137,6 +142,8 @@ export type Column<T> = {
   primary?: boolean;
   /** Shown at the bottom of the card on phones (buttons, status changer). */
   actions?: boolean;
+  /** A column the phone card leaves out (its value is shown inside another cell there). */
+  desktopOnly?: boolean;
   className?: string;
 };
 
@@ -144,7 +151,7 @@ export type Column<T> = {
 export function DataTable<T extends { id: string }>({ rows, columns, rowClass, cardClass }: { rows: T[]; columns: Column<T>[]; rowClass?: (row: T) => string; cardClass?: (row: T) => string }) {
   const primary = columns.filter((c) => c.primary);
   const actions = columns.filter((c) => c.actions);
-  const details = columns.filter((c) => !c.primary && !c.actions);
+  const details = columns.filter((c) => !c.primary && !c.actions && !c.desktopOnly);
   return (
     <>
       <div className="mt-3 hidden overflow-x-auto rounded-2xl border border-border bg-card md:block">

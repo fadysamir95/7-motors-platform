@@ -7,7 +7,7 @@ import { STATUS } from '@/lib/admin-status';
 import { showToast } from '@/lib/toast';
 import { useFocusedList } from '@/lib/use-admin-list';
 import { useLocale } from '@/components/LocaleProvider';
-import { Column, DataTable, FilterBar, ListState, PageHeader, Pager, StatusSelect, filterControl } from '@/components/admin/kit';
+import { Column, DataTable, FilterBar, ListState, PageHeader, Pager, Qty, StatusSelect, filterControl } from '@/components/admin/kit';
 import { CloseIcon } from '@/components/ui/Icons';
 import FocusBanner, { FOCUS_CARD, FOCUS_ROW, useFocus } from '@/components/admin/FocusBanner';
 import ExportButton from '@/components/admin/ExportButton';
@@ -74,6 +74,9 @@ function Board({ type }: { type: RequestPage }) {
     }
   };
 
+  // A car or back-in-stock request is always for one, so there is nothing to count.
+  const counted = type !== 'cars' && type !== 'alerts';
+
   const columns: Column<Request>[] = [
     {
       key: 'who', header: t('admBusiness'), primary: true,
@@ -104,9 +107,10 @@ function Board({ type }: { type: RequestPage }) {
       cell: (r) => (
         <ul className="max-w-xs space-y-0.5">
           {r.items.slice(0, 3).map((i) => (
-            <li key={i.id} className="line-clamp-1 text-sm">
-              <span className="font-semibold text-brand-ink">{i.productName || i.partCode || '—'}</span>
-              <span className="text-muted" dir="ltr"> ×{i.quantity}</span>
+            <li key={i.id} className="flex min-h-7 items-center justify-end gap-2 text-sm md:justify-start">
+              <span className="line-clamp-1 font-semibold text-brand-ink">{i.productName || i.partCode || '—'}</span>
+              {/* Phones have no quantity column, so the number sits beside its line. */}
+              {counted ? <span className="md:hidden"><Qty value={i.quantity} /></span> : null}
             </li>
           ))}
           {r.items.length > 3 ? <li className="text-xs text-muted">{t('admMoreItems').replace('{n}', String(r.items.length - 3))}</li> : null}
@@ -114,6 +118,10 @@ function Board({ type }: { type: RequestPage }) {
         </ul>
       ),
     },
+    ...(counted ? [{
+      key: 'qty', header: type === 'contracts' ? t('admCars') : t('admQty'), desktopOnly: true, className: 'w-24 !text-center',
+      cell: (r: Request) => <ul className="space-y-0.5">{r.items.slice(0, 3).map((i) => <li key={i.id}><Qty value={i.quantity} /></li>)}</ul>,
+    }] : []),
     { key: 'received', header: t('admReceived'), cell: (r) => <span className="whitespace-nowrap text-xs">{formatDateTime(r.createdAt, locale)}</span> },
     { key: 'status', header: t('admFilterStatus'), actions: true, cell: (r) => <StatusSelect kind="wholesale" value={r.status} options={NEXT[r.status] ?? []} disabled={busy === r.id} label={`${t('admFilterStatus')}: ${r.businessName}`} onChange={(next) => void move(r, next)} /> },
   ];
